@@ -1,13 +1,12 @@
 """What the strip shows, worked out from TezDive's events. Pure Python, no drawing.
 
-The strip never shows one event: it shows the state of things. Facts are kept (the words being
-said, the step under way, a question, a request for a yes...) and `message()` picks what matters
-most. So the words and the step are on it at the same time, and nothing has to push anything off.
+The strip never shows one event: it shows the state of things. Facts are kept (the step under
+way, a question, a request for a yes...) and `message()` picks what matters most.
 
-    a countdown  >  needs a yes  >  a question  >  the words, with the step under them  >  a notice  >  the step
+    a countdown  >  needs a yes  >  a question  >  a notice  >  the step
 
-It also keeps the last few exchanges (what was said, and the answer or the last step) for the
-history that opens when the pointer rests on the capsule.
+What the user says is never shown: they know what they said. The last few answers are kept for
+the history that opens when the pointer rests on the capsule.
 """
 
 from __future__ import annotations
@@ -24,18 +23,16 @@ from ..core.events import (
     NeedsConfirmation,
     SpeechFinal,
     SpeechPartial,
-    StepHeard,
     TaskStatus,
     Trouble,
 )
 from ..core.types import ActionKind
 from .wording import choices_in, describe, trouble_for
-from .words import Words
 
 THINKING_S = 1.2  # nothing to show for this long: say "Thinking"
-WORDS_STAY_S = 0.4  # after the last word, once all of them have been picked up
+ANSWER_WAITS_S = 0.4  # an answer that came while they spoke is shown this long after
 STEP_STAYS_S = 1.0  # after the work is done
-HISTORY = 10  # exchanges kept for the history panel
+HISTORY = 10  # answers kept for the history panel
 COUNTDOWN_ENDS_S = {"done": 2.0, "cancelled": 3.0}  # how long the end of a countdown is said
 TO_ITSELF = (ActionKind.SAY, ActionKind.ASK, ActionKind.DONE, ActionKind.IGNORE, ActionKind.SHOW)
 
@@ -44,12 +41,11 @@ Later = Callable[[float, Callable[[], None]], Any]  # returns something with can
 
 class Strip:
     def __init__(self, later: Later, *, steps: bool = True, buttons: bool = True) -> None:
-        """`steps`: show words and steps, not only what must be seen. `buttons`: somebody
+        """`steps`: show steps, not only what must be seen. `buttons`: somebody
         listens to clicks (live mode); elsewhere the yes is typed where the task was started."""
         self._later, self.steps, self.buttons = later, steps, buttons
         self.on = False
         self._greeted = False
-        self.words: Words | None = None
         self.speaking = False
         self.confirm: dict[str, Any] | None = None
         self.question: dict[str, Any] | None = None
@@ -63,8 +59,8 @@ class Strip:
         self._ended: tuple[str, str, str] | None = None
         self._timers: dict[str, Any] = {}
         self.countdown: dict[str, Any] | None = None
-        self.history: list[dict[str, str]] = []  # [{"said", "reply"}], oldest first
-        self._said_in = -1  # the utterance the last history entry came from
+        self.history: list[str] = []  # answers, or the last step of what had none; oldest first
+        self._new_request = True  # the next reply is to something new
 
     # ------------------------------------------------------------ timers
     def _after(self, name: str, seconds: float, what: Callable[[], None]) -> None:
@@ -88,18 +84,9 @@ class Strip:
         self._n += 1
         self.notice = {"state": state, "n": self._n, **more}
 
-    def _remember(self, said: str, utterance: int) -> None:
-        if not said:
-            return
-        if self.history and self._said_in == utterance:
-            self.history[-1] = {**self.history[-1], "said": said}
-            return
-        self._said_in = utterance
-        self.history = [*self.history, {"said": said, "reply": ""}][-HISTORY:]
-
     def _reply(self, text: str) -> None:
-        if self.history:
-            self.history = [*self.history[:-1], {**self.history[-1], "reply": text}]
+        kept = self.history if self._new_request else self.history[:-1]
+        self.history, self._new_request = [*kept, text][-HISTORY:], False
 
     def _count(self, ev: Countdown) -> None:
         """A risky action that goes by itself when the count runs out: drawn on its button."""
@@ -107,7 +94,7 @@ class Strip:
         t = ev.target
         self.countdown = {
             "state": "countdown", "phase": ev.state, "ref": ev.task_id, "left": round(ev.seconds_left, 1),
-            "total": ev.total, "what": ev.what, "heard": ev.heard,
+            "total": ev.total, "what": ev.what,
             "target": [t.x, t.y, t.w, t.h] if t is not None else None}
         if ev.state in COUNTDOWN_ENDS_S:
             self.countdown["hold"] = COUNTDOWN_ENDS_S[ev.state]
@@ -123,51 +110,35 @@ class Strip:
         self._reply(text)
         # long enough to read: about 14 characters a second
         self._say("answer", text=text, hold=round(min(15.0, 3.0 + len(text) / 14), 1))
-        if self.speaking:  # their words stay up while they speak
+        if self.speaking:  # they would not read it now
             self._held, self.notice = self.notice, None
 
-    def _words_leave(self) -> None:
-        """The words go once they have all been said and picked up."""
-        if self.words is not None and not self.speaking and not (self.busy and self.words.waiting):
-            self._after("words", WORDS_STAY_S, self._drop_words)
-
-    def _drop_words(self) -> None:
-        if not self.speaking:
-            self.words = None
-            if self._held is not None:
-                self.notice, self._held = self._held, None
-
-    def _heard(self, ev: Any, final: bool) -> None:
-        if self.words is None or self.words.utterance != ev.utterance_id:
-            self.words = Words(ev.utterance_id)
-        self.words.set_text(ev.text)
+    def _heard(self, final: bool) -> None:
         self.speaking = not final
-        self._cancel("words")
+        self._cancel("held")
         if self.notice is not None and self.notice["state"] != "took_over":
             self.notice = None
         if final:
-            self._remember(ev.text.strip(), ev.utterance_id)
-            # what it is for is decided in a moment; words for nobody leave by themselves
-            self._words_leave()
+            self._new_request = True
+            self._after("held", ANSWER_WAITS_S, self._show_held)
         else:
             self._after("quiet", 7.0, self._gone_quiet)  # a lost connection: the end never came
 
+    def _show_held(self) -> None:
+        if not self.speaking and self._held is not None:
+            self.notice, self._held = self._held, None
+
     def _gone_quiet(self) -> None:
         self.speaking = False
-        self._words_leave()
+        self._show_held()
 
     def handle(self, ev: Any) -> None:
         if isinstance(ev, SpeechPartial):
             if ev.text.strip():
-                self._heard(ev, final=False)
+                self._heard(final=False)
         elif isinstance(ev, SpeechFinal):
             if ev.text.strip():
-                self._heard(ev, final=True)
-        elif isinstance(ev, StepHeard):
-            if self.words is not None and self.words.utterance == ev.utterance_id:
-                self.words.mark(ev.step, ev.first, ev.last, ev.state)
-                self._cancel("words")
-                self._words_leave()
+                self._heard(final=True)
         elif isinstance(ev, LiveState):
             self._live(ev.state)
         elif isinstance(ev, ActionStarted):
@@ -206,7 +177,7 @@ class Strip:
             was_on, self.on = self.on, False
             for name in list(self._timers):
                 self._cancel(name)
-            self.words = self.confirm = self.question = self.notice = self._held = self.countdown = None
+            self.confirm = self.question = self.notice = self._held = self.countdown = None
             self.history = []
             self.speaking = self.busy = False
             self._set_step("")
@@ -219,7 +190,6 @@ class Strip:
                 if not self._greeted:
                     self._say("hello", text="I'm listening. Just talk.", hold=3.0)
             self.on = self._greeted = True
-            self._words_leave()
 
     def starting(self) -> None:
         self._say("hello", text="Getting ready", hold=0.0)
@@ -263,7 +233,6 @@ class Strip:
         if self.countdown is not None and self.countdown["phase"] in ("counting", "paused"):
             self.countdown = None  # its task is over: nothing will be pressed
         self._cancel("think")
-        self._words_leave()
         if ev.state == "done":
             if self.step:
                 self._after("step", STEP_STAYS_S, lambda: self._set_step("") if not self.busy else None)
@@ -276,7 +245,6 @@ class Strip:
             self._set_step("")
             self.question = self._held = None
             if "user took over" in msg:
-                self.words = None
                 self._say("took_over")
             else:
                 self._say("stopped", text=msg if msg.startswith("Not ") else "Stopped. Nothing else will happen.", hold=2.0)
@@ -297,9 +265,6 @@ class Strip:
             out.update(self.confirm)
         elif self.question is not None:
             out.update({k: v for k, v in self.question.items() if k != "said"})
-        elif self.steps and self.words is not None and self.words.words:
-            out.update(state="words", text=self.words.text, marks=self.words.spans(), step=self.step,
-                       speaking=self.speaking)
         elif notice is not None:
             out.update(notice)
         elif self.steps and self.step:

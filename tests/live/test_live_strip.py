@@ -1,4 +1,4 @@
-"""What the strip shows while someone speaks and TezDive works: real LiveMode, Conductor, Agent,
+"""Which words are picked up while someone speaks, and answers by click: real LiveMode, Conductor, Agent,
 TaskRunner and safety gate, with a scripted recogniser and planner."""
 
 from __future__ import annotations
@@ -7,6 +7,7 @@ import asyncio
 
 import pytest
 from test_live_realtime import Planner, Session
+from words import Words
 
 from tezdive.core.events import (
     NeedsConfirmation,
@@ -25,27 +26,40 @@ from tezdive.safety.gate import RuleSafetyGate
 
 
 class Watched(Session):
-    """A session with the strip on it: keeps every picture of the words it would show."""
+    """A session that keeps which of the words were being worked on, each time that changed."""
 
     async def __aenter__(self):
-        self.shown = []
+        self.shown = []  # {"text", "marks": [[start, end, state, step]], "speaking"}
         self.bridge = OverlayBridge(self.bus, self, live=True)
         await super().__aenter__()
-        self.tasks.append(asyncio.create_task(self.bridge.run()))
+        q = self.bus.subscribe(SpeechPartial, SpeechFinal, StepHeard)
+        self.tasks += [asyncio.create_task(self.bridge.run()), asyncio.create_task(self._watch(q))]
         return self
 
+    async def _watch(self, q):
+        words, speaking = Words(-1), False
+        while True:
+            ev = await q.get()
+            if isinstance(ev, StepHeard):
+                if ev.utterance_id == words.utterance:
+                    words.mark(ev.step, ev.first, ev.last, ev.state)
+            else:
+                if ev.utterance_id != words.utterance:
+                    words = Words(ev.utterance_id)
+                words.set_text(ev.text)
+                speaking = isinstance(ev, SpeechPartial)
+            self.shown.append({"text": words.text, "marks": words.spans(), "speaking": speaking})
+
     def send(self, msg):
-        if msg["t"] == "strip":
-            self.shown.append(msg)
+        pass
 
     def stages(self):
         """Each different set of marks, as [(words, state), ...]."""
         out = []
         for m in self.shown:
-            if m["state"] == "words":
-                now = [(m["text"][a:b].lower().strip(".,"), s) for a, b, s, _ in m["marks"]]
-                if now and (not out or out[-1] != now):
-                    out.append(now)
+            now = [(m["text"][a:b].lower().strip(".,"), s) for a, b, s, _ in m["marks"]]
+            if now and (not out or out[-1] != now):
+                out.append(now)
         return out
 
 
@@ -56,16 +70,15 @@ async def test_each_part_is_marked_while_it_is_done_and_underlined_after():
         assert [("open chrome", "now")] in stages or [("open chrome", "done")] in stages
         assert stages[-1] == [("open chrome", "done"), ("go to youtube", "done"), ("open my notes", "done")]
         # some of it was marked while there were words still to come
-        early = next(m for m in s.shown if m["state"] == "words" and m["marks"])
+        early = next(m for m in s.shown if m["marks"])
         assert "notes" not in early["text"]
-        assert any(m["state"] == "words" and m["step"] and m["speaking"] for m in s.shown)
 
 
 async def test_marks_are_right_when_the_recogniser_rewrites_what_it_sent():
     async with Watched(Planner()) as s:
         await s.say("open chrome start you tube and then open notes",
                     final="Open Chrome, start YouTube, and then open Notes.")
-        last = [m for m in s.shown if m["state"] == "words" and m["marks"]][-1]
+        last = [m for m in s.shown if m["marks"]][-1]
         assert last["text"] == "Open Chrome, start YouTube, and then open Notes."
         assert next(last["text"][a:b].strip(".,") for a, b, _, _ in last["marks"]) == "Open Chrome"
         assert last["text"][last["marks"][-1][0]:].startswith("open Notes")
@@ -90,7 +103,7 @@ async def test_the_parts_of_one_long_request_are_underlined_one_by_one_while_it_
         await s.say("In the first tab open the map. In the second, the weather for Saturday, and in the third one "
                     "open Pixabay, and then put all of them side by side.")
         first = ("in the first tab open the map", "done")
-        while_speaking = [m for m in s.shown if m["state"] == "words" and m["speaking"] and len(m["marks"]) > 1]
+        while_speaking = [m for m in s.shown if m["speaking"] and len(m["marks"]) > 1]
         assert any(m["marks"][0][2] == "done" and m["marks"][1][2] == "now" for m in while_speaking), s.stages()
         assert any(stage[0] == first for stage in s.stages())
         assert {st for _, st in s.stages()[-1]} == {"done"}

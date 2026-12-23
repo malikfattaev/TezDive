@@ -20,14 +20,9 @@ import Quartz
 from .draw import Sheet
 from .window import Overlay
 
-HEARD = "открой почту и ответь Маше"
 SEND = (1235.0, 262.0, 28.0, 28.0)  # a round Send button
 ORDER = (604.0, 259.0, 150.0, 26.0)  # a wide Place order button
 DELETE = (698.0, 520.0, 58.0, 22.0)
-
-
-def marks(text: str, *parts: tuple[str, str]) -> list[list[Any]]:
-    return [[text.index(p), text.index(p) + len(p), state, i] for i, (p, state) in enumerate(parts)]
 
 
 def countdown(phase: str, what: str, target: tuple[float, ...], left: float = 7.0, **more: Any) -> dict[str, Any]:
@@ -45,11 +40,6 @@ STATES: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {
     "listening": ([{"state": "listening"}], {}),
     "hello": ([{"state": "hello", "text": "I'm listening. Just talk."}], {}),
     "getting-ready": ([{"state": "hello", "text": "Getting ready"}], {}),
-    "hearing": ([{"state": "words", "text": HEARD, "speaking": True, "step": "Opening Mail",
-                  "marks": marks(HEARD, ("открой почту", "done"), ("ответь Маше", "now"))}], {}),
-    "hearing-one-piece": ([{"state": "words", "text": HEARD, "speaking": True, "step": "Opening Mail",
-                            "marks": marks(HEARD, ("открой почту", "done"), ("ответь Маше", "now"))}],
-                          {"menus": "mail"}),
     "working": ([{"state": "step", "text": "Replying to Maya"},
                  {"t": "outline", "x": 776.0, "y": 240.0, "w": 40.0, "h": 22.0},
                  {"t": "point", "x": 796.0, "y": 251.0}], {"window": "mail"}),
@@ -77,7 +67,7 @@ STATES: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {
     "off": ([{"state": "off", "text": "Off. Press ⌃⌥Space when you need me.", "hold": 1.6}], {}),
     "send-counting": ([countdown("counting", SEND_WHAT, SEND), {"t": "point", "x": 1249.0, "y": 276.0}],
                       {"window": "send"}),
-    "send-paused": ([countdown("paused", SEND_WHAT, SEND, 6.0, heard="hang on, is that the right Maya"),
+    "send-paused": ([countdown("paused", SEND_WHAT, SEND, 6.0),
                      {"t": "point", "x": 1249.0, "y": 276.0}], {"window": "send"}),
     "send-done": ([countdown("done", SEND_WHAT, SEND, 0.0), {"t": "point", "x": 1249.0, "y": 276.0}],
                   {"window": "send"}),
@@ -90,10 +80,9 @@ STATES: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {
                         {"window": "delete"}),
     "history": ([{"state": "step", "text": "Opening Calendar"},
                  {"t": "history", "items": [
-                     {"said": "what's the weather on Saturday", "reply": "It's 18° and sunny"},
-                     {"said": "reply to Maya that Friday at ten works for me", "reply": "Sent to Maya Chen"},
-                     {"said": "what's next on my calendar",
-                      "reply": "Your next meeting is Design review at 3:30 with Priya and Tom, in Room 4."}]}],
+                     "It's 18° and sunny",
+                     "Sent to Maya Chen",
+                     "Your next meeting is Design review at 3:30 with Priya and Tom, in Room 4."]}],
                 {"history": True}),
     "drawings": ([{"state": "step", "text": "Round 4 · show your hands"},
                   {"t": "draw", "id": "a", "shape": "label", "x": 420, "y": 470, "w": 110, "h": 110, "text": "Asha"},
@@ -108,8 +97,7 @@ STATES: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {
     "float": ([{"state": "step", "text": "Opening Mail"}], {"room": {"desktop_under_camera": True}}),
     "drop": ([{"state": "question", "text": "Какой Саша?", "ref": "t1", "choices": ["Саша Ким, работа", "Саша Ли"]}],
              {"room": {"menus_right": 650.0, "status_left": 900.0}}),
-    "no-notch": ([{"state": "words", "text": HEARD, "speaking": True, "step": "Opening Mail",
-                   "marks": marks(HEARD, ("открой почту", "done"), ("ответь Маше", "now"))}],
+    "no-notch": ([{"state": "step", "text": "Opening Mail"}],
                  {"screen": "plain", "room": {"status_left": 1198.0}}),
     "no-notch-full-screen": ([{"state": "step", "text": "Pressing →"}],
                              {"screen": "plain", "room": {"status_left": 1198.0, "menu_bar_shown": False}}),
@@ -179,7 +167,7 @@ def render(o: Overlay, back: Any, path: Path, box: tuple[float, float, float, fl
     Quartz.CGContextTranslateCTM(ctx, -x, -(o.h - y - h))
     back.renderInContext_(ctx)
     o.paper_root.renderInContext_(ctx)
-    for piece in (o.right, o.left, o.float_orb, o.card, o.history_piece):
+    for piece in (o.right, o.float_orb, o.card, o.history_piece):
         if piece.shown and piece.layer is not None:
             px, py, _pw, ph = piece.frame
             Quartz.CGContextSaveGState(ctx)
@@ -217,7 +205,7 @@ def detail(o: Overlay) -> tuple[float, float, float, float] | None:
 
 def bar_box(o: Overlay) -> tuple[float, float, float, float]:
     """The menu bar round the camera (or the middle of it), as the boards' detail."""
-    shown = [p.frame for p in (o.left, o.right) if p.shown] or [((o.w - 400) / 2, 0.0, 400.0, o.menu_h)]
+    shown = [p.frame for p in (o.right,) if p.shown] or [((o.w - 400) / 2, 0.0, 400.0, o.menu_h)]
     x0 = max(0.0, min(f[0] for f in shown) - 60)
     x1 = min(o.w, max(f[0] + f[2] for f in shown) + 60)
     return (x0, 0.0, x1 - x0, o.menu_h + 14)

@@ -39,7 +39,7 @@ import Quartz
 from PyObjCTools import AppHelper
 
 from .. import russian, style
-from ..place import Bar, blockers, choose_home, homes, label_place, menu_bar, newest_lines, ring
+from ..place import Bar, blockers, choose_home, homes, label_place, menu_bar, ring
 from ..style import Capsule, Card
 from .draw import (
     DEAD_S,
@@ -565,7 +565,6 @@ class Overlay:
 
         status = AppKit.NSStatusWindowLevel + 1  # over the menu bar, under open menus
         self.right = Piece(self, status, "right")
-        self.left = Piece(self, status, "left")
         self.float_orb = Piece(self, status, "orb")
         self.card = Piece(self, AppKit.NSPopUpMenuWindowLevel - 1, "card")
         self.history_piece = Piece(self, AppKit.NSPopUpMenuWindowLevel - 1, "history")
@@ -576,7 +575,7 @@ class Overlay:
         self.bar = Bar("split")
         self.cap = Capsule()
         self.card_spec: Card | None = None
-        self.history: list[dict[str, str]] = []
+        self.history: list[str] = []
         self.on = False
         self.pose, self.out, self.pos = "normal", False, (self.w / 2, 12.0)
         self._token = 0
@@ -587,7 +586,6 @@ class Overlay:
         self._home, self._home_at = "", -1e9
         self._target: tuple[float, float, float, float] | None = None
         self._count: dict[str, Any] = {}
-        self._words_at = 0.0
         self._rest_since = 0.0
         self._left_hist = 0.0
         self._watching = False
@@ -681,11 +679,11 @@ class Overlay:
         if t == "strip":
             self.show_state(msg)
         elif t == "history":
-            self.history = [dict(h) for h in msg.get("items") or []]
+            self.history = [str(h) for h in msg.get("items") or []]
             if self.history_piece.shown:
                 self._show_history()
         elif t == "level":
-            pass  # the caret no longer follows the voice (overlay-v3: a steady 2 x 14 caret)
+            pass
         elif t == "point":
             self.point(float(msg["x"]), float(msg["y"]), bool(msg.get("press")))
         elif t == "pose":
@@ -742,8 +740,6 @@ class Overlay:
         key = (state, msg.get("ref"), msg.get("n"), msg.get("phase"))
         same = key == (old.get("state"), old.get("ref"), old.get("n"), old.get("phase")) and not force
         self._token += 1
-        if state == "words" and msg.get("text") != old.get("text"):
-            self._words_at = time.monotonic()
         if self.room is not None and state not in ("none", "listening"):
             self.room.poke()
         # the strip says whether listening is on; its "Off" goodbye must not switch the capsule back on
@@ -774,14 +770,12 @@ class Overlay:
     # ------------------------------------------------------------ the capsule
     def _answer_fits(self, msg: dict[str, Any], bar: Bar) -> bool:
         text = " ".join(str(msg.get("text") or "").split())
-        room = bar.right_room if bar.mode in ("split", "middle") else 380.0
+        room = bar.right_room if bar.mode in ("right", "middle") else 380.0
         return width_of(text, 13, 500) + 3 + 23 + 8 + 14 <= min(room, 380.0)
 
     def _draw_capsule(self) -> None:
         msg, room = self.msg, self._room()
-        words_now = msg.get("state") == "words"
-        bar = menu_bar(self.w, self.notch, room.menus_right, room.status_left, words=words_now,
-                       menu_bar_shown=room.menu_bar_shown, desktop_under_camera=room.desktop_under_camera)
+        bar = menu_bar(self.w, self.notch, room.menus_right, room.status_left, menu_bar_shown=room.menu_bar_shown, desktop_under_camera=room.desktop_under_camera)
         if room.fullscreen is not None and self.notch is None:
             bar = Bar("drop", x=self.w / 2)
         self.bar = bar
@@ -789,43 +783,30 @@ class Overlay:
         cap = russian.capsule(style.capsule(msg, answer_fits=fits))
         self.cap = cap
         if cap.empty or not self.on and msg.get("state") == "none":
-            for p in (self.right, self.left, self.float_orb):
+            for p in (self.right, self.float_orb):
                 p.hide(0.1 if self.still else 0.2)
             return
-        if bar.mode == "split":
-            self._capsule_right(cap, min(bar.right_room, 380.0), self.notch[1] + style.FROM_CAMERA)
-            if cap.words:
-                self._capsule_left(cap, min(bar.left_room, 380.0), self.notch[0] - style.FROM_CAMERA)
-            else:
-                self.left.hide()
-            self.float_orb.hide()
-        elif bar.mode in ("right", "left"):
-            self._capsule_one(cap, min(bar.right_room if bar.mode == "right" else bar.left_room, 560.0),
+        if bar.mode in ("right", "left"):
+            self._capsule_one(cap, min(bar.right_room if bar.mode == "right" else bar.left_room, 380.0),
                               style.CAPSULE_H, style.CAPSULE_ORB, style.CAPSULE_STOP, 13.0,
                               at=bar.x if bar.mode == "right" else None,
                               right_end=self.notch[0] - style.FROM_CAMERA if bar.mode == "left" else None)
-            self.left.hide()
             self.float_orb.hide()
         elif bar.mode == "middle":
             self._capsule_one(cap, min(bar.right_room, 560.0), style.NO_NOTCH_H, style.NO_NOTCH_ORB, 16.0, 12.5,
                               centre=bar.x, top=max(1.0, (self.menu_h - style.NO_NOTCH_H) / 2))
-            self.left.hide()
             self.float_orb.hide()
         elif bar.mode == "float":
             self._capsule_float(cap, bar.x)
-            self.left.hide()
-        else:  # the drop: below the menu bar (or the top edge), folded to the orb when quiet
+        else:  # the drop: below the menu bar (or the top edge)
             top = (self.menu_h if room.menu_bar_shown else 0.0) + 6.0
-            needs_you = msg.get("state") in ("question", "yes", "trouble", "countdown", "took_over")
-            quiet = time.monotonic() - self._words_at > 2.0 and not needs_you
-            one = Capsule(glyph=cap.glyph or "normal") if quiet else cap
-            self._capsule_one(one, 560.0, style.DROP_H, 24.0, style.CAPSULE_STOP, 13.0, centre=bar.x, top=top)
-            self.left.hide()
+            self._capsule_one(cap, 560.0, style.DROP_H, 24.0, style.CAPSULE_STOP, 13.0, centre=bar.x, top=top)
             self.float_orb.hide()
 
-    def _right_sheet(self, cap: Capsule, room: float, h: float, orb_size: float, stop: float, size: float,
-                     sheet: Sheet, x: float) -> tuple[float, tuple[float, float, float, float] | None]:
-        """The orb, the step and the stop, from `x`. Returns (end x, stop button rect)."""
+    def _capsule_sheet(self, cap: Capsule, room: float, h: float, orb_size: float, stop: float, size: float,
+                       sheet: Sheet) -> tuple[float, tuple[float, float, float, float] | None]:
+        """The orb, the step and the stop. Returns (width, stop button rect)."""
+        x = 0.0
         c, mid = self.c, h / 2
         pad = (h - orb_size) / 2
         if cap.glyph:
@@ -860,31 +841,6 @@ class Overlay:
             x += 14.0 if cap.text else 0.0
         return x, rect
 
-    def _words_sheet(self, cap: Capsule, room: float, h: float, size: float, sheet: Sheet, x: float,
-                     pad: float = 14.0) -> float:
-        """Your newest words that fit, older ones leaving from the outer end, then the caret."""
-        c, mid = self.c, h / 2
-        words = [w for w, _r in cap.words]
-        space = width_of(" ", size, 500)
-        limit = room - 2 * pad - (7.0 if cap.caret else 0.0)
-
-        def fits(a: int, b: int, starts_cut: bool) -> bool:
-            return width_of(("… " if starts_cut else "") + " ".join(words[a:b]), size, 500) <= limit
-
-        dropped, lines = newest_lines(words, fits, most=1)
-        first, last = lines[-1]
-        x += pad
-        if dropped or first:
-            x += sheet.text("…", x, mid, size, 500, c["text2"]) + space
-        colour = {"text": c["text"], "text2": c["text2"], "accent": c["accentText"]}
-        for i, (word, role) in enumerate(cap.words[first:last]):
-            x += sheet.text(word, x, mid, size, 500, colour[role]) + (space if i < last - first - 1 else 0.0)
-        if cap.caret:
-            x += 5.0
-            sheet.rect(x, mid - 7, 2, 14, c["accent"], 1)
-            x += 2.0
-        return x + pad
-
     def _put_piece(self, piece: Piece, sheet: Sheet, w: float, h: float, x: float, y: float,
                    buttons: list[Any] | None = None, *, glass_on: bool = True) -> None:
         content = Sheet(self.scale)
@@ -905,28 +861,12 @@ class Overlay:
             return []
         return [({"label": "Остановить", "do": "stop"}, rect)]
 
-    def _capsule_right(self, cap: Capsule, room: float, x: float) -> None:
-        h = style.CAPSULE_H
-        sheet = Sheet(self.scale)
-        w, stop = self._right_sheet(cap, room, h, style.CAPSULE_ORB, style.CAPSULE_STOP, 13.0, sheet, 0.0)
-        self._put_piece(self.right, sheet, w, h, x, max(1.0, (self.menu_h - h) / 2), self._stop_button(stop))
-
-    def _capsule_left(self, cap: Capsule, room: float, right_end: float) -> None:
-        h = style.CAPSULE_H
-        sheet = Sheet(self.scale)
-        w = self._words_sheet(Capsule(words=cap.words, caret=cap.caret), room, h, 13.0, sheet, 0.0)
-        self._put_piece(self.left, sheet, w, h, right_end - w, max(1.0, (self.menu_h - h) / 2))
-
     def _capsule_one(self, cap: Capsule, room: float, h: float, orb_size: float, stop: float, size: float, *,
                      at: float | None = None, right_end: float | None = None, centre: float | None = None,
                      top: float | None = None) -> None:
-        """One piece: words, caret, then the orb, the step and the stop."""
+        """The orb, the step and the stop."""
         sheet = Sheet(self.scale)
-        x = 0.0
-        if cap.words:
-            x = self._words_sheet(Capsule(words=cap.words, caret=cap.caret), room * 0.55, h, size, sheet, 0.0, 12.0)
-            x -= 4.0
-        w, rect = self._right_sheet(cap, room, h, orb_size, stop, size, sheet, x)
+        w, rect = self._capsule_sheet(cap, room, h, orb_size, stop, size, sheet)
         y = top if top is not None else max(1.0, (self.menu_h - h) / 2)
         if at is not None:
             left = at
@@ -942,11 +882,11 @@ class Overlay:
         sheet = Sheet(self.scale)
         sheet.add(orb(size, cap.glyph or "normal", self.c), 0, 0)
         self._put_piece(self.float_orb, sheet, size, size, centre - size / 2, self.menu_h + 8.0, glass_on=False)
-        if not (cap.text or cap.words):
+        if not cap.text:
             self.right.hide()
             return
         h = style.FLOAT_H
-        body = Capsule(words=cap.words, caret=cap.caret, text=cap.text, hint=cap.hint, stop=cap.stop)
+        body = Capsule(text=cap.text, hint=cap.hint, stop=cap.stop)
         self._capsule_one(body, 560.0, h, 0.0, style.FLOAT_STOP, 13.0, top=self.menu_h + 8.0 + size + 6.0,
                           centre=centre)
 
@@ -1134,7 +1074,7 @@ class Overlay:
                     self.card.show(1.0, 0.16)
                 AppHelper.callLater(0.12, back)
                 took = 0.12
-        for p in (self.right, self.left):
+        for p in (self.right,):
             if p.shown and y < self.menu_h + 4 and p.contains(x + w / 2, y + h / 2, 12):
                 p.set_alpha(0.0, 0.12)
                 AppHelper.callLater(1.0, p.set_alpha, 1.0, 0.2)
@@ -1150,14 +1090,14 @@ class Overlay:
         """Ten times a second while anything is up: see-through cards under the mouse, the
         history after a rest on the capsule, the drop folding away from the pointer."""
         now = time.monotonic()
-        busy = self.right.shown or self.left.shown or self.card.shown or self.history_piece.shown or self.float_orb.shown
+        busy = self.right.shown or self.card.shown or self.history_piece.shown or self.float_orb.shown
         if not busy:
             self._watching = False
             return
         spec = self.card_spec
         if self.card.shown and spec is not None and spec.light:
             self.card.set_alpha(0.12 if self._mouse_on(self.card) else 1.0, 0.12 if self._mouse_on(self.card) else 0.2)
-        on_capsule = any(self._mouse_on(p) for p in (self.right, self.left, self.float_orb))
+        on_capsule = any(self._mouse_on(p) for p in (self.right, self.float_orb))
         if self.bar.mode == "drop" and self.right.shown:
             self.right.set_alpha(0.0 if self._mouse_on(self.right, 20) else 1.0, 0.16)
         elif on_capsule:
@@ -1172,8 +1112,6 @@ class Overlay:
                 self._left_hist = now
             elif now - self._left_hist > 0.6:
                 self.history_piece.hide(0.16)
-        if self.bar.mode == "drop" and self.msg.get("state") == "words" and now - self._words_at > 2.0:
-            self._draw_capsule()  # quiet for 2 s: the drop folds to the orb
         if self._count.get("phase") == "counting" and self.card_spec is not None and self.card_spec.ring == "counting":
             left = max(0.0, self._count["left"] - (now - self._count["at"]))
             n = str(style.seconds(left))
@@ -1194,19 +1132,15 @@ class Overlay:
         sheet.text("Сегодня", side + style.HEADER_ORB + 7, y + style.HEADER_ORB / 2, 12, 600, c["text2"])
         y += style.HEADER_ORB + 6
         for i, item in enumerate(reversed(self.history)):  # newest first
-            said = wrap(item.get("said", ""), inner, 14, 400, most=3)
-            reply = wrap(russian.say(item.get("reply", "")), inner, 13, 400, most=4) if item.get("reply") else []
-            tall = 10 + 19 * len(said) + 18 * len(reply) + 10
+            lines = wrap(russian.say(item), inner, 13, 400, most=4)
+            tall = 10 + 18 * len(lines) + 10
             if y + tall > 420 - 10:
                 break
             if i:
                 sheet.rect(side, y, inner, 0.5, c["hairline"])
             y += 10
-            for ln in said:
-                sheet.text(ln, side, y + 9.5, 14, 400, c["text"])
-                y += 19
-            for ln in reply:
-                sheet.text(ln, side, y + 9, 13, 400, c["text2"])
+            for ln in lines:
+                sheet.text(ln, side, y + 9, 13, 400, c["text"])
                 y += 18
             y += 10
         h = y + 6

@@ -100,11 +100,8 @@ HISTORY_REST_S = 0.35  # the pointer rests this long on the capsule: the history
 # ------------------------------------------------------------ the capsule
 @dataclass
 class Capsule:
-    """What the menu-bar capsule shows. `words`: your words as (word, role) with role text, text2
-    (not picked up yet) or accent (being acted on); `glyph`: the orb's pointer pose ("" no orb)."""
+    """What the menu-bar capsule shows. `glyph`: the orb's pointer pose ("" no orb)."""
 
-    words: list[tuple[str, str]] = field(default_factory=list)
-    caret: bool = False
     glyph: str = ""
     text: str = ""
     hint: str = ""
@@ -113,7 +110,7 @@ class Capsule:
 
     @property
     def empty(self) -> bool:
-        return not (self.words or self.glyph or self.text)
+        return not (self.glyph or self.text)
 
 
 def clip(text: str, most: int) -> str:
@@ -128,23 +125,6 @@ def first_words(text: str, most: int = 28) -> str:
         return text
     cut = text[:most].rsplit(" ", 1)[0] or text[:most]
     return cut.rstrip(" ,.;:") + "…"
-
-
-def word_roles(text: str, marks: list[list[Any]]) -> list[tuple[str, str]]:
-    """Each word with how it is drawn: being acted on (accent), done or plain (text), and the
-    words after the last picked-up part while something is picked up (text2)."""
-    out, at = [], 0
-    spans = [(int(a), int(b), str(s)) for a, b, s, *_ in marks or []]
-    last = max((b for _a, b, _s in spans), default=-1)
-    for word in text.split():
-        start = text.index(word, at)
-        end = at = start + len(word)
-        role = "text2" if spans and start >= last else "text"
-        for a, b, s in spans:
-            if a <= start < b or a < end <= b:
-                role = "accent" if s == "now" else "text"
-        out.append((word, role))
-    return out
 
 
 @dataclass
@@ -203,10 +183,6 @@ def capsule(msg: dict[str, Any], *, answer_fits: bool = True) -> Capsule:
         return Capsule(glyph="normal", breathe=True)
     if state == "hello":
         return Capsule(glyph="normal", text="Getting ready" if text.startswith("Getting ready") else "I'm listening")
-    if state == "words":
-        step = str(msg.get("step") or "")
-        return Capsule(words=word_roles(text, msg.get("marks") or []), caret=bool(msg.get("speaking")),
-                       glyph="normal", text=step, stop=bool(step))
     if state == "step":
         return Capsule(glyph="normal", text=text, stop=True)
     if state == "answer":
@@ -316,9 +292,8 @@ def countdown_card(msg: dict[str, Any]) -> Card:
     title, detail = doing_text(what)
     pad = (12.0, 16.0, 14.0)
     if phase == "paused":
-        heard = " ".join(str(msg.get("heard") or "").split())
         return Card(act.kind, title="Paused. Go ahead?", detail=" · ".join(t for t in (title, detail) if t),
-                    hint=f"Heard “{heard}”" if heard else "Say “go” or “cancel”", padding=pad, ring="paused",
+                    hint="Say “go” or “cancel”", padding=pad, ring="paused",
                     buttons=[{"label": "Resume", "do": "resume", "ref": ref, "quiet": True},
                              {"label": "Cancel", "do": "cancel", "ref": ref},
                              {"label": act.button, "do": "go_now", "ref": ref, "main": True}])
@@ -339,7 +314,7 @@ def announcement(msg: dict[str, Any]) -> str:
     if state == "countdown" and msg.get("phase") == "counting":
         title, _ = doing_text(str(msg.get("what") or ""))
         return f"{title} in {seconds(float(msg.get('total') or 10))} seconds. Say go or cancel."
-    if state in ("words", "step", "hello", "listening", "none", "countdown"):
+    if state in ("step", "hello", "listening", "none", "countdown"):
         return ""
     rows = " ".join(f"{a}: {b}." for a, b in msg.get("rows") or [])
     return " ".join(t for t in (msg.get("title"), msg.get("text"), rows) if t) or "You've got it."

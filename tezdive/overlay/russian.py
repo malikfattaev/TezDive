@@ -79,7 +79,6 @@ _PATTERNS: list[tuple[re.Pattern[str], object]] = [(re.compile(p, re.DOTALL), r)
      lambda m: f"{_WORDS[m.group(1)]} через {m.group(2)}"),
     (r"(Sending|Paying|Buying|Ordering|Deleting|Removing|Posting|Publishing) (?:to )?(.+)", lambda m: f"{_WORDS[m.group(1)]}: {m.group(2)}"),
     (r"(Didn't \w+)\. (.+)", lambda m: f"{say(m.group(1))}. {say(m.group(2))}"),
-    (r"Heard “(.+)”", r"Услышал: «\1»"),
     (r"Clicking (.+)", r"Нажимаю «\1»"), (r"Double-clicking ?(.*)", r"Двойной клик \1"),
     (r"Right-clicking ?(.*)", r"Правый клик \1"), (r"Pointing at (.+)", r"Показываю «\1»"), (r"Dragging ?(.*)", r"Тащу \1"),
     (r"Typing “(.*)”", r"Печатаю «\1»"), (r"Pressing (.+)", r"Жму \1"), (r"Opening Chrome as (.+)", r"Открываю Chrome: \1"),

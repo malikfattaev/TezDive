@@ -15,7 +15,6 @@ from tezdive.core.events import (
     NeedsConfirmation,
     SpeechFinal,
     SpeechPartial,
-    StepHeard,
     StopRequested,
     StripClicked,
     TaskStatus,
@@ -25,7 +24,6 @@ from tezdive.core.events import (
 from tezdive.core.types import Action, ActionKind, ActionResult, Point, Rect
 from tezdive.overlay.bridge import OverlayBridge, OverlayProcess, describe
 from tezdive.overlay.wording import choices_in, trouble_for
-from tezdive.overlay.words import Words
 
 
 class Sink:
@@ -79,10 +77,6 @@ def make(**kw):
     return bridge, sink
 
 
-def marked(strip):
-    return [(strip["text"][a:b], state) for a, b, state, _ in strip["marks"]]
-
-
 @pytest.mark.parametrize("action, label, text", [
     (Action(ActionKind.CLICK), "Share", "Clicking Share"),
     (Action(ActionKind.CLICK), "", "Clicking"),
@@ -104,80 +98,20 @@ def test_steps_are_written_as_doing(action, label, text):
     assert describe(action, label) == text
 
 
-# ---------------------------------------------------------------- words and marks
+# ---------------------------------------------------------------- what is under way
 
 
-def test_words_and_the_step_are_shown_together_while_they_speak():
+def test_what_the_user_says_is_never_sent_to_the_screen():
     bridge, sink = make()
-    bridge.handle(SpeechPartial("Open Chrome and go to", 1))
-    bridge.handle(StepHeard(1, 1, 0, 2, "now"))
-    bridge.handle(ActionStarted(Action(ActionKind.OPEN, text="Chrome")))
-    # right after a heard word, where steps used to be dropped for 1.2 s
-    bridge.handle(SpeechPartial("Open Chrome and go to YouTube, then find", 1))
-    assert sink.strip["state"] == "words" and sink.strip["step"] == "Opening Chrome"
-    bridge.handle(StepHeard(1, 1, 0, 2, "done"))
-    bridge.handle(StepHeard(1, 2, 3, 6, "now"))
-    assert marked(sink.strip) == [("Open Chrome", "done"), ("go to YouTube,", "now")]
-    assert sink.strip["text"] == "Open Chrome and go to YouTube, then find"
-
-
-@pytest.mark.parametrize("before, after, marks", [
-    ("open chrome and go to youtube", "Open Chrome, and go to YouTube. Then", ["Open Chrome,", "go to YouTube."]),
-    ("open chrome and go to you tube", "Open Chrome and go to YouTube then", ["Open Chrome", "go to YouTube"]),
-    ("open crow and go to youtube", "Open Google Chrome and go to YouTube", ["Open Google Chrome", "go to YouTube"]),
-    ("uh open chrome and go to youtube", "Open Chrome and go to YouTube", ["Open Chrome", "go to YouTube"]),
-    ("open chrome and go to youtube", "So open Chrome and go to YouTube and", ["open Chrome", "go to YouTube"]),
-])
-def test_marks_stay_on_their_words_when_earlier_ones_are_rewritten(before, after, marks):
-    words = Words()
-    words.set_text(before)
-    at = before.split()
-    words.mark(1, at.index("open"), at.index("and"), "done")
-    words.mark(2, at.index("go"), len(at), "now")
-    words.set_text(after)
-    assert [words.text[a:b] for a, b, _, _ in words.spans()] == marks
-    # its state changes later, announced with the old positions: the mark stays where it is
-    words.mark(2, at.index("go"), len(at), "done")
-    assert [words.text[a:b] for a, b, _, _ in words.spans()] == marks
-    assert [s for _, _, s, _ in words.spans()] == ["done", "done"]
-
-
-def test_a_mark_survives_a_shorter_rewrite_and_grows_with_its_step():
-    words = Words()
-    words.set_text("look up the train times")
-    words.mark(1, 0, 5, "now")
-    words.set_text("look up")  # taken back for a moment
-    assert len(words.spans()) == 1
-    words.set_text("look up the train times to Brighton")
-    words.mark(1, 0, 7, "now")
-    assert words.spans() == [[0, 35, "now", 1]]
-
-
-def test_a_cancelled_step_goes_back_to_plain_and_words_of_an_older_sentence_are_left_alone():
-    bridge, sink = make()
-    bridge.handle(SpeechPartial("open the report", 1))
-    bridge.handle(StepHeard(1, 1, 0, 3, "now"))
-    bridge.handle(StepHeard(1, 1, 0, 3, "plain"))
-    assert sink.strip["marks"] == []
-    bridge.handle(SpeechPartial("close it", 2))
-    bridge.handle(StepHeard(1, 1, 0, 3, "done"))
-    assert sink.strip["text"] == "close it" and sink.strip["marks"] == []
-
-
-def test_words_leave_once_all_are_picked_up_and_the_step_remains():
-    bridge, sink = make()
-    bridge.handle(SpeechPartial("open Notes and then make a list", 1))
-    bridge.handle(TaskStatus("t1", "running", "open Notes"))
+    bridge.handle(SpeechPartial("open the secret garden", 1))
+    bridge.handle(TaskStatus("t1", "running", "open the secret garden"))
     bridge.handle(ActionStarted(Action(ActionKind.OPEN, text="Notes")))
-    bridge.handle(StepHeard(1, 1, 0, 2, "now"))
-    bridge.handle(SpeechFinal("Open Notes and then make a list.", 1))
-    bridge.handle(StepHeard(1, 2, 4, 7, "waiting"))
-    bridge.clock.pass_(1.0)
-    assert sink.strip["state"] == "words"  # the list has not been picked up yet
-    bridge.handle(StepHeard(1, 2, 4, 7, "now"))
-    assert sink.strip["state"] == "words"
-    bridge.clock.pass_(0.5)
-    assert sink.strip["state"] == "step" and sink.strip["text"] == "Opening Notes"
+    bridge.handle(SpeechPartial("open the secret garden and then", 1))
+    assert (sink.strip["state"], sink.strip["text"]) == ("step", "Opening Notes")
+    bridge.handle(SpeechFinal("Open the secret garden and then.", 1))
+    bridge.handle(Countdown("t1", "paused", 6.0, 10.0, "Send to Sam", heard="the secret garden"))
+    bridge.clock.pass_(20)
+    assert "garden" not in str(sink.sent)
 
 
 def test_thinking_is_said_after_a_while_without_a_step():
@@ -191,18 +125,19 @@ def test_thinking_is_said_after_a_while_without_a_step():
     assert sink.strip["text"] == "Looking for “08:14”"
 
 
-async def test_many_partials_at_once_are_sent_as_one_message():
+async def test_many_events_at_once_are_sent_as_one_message():
     bus, sink = EventBus(), Sink()
     bridge = OverlayBridge(bus, sink, live=True)
     bus.publish(LiveState("listening"))
+    bus.publish(TaskStatus("t1", "running", "x"))
     for i in range(1, 60):
-        bus.publish(SpeechPartial(" ".join(["word"] * i), 1))
+        bus.publish(ActionStarted(Action(ActionKind.OPEN, text=f"App {i}")))
     task = asyncio.create_task(bridge.run())
     for _ in range(5):
         await asyncio.sleep(0)
     task.cancel()
     said = [m for m in sink.sent if m["t"] == "strip"]
-    assert len(said) <= 2 and said[-1]["text"].count("word") == 59
+    assert len(said) <= 2 and said[-1]["text"] == "Opening App 59"
     bridge._cancel_home()
 
 
@@ -213,7 +148,7 @@ def test_an_answer_waits_until_they_stop_talking_and_holds_long_enough_to_read()
     bridge, sink = make()
     bridge.handle(SpeechPartial("and what about", 1))
     bridge.handle(AgentSaid("It is 9 km away.", "t1"))
-    assert sink.strip["state"] == "words"
+    assert sink.strip["state"] != "answer"
     bridge.handle(SpeechFinal("and what about", 1))
     bridge.clock.pass_(0.5)
     assert sink.strip["state"] == "answer" and sink.strip["text"] == "It is 9 km away."
@@ -470,11 +405,11 @@ def test_a_countdown_is_shown_whole_points_at_the_button_and_wins_over_everythin
     assert sum(m["t"] == "point" for m in sink.sent) == points  # pointed once, not every second
 
 
-def test_a_paused_countdown_shows_what_paused_it_and_never_goes_by_itself():
+def test_a_paused_countdown_never_goes_by_itself():
     bridge, sink = make()
     bridge.handle(Countdown("t1", "counting", 10.0, 10.0, "Pay ₹1,240.00 to FreshCart"))
-    bridge.handle(Countdown("t1", "paused", 6.0, 10.0, "Pay ₹1,240.00 to FreshCart", heard="hang on a sec"))
-    assert sink.strip["phase"] == "paused" and sink.strip["heard"] == "hang on a sec"
+    bridge.handle(Countdown("t1", "paused", 6.0, 10.0, "Pay ₹1,240.00 to FreshCart"))
+    assert sink.strip["phase"] == "paused"
     bridge.clock.pass_(600)
     assert sink.strip["phase"] == "paused"
 
@@ -499,20 +434,21 @@ def test_a_countdown_goes_when_its_task_ends_and_when_tezdive_is_off():
     assert sink.strip["state"] in ("off", "none")
 
 
-def test_what_was_said_and_answered_is_kept_for_the_history():
+def test_answers_are_kept_for_the_history():
     bridge, sink = make()
     bridge.handle(SpeechFinal("what's next on my calendar", 1))
     bridge.handle(TaskStatus("t1", "running", "x"))
     bridge.handle(ActionStarted(Action(ActionKind.OPEN, text="Calendar")))
     history = [m for m in sink.sent if m["t"] == "history"][-1]["items"]
-    assert history == [{"said": "what's next on my calendar", "reply": "Opening Calendar"}]
+    assert history == ["Opening Calendar"]
     bridge.handle(TaskStatus("t1", "done", "Design review at 3:30 with Priya and Tom, in Room 4."))
     history = [m for m in sink.sent if m["t"] == "history"][-1]["items"]
-    assert history[-1]["reply"] == "Design review at 3:30 with Priya and Tom, in Room 4."
+    assert history == ["Design review at 3:30 with Priya and Tom, in Room 4."]
     for i in range(14):
         bridge.handle(SpeechFinal(f"thing {i}", 10 + i))
+        bridge.handle(AgentSaid(f"Done {i}", "t1"))
     history = [m for m in sink.sent if m["t"] == "history"][-1]["items"]
-    assert len(history) == 10 and history[-1]["said"] == "thing 13"
+    assert len(history) == 10 and history[-1] == "Done 13"
     bridge.handle(LiveState("off"))
     assert [m for m in sink.sent if m["t"] == "history"][-1]["items"] == []
 

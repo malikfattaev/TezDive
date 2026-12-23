@@ -15,15 +15,14 @@ Box = tuple[float, float, float, float]  # x, y, w, h
 
 CLEAR = 24.0  # a card grown by this much on every side must touch nothing
 STICKY_S = 30.0  # the next card goes to the last card's home within this long
-SPLIT_MIN, ONE_MIN, NO_NOTCH_MIN = 140.0, 280.0, 120.0
+BESIDE_MIN, ONE_MIN, NO_NOTCH_MIN = 140.0, 280.0, 120.0
 EDGE = 16.0  # kept from the app menus and the status items
 
 
 # ------------------------------------------------------------ the capsule in the menu bar
 @dataclass
 class Bar:
-    """Where the capsule goes. mode: split (your words left of the camera, TezDive right of it) |
-    right | left (one piece on that side) | middle (no notch: one piece in the free gap) | drop
+    """Where the capsule goes. mode: right | left (of the camera) | middle (no notch: one piece in the free gap) | drop
     (no room in the menu bar: below it) | float (nothing but desktop under the camera).
     `left_room` / `right_room`: the widest each part may be; `x`: the left edge of a one-piece
     capsule's room (or the middle of the gap for `middle`, the centre for drop and float)."""
@@ -35,11 +34,11 @@ class Bar:
 
 
 def menu_bar(screen_w: float, notch: tuple[float, float] | None, menus_right: float | None,
-             status_left: float | None, *, words: bool, menu_bar_shown: bool = True,
+             status_left: float | None, *, menu_bar_shown: bool = True,
              desktop_under_camera: bool = False) -> Bar:
     """`notch`: the camera housing's left and right edges; `menus_right`: the right end of the
     front app's last menu; `status_left`: the left end of the first status item (None: not known
-    yet, then the screen's quarter is assumed); `words`: your words are on show too."""
+    yet, then the screen's quarter is assumed)."""
     menus = menus_right if menus_right is not None else 0.0
     status = status_left if status_left is not None else screen_w * 0.75
     if not menu_bar_shown:
@@ -50,9 +49,7 @@ def menu_bar(screen_w: float, notch: tuple[float, float] | None, menus_right: fl
             return Bar("float", x=(left + right) / 2)
         room_left = (left - 8.0) - (menus + EDGE)
         room_right = (status - EDGE) - (right + 8.0)
-        if room_right >= SPLIT_MIN and (not words or room_left >= SPLIT_MIN):
-            return Bar("split", left_room=max(0.0, room_left), right_room=room_right)
-        if room_right >= ONE_MIN:
+        if room_right >= BESIDE_MIN:
             return Bar("right", right_room=room_right, x=right + 8.0)
         if room_left >= ONE_MIN:
             return Bar("left", left_room=room_left, x=menus + EDGE)
@@ -170,25 +167,3 @@ def label_place(r: Ring, w: float, h: float, screen: Box, *, top_limit: float, f
     if fits_below and (focused is None or not _touch(below, focused, 0.0)):
         return below
     return above if fits_above else below
-
-
-def newest_lines(words: list[str], fits, most: int = 3) -> tuple[int, list[tuple[int, int]]]:
-    """Words broken into lines, the newest `most` of them: (words dropped from the start,
-    [(first, last)]). `fits(first, last, starts_cut)` says whether those words fit on one line."""
-    def lines_from(k: int) -> list[tuple[int, int]] | None:
-        out, a = [], k
-        for i in range(k, len(words)):
-            if i > a and not fits(a, i + 1, k > 0 and not out):
-                out.append((a, i))
-                a = i
-                if len(out) >= most:
-                    return None
-        return [*out, (a, len(words))]
-
-    if (whole := lines_from(0)) is not None:
-        return 0, whole
-    lo, hi = 1, len(words) - 1
-    while lo < hi:
-        mid = (lo + hi) // 2
-        lo, hi = (lo, mid) if lines_from(mid) is not None else (mid + 1, hi)
-    return lo, lines_from(lo) or [(lo, len(words))]

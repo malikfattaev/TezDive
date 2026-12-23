@@ -47,10 +47,14 @@ from tezdive.overlay.mac.window import Overlay
 o = Overlay(look=True)
 o.handle({"t": "strip", "on": True, "state": "listening"})
 assert o.on
+o.handle({"t": "history", "items": ["Открыл заметки", "Готово"]})
+o._show_history()
+assert o.history_piece.shown
+o.history_piece.hide()
 o.handle({"t": "strip", "on": False, "state": "off", "text": "Off.", "hold": 1.6})
 assert not o.on
 o._expire(o._token)  # the goodbye's time is up
-assert o.msg["state"] == "none" and not (o.right.shown or o.left.shown or o.float_orb.shown)
+assert o.msg["state"] == "none" and not (o.right.shown or o.float_orb.shown)
 print("ok")
 """
 

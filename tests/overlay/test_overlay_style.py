@@ -11,7 +11,6 @@ from tezdive.overlay.style import (
     colours,
     doing_text,
     first_words,
-    word_roles,
 )
 
 
@@ -53,17 +52,6 @@ def test_listening_is_the_orb_alone_breathing_and_nothing_is_shown_when_off():
     assert capsule({"state": "none"}).empty
 
 
-def test_your_words_show_what_is_being_acted_on_in_accent_and_what_is_not_picked_up_yet_faded():
-    text = "reply to Maya that Friday at ten works for me"
-    marks = [[0, 8, "done", 0], [9, 32, "now", 1]]
-    roles = dict(word_roles(text, marks))
-    assert roles["reply"] == "text" and roles["Maya"] == "accent" and roles["ten"] == "accent"
-    assert roles["works"] == "text2" and roles["me"] == "text2"
-    assert {r for _w, r in word_roles("open mail", [])} == {"text"}
-    c = capsule({"state": "words", "text": text, "marks": marks, "speaking": True, "step": "Opening Mail"})
-    assert c.caret and c.text == "Opening Mail" and c.stop
-
-
 def test_a_short_answer_stays_in_the_capsule_unless_it_does_not_fit_the_room():
     short = {"state": "answer", "text": "It's 18° and sunny", "hold": 4}
     assert card(short) is None
@@ -96,7 +84,7 @@ def test_the_yes_card_keeps_every_fact_whole_and_has_accent_only_on_its_main_but
 
 
 def test_trouble_has_the_fallen_pointer_and_its_buttons_when_it_needs_a_fix():
-    c = card({"state": "trouble", "title": "Claude stopped answering.", "text": "Resets at 3:00.",
+    c = card({"state": "trouble", "title": "The AI stopped answering.", "text": "Resets at 3:00.",
               "buttons": [{"label": "Wait", "do": "say"}, {"label": "Choose another AI", "do": "open"}]})
     assert c.glyph == "fallen" and c.buttons[-1]["main"] and not c.light
     assert card({"state": "trouble", "title": "x", "text": "y", "hold": 10}).light
@@ -108,8 +96,8 @@ def test_the_countdown_label_says_everything_and_its_buttons_go_cancel_and_resum
     c = card(msg)
     assert (c.title, c.number, c.hint, c.width) == ("Sending to maya.chen@example.com", "7", "Say “cancel” to stop", 340)
     assert [(b["label"], b["do"], b["ref"]) for b in c.buttons] == [("Cancel", "cancel", "t1"), ("Send Now", "go_now", "t1")]
-    paused = card({**msg, "phase": "paused", "heard": "hang on"})
-    assert paused.title == "Paused. Go ahead?" and paused.hint == "Heard “hang on”" and paused.number == ""
+    paused = card({**msg, "phase": "paused"})
+    assert paused.title == "Paused. Go ahead?" and paused.hint == "Say “go” or “cancel”" and paused.number == ""
     assert "maya.chen@example.com" in paused.detail
     assert [b["do"] for b in paused.buttons] == ["resume", "cancel", "go_now"]
     done = card({**msg, "phase": "done"})

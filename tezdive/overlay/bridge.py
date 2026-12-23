@@ -6,7 +6,6 @@ Messages (one JSON object per line to the helper):
     {"t": "strip", "state", "on", ...}               the strip, whole: what it says replaces what
                                                      it said before, so late ones can be skipped.
         none | listening                             nothing hangs down
-        words: text, marks [[start, end, "now" | "done", step]], step, speaking
         step: text                                   one line: what is being done
         hello | off | stopped: text, hold            one line for `hold` seconds
         answer: text, hold
@@ -15,8 +14,8 @@ Messages (one JSON object per line to the helper):
         took_over
         trouble: title, text, buttons [{"label", "do", "value"}], hold (0: stays)
         countdown: phase (counting | paused | done | cancelled), ref (the task), left, total,
-                   what (in full), heard, target [x, y, w, h] or null, hold (done, cancelled)
-    {"t": "history", "items": [{"said", "reply"}]}   the last exchanges, oldest first
+                   what (in full), target [x, y, w, h] or null, hold (done, cancelled)
+    {"t": "history", "items": [text]}                the last answers, oldest first
     {"t": "level", "v": 0.4}                         how loud the voice is: the caret follows it
     {"t": "point", "x", "y", "press": true}          the second pointer goes there (screen points)
     {"t": "pose", "pose": "normal"}                  normal | hollow (you took over) | fallen
@@ -67,7 +66,6 @@ from ..core.events import (
     OverlayReport,
     SpeechFinal,
     SpeechPartial,
-    StepHeard,
     StopRequested,
     StripClicked,
     TaskStatus,
@@ -98,20 +96,20 @@ class OverlayBridge:
 
     def __init__(self, bus: EventBus, sink: Sink, *, home_after_s: float = 2.5,
                  captions: bool = True, live: bool = False) -> None:
-        """`captions`: show the words and each step on the strip; without it only what the
+        """`captions`: show each step on the strip; without it only what the
         person must see. `live`: live mode, where the strip's buttons are listened to."""
         self.bus, self.sink = bus, sink
         self.home_after_s = home_after_s
         self.live = live
         self.strip = Strip(self._later, steps=captions, buttons=live)
         self._sent: dict[str, Any] = {}  # the last strip message
-        self._history: list[dict[str, str]] = []  # the last history sent
+        self._history: list[str] = []  # the last history sent
         self._pointed = ""  # the countdown the pointer was sent to
         self._home_timer: asyncio.TimerHandle | None = None
         self._pose = "normal"
         self._showing = False  # a teaching step is on screen
         self._taught = 0  # teaching steps in this task
-        self._q = bus.subscribe(SpeechPartial, SpeechFinal, StepHeard, ActionStarted, ActionFinished, AgentSaid,
+        self._q = bus.subscribe(SpeechPartial, SpeechFinal, ActionStarted, ActionFinished, AgentSaid,
                                 TaskStatus, NeedsConfirmation, LiveState, Drawing, Trouble, VoiceLevel,
                                 Countdown)
 
@@ -121,7 +119,7 @@ class OverlayBridge:
             self._flush()
         while True:
             self._handle(await self._q.get())
-            while not self._q.empty():  # words come many times a second: send only where it ends up
+            while not self._q.empty():  # events come many times a second: send only where it ends up
                 self._handle(self._q.get_nowait())
             self._flush()
 
@@ -137,7 +135,7 @@ class OverlayBridge:
             self.sink.send(msg)
         if self.strip.history != self._history:
             self._history = self.strip.history
-            self.sink.send({"t": "history", "items": [dict(h) for h in self._history]})
+            self.sink.send({"t": "history", "items": list(self._history)})
 
     def _later(self, seconds: float, what: Callable[[], None]) -> asyncio.TimerHandle | None:
         def then() -> None:
