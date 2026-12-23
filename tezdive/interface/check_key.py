@@ -14,7 +14,7 @@ LIMIT_S = 4.2  # the app is promised an answer within 5 s, starting Python inclu
 URL = "https://api.anthropic.com/v1/messages"
 # A model that no longer exists is answered with 404, after the key has been accepted, so an old
 # name here does not turn a good key into a bad one.
-HELLO = {"model": "claude-haiku-5-5", "max_tokens": 1, "messages": [{"role": "user", "content": "hi"}]}
+HELLO = {"model": "claude-sonnet-5-5", "max_tokens": 1, "messages": [{"role": "user", "content": "hi"}]}
 
 
 def _reason(status: int, text: str) -> str:

@@ -72,14 +72,14 @@ final class Core {
     func start(listening: Bool) -> String? {
         guard !isRunning else { return nil }
         guard let key = Keychain.get() else { return "Нет ключа API" }
-        guard let p = Core.tezdive(["live", "--control", "--platform", "macos", "--planner", "anthropic:claude-sonnet-5-5",
-                                    "--talker", "anthropic:claude-haiku-5-5"]
+        guard let p = Core.tezdive(["live", "--control", "--platform", "macos", "--planner", "anthropic:claude-sonnet-5-5"]
                                    + (listening ? [] : ["--start-off"])) else {
             return "Не нашёл ядро в \(Core.projectDir)"
         }
         var env = p.environment ?? [:]
         env[Keychain.key] = key
         env["TEZDIVE_DONT_ASK"] = Ask.turnedOff
+        env["TEZDIVE_SPEND"] = Spend.file.path
         env["TEZDIVE_MIC_HELPER"] = Bundle.main.bundlePath + "/Contents/MacOS/tezdive-mic"  // the microphone with echo cancellation
         p.environment = env
 

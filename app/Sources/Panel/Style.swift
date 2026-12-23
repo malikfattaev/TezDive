@@ -77,6 +77,22 @@ struct SwitchRow: View {
     }
 }
 
+/// A name on the left, a sum of money on the right.
+struct AmountRow: View {
+    let title: String
+    let dollars: Double
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(String(format: "$%.2f", dollars)).monospacedDigit().foregroundStyle(.white.opacity(0.7))
+        }
+        .frame(height: 26)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// The wide blue button.
 struct WideButton: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled

@@ -21,6 +21,13 @@ struct PanelView: View {
                     ForEach(Ask.allCases, id: \.self) { SwitchRow(title: $0.title, isOn: model.ask($0)) }
                 }
                 .padding(.horizontal, Style.inset).padding(.vertical, 12)
+                Line()
+                VStack(spacing: 0) {
+                    Text("Расход").frame(height: 28)
+                    AmountRow(title: "Сегодня", dollars: model.spend.today)
+                    AmountRow(title: "За месяц", dollars: model.spend.month)
+                }
+                .padding(.horizontal, Style.inset).padding(.vertical, 12)
                 if model.showsKey {
                     Line()
                     keyPart

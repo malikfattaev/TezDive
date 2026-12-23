@@ -22,7 +22,7 @@ app/Scripts/build.sh --release      # приложение со своим Pytho
 tezdive doctor                                  # чего не хватает
 tezdive observe                                 # что модель видит в переднем окне
 tezdive run "открой заметки" --planner anthropic:claude-sonnet-5-5
-tezdive live --planner anthropic:claude-sonnet-5-5 --talker anthropic:claude-haiku-5-5
+tezdive live --planner anthropic:claude-sonnet-5-5
 tezdive latency ~/Library/Logs/TezDive/latency.jsonl
 python -m tezdive.overlay.mac.pictures DIR      # все виды рамок картинками
 ```

@@ -12,6 +12,7 @@ import SwiftUI
     @Published var keyState: KeyState = Keychain.get() == nil ? .missing : .good
     @Published var granted = Permission.granted
     @Published var showsSettings = false
+    @Published var spend = Spend.now
 
     var onToggle: () -> Void = {}
     var onReady: () -> Void = {}  // everything it needs is there, or the key is another one
@@ -38,6 +39,8 @@ import SwiftUI
 
     private func look() {
         onLook()
+        let spent = Spend.now
+        if spent != spend { spend = spent }
         Permission.lookAgainAtScreen()
         let now = Permission.granted
         guard now != granted else { return }
