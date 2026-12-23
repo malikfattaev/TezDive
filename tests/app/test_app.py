@@ -18,11 +18,11 @@ def test_the_icon_has_every_size() -> None:
         assert kind in icns, kind
 
 
-def test_what_it_shows_is_in_russian() -> None:
-    for source in (APP / "Sources").rglob("*.swift"):
-        for text in re.findall(r'(?:Text|Button|title:|withTitle:|return) ?\(?"([^"\\]*)"', source.read_text()):
-            words = re.findall(r"[A-Za-z]{3,}", text.replace("TezDive", "").replace("API", ""))
-            assert not words or re.fullmatch(r"[\w.]+", text), (source.name, text)  # (a symbol or a key name)
+def test_what_it_shows_is_in_english() -> None:
+    overlay = APP.parent / "tezdive/overlay"
+    for source in (*(APP / "Sources").rglob("*.swift"), APP / "Scripts/build.sh", *overlay.glob("*.py"),
+                   overlay / "mac/window.py", overlay / "mac/flower.py"):
+        assert not re.search(r"[А-Яа-яЁё]", source.read_text()), source.name
 
 
 @pytest.mark.macos

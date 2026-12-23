@@ -66,7 +66,7 @@ cat > "$STAGE/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSMicrophoneUsageDescription</key><string>TezDive слушает, что тебе нужно сделать, пока он включён.</string>
+  <key>NSMicrophoneUsageDescription</key><string>TezDive listens for what you want done while it is on.</string>
   $EXTRA
 </dict>
 </plist>

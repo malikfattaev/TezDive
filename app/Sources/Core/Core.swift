@@ -71,10 +71,10 @@ final class Core {
     /// Returns what is wrong when it can't start.
     func start(listening: Bool) -> String? {
         guard !isRunning else { return nil }
-        guard let key = Keychain.get() else { return "Нет ключа API" }
+        guard let key = Keychain.get() else { return "No API key" }
         guard let p = Core.tezdive(["live", "--control", "--platform", "macos", "--planner", "anthropic:claude-sonnet-5-5"]
                                    + (listening ? [] : ["--start-off"])) else {
-            return "Не нашёл ядро в \(Core.projectDir)"
+            return "The core is not in \(Core.projectDir)"
         }
         var env = p.environment ?? [:]
         env[Keychain.key] = key
@@ -106,7 +106,7 @@ final class Core {
             }
         }
         Core.ignoreBrokenPipe(stdin)
-        do { try p.run() } catch { return "Не запустился: \(error.localizedDescription)" }
+        do { try p.run() } catch { return "Did not start: \(error.localizedDescription)" }
         process = p
         input = stdin.fileHandleForWriting
         return nil
@@ -145,14 +145,14 @@ final class Core {
     /// Ask the provider whether `key` works; `done` gets what is wrong, or nil. The key goes to the
     /// core through a pipe and is not saved.
     static func checkKey(_ key: String, done: @escaping (String?) -> Void) {
-        guard let p = tezdive(["check-key"]) else { return done("Не нашёл ядро в \(projectDir)") }
+        guard let p = tezdive(["check-key"]) else { return done("The core is not in \(projectDir)") }
         let stdin = Pipe(), stdout = Pipe()
         p.standardInput = stdin
         p.standardOutput = stdout
         p.standardError = FileHandle.nullDevice
         ignoreBrokenPipe(stdin)
         DispatchQueue.global(qos: .userInitiated).async {
-            var problem: String? = "Не получилось проверить ключ, попробуй ещё раз"
+            var problem: String? = "Could not check the key, try again"
             if (try? p.run()) != nil {
                 try? stdin.fileHandleForWriting.write(contentsOf: Data((key + "\n").utf8))
                 try? stdin.fileHandleForWriting.close()
@@ -161,9 +161,9 @@ final class Core {
                 if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                     switch obj["reason"] as? String {
                     case _ where obj["ok"] as? Bool == true: problem = nil
-                    case "wrong-key": problem = "Ключ не подходит. Проверь, что скопировал его целиком"
-                    case "no-credit": problem = "На счёте этого ключа нет денег"
-                    case "offline": problem = "Нет интернета"
+                    case "wrong-key": problem = "The key does not work. Check that you copied all of it"
+                    case "no-credit": problem = "This key's account has no money"
+                    case "offline": problem = "No internet"
                     default: break
                     }
                 }

@@ -86,8 +86,8 @@ private struct DragHelperView: View {
         HStack(spacing: 12) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)).resizable().frame(width: 48, height: 48)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Перетащи меня в список").font(.system(size: 13, weight: .semibold))
-                Text("или включи, если я уже там").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
+                Text("Drag me into the list").font(.system(size: 13, weight: .semibold))
+                Text("or turn me on if I'm already there").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
             }
             Spacer(minLength: 0)
             Image(systemName: "arrow.up").font(.system(size: 15, weight: .semibold)).foregroundStyle(Style.blue)

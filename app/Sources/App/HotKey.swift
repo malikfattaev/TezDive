@@ -4,7 +4,6 @@ import Carbon.HIToolbox
 /// The system-wide shortcut ⌃⌥Space. Uses the Carbon hot-key API, which needs no permission and
 /// keeps the key press away from the app in front.
 final class HotKey {
-    static let shown = "⌃⌥Пробел"
     private var ref: EventHotKeyRef?
     private var handler: EventHandlerRef?
     private static var action: (() -> Void)?

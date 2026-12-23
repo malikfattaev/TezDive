@@ -7,9 +7,9 @@ enum Ask: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .send: return "Отправкой"
-        case .delete: return "Удалением"
-        case .pay: return "Оплатой"
+        case .send: return "Sending"
+        case .delete: return "Deleting"
+        case .pay: return "Paying"
         }
     }
 

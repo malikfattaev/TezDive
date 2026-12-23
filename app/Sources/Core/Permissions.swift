@@ -9,26 +9,26 @@ enum Permission: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .microphone: return "ГОЛОС"
-        case .accessibility: return "КЛИКИ"
-        case .screenRecording: return "ЭКРАН"
+        case .microphone: return "Voice"
+        case .accessibility: return "Clicks"
+        case .screenRecording: return "Screen"
         }
     }
 
     var why: String {
         switch self {
-        case .microphone: return "Слышать тебя"
-        case .accessibility: return "Кликать и печатать в программах"
-        case .screenRecording: return "Видеть, что открыто"
+        case .microphone: return "Hear you"
+        case .accessibility: return "Click and type in apps"
+        case .screenRecording: return "See what is open"
         }
     }
 
     /// The page of System Settings › Privacy & Security, as macOS calls it.
     var settingsName: String {
         switch self {
-        case .microphone: return "«Микрофон»"
-        case .accessibility: return "«Универсальный доступ»"
-        case .screenRecording: return "«Запись экрана»"
+        case .microphone: return "Microphone"
+        case .accessibility: return "Accessibility"
+        case .screenRecording: return "Screen Recording"
         }
     }
 

@@ -67,7 +67,7 @@ import SwiftUI
 
     func pasteKey() {
         key = NSPasteboard.general.string(forType: .string) ?? ""
-        if key.isEmpty { keyState = .bad("Сначала скопируй ключ") } else { saveKey() }
+        if key.isEmpty { keyState = .bad("Copy the key first") } else { saveKey() }
     }
 
     func saveKey() {
@@ -85,7 +85,7 @@ import SwiftUI
                     self.showsSettings = false
                     if self.isReady { self.onReady() }
                 } else {
-                    self.keyState = .bad("Связка ключей не сохранила ключ")
+                    self.keyState = .bad("Keychain did not save the key")
                 }
             }
         }

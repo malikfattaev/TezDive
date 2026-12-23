@@ -56,13 +56,13 @@ import AppKit
 
     /// Never seen for a menu-bar app, but without it ⌘V would not paste a key into the field.
     private func editMenu() -> NSMenu {
-        let main = NSMenu(), edit = NSMenu(title: "Правка"), app = NSMenu()
-        app.addItem(withTitle: "Выйти", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        edit.addItem(withTitle: "Вырезать", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Скопировать", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Вставить", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Выбрать всё", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        edit.addItem(withTitle: "Закрыть", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let main = NSMenu(), edit = NSMenu(title: "Edit"), app = NSMenu()
+        app.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         for menu in [app, edit] {
             let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
             item.submenu = menu
@@ -87,11 +87,11 @@ import AppKit
     private var status: String {
         if let trouble { return trouble }
         switch state {
-        case "starting": return step == "download" ? "Скачиваю распознавание речи, один раз" : "Запускаюсь…"
-        case "stopped", "off": return "Не слушаю"
-        case "confirm": return "Жду твоё «да»"
-        case "working", "thinking", "acting": return step.isEmpty ? "Работаю" : step.count > 48 ? step.prefix(47) + "…" : step
-        default: return "Слушаю"
+        case "starting": return step == "download" ? "Downloading speech recognition, just once" : "Starting…"
+        case "stopped", "off": return "Not listening"
+        case "confirm": return "Waiting for your yes"
+        case "working", "thinking", "acting": return step.isEmpty ? "Working" : step.count > 48 ? step.prefix(47) + "…" : step
+        default: return "Listening"
         }
     }
 
@@ -124,9 +124,9 @@ import AppKit
         if m.type == "state" {
             (state, step) = (m.state, m.text)
             if ["listening", "working"].contains(m.state) { trouble = nil }
-            if m.state == "stopped" { trouble = "Остановился: смотри журнал" }
+            if m.state == "stopped" { trouble = "Stopped: see the log" }
         } else if m.type == "log", m.text.hasPrefix("NOT listening") || m.text.hasPrefix("microphone problem") {
-            trouble = Permission.microphone.isGranted ? "Не слышу: микрофон молчит" : "Не слышу: нет доступа к микрофону"
+            trouble = Permission.microphone.isGranted ? "Can't hear: the microphone is silent" : "Can't hear: no microphone access"
         }
         render()
     }
@@ -141,7 +141,7 @@ import AppKit
     private func restartCore() { core.restart(listening: isOn) }
 
     private func coreStopped() {
-        if state != "stopped" { (state, trouble) = ("stopped", trouble ?? "Остановился: смотри журнал") }
+        if state != "stopped" { (state, trouble) = ("stopped", trouble ?? "Stopped: see the log") }
         render()
     }
 

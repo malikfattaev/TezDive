@@ -11,22 +11,22 @@ struct PanelView: View {
                 permissions
                 Line()
                 VStack(spacing: 0) {
-                    SwitchRow(title: "Слушать", isOn: Binding(get: { model.isListening }, set: { _ in model.onToggle() }))
+                    SwitchRow(title: "Listen", isOn: Binding(get: { model.isListening }, set: { _ in model.onToggle() }))
                         .disabled(!model.isReady || model.isStarting)
                     if !model.status.isEmpty { note(model.status).padding(.bottom, 6) }
                 }
                 .padding(.horizontal, Style.inset).padding(.vertical, 12)
                 Line()
                 VStack(spacing: 0) {
-                    Caption(text: "Спрашивать перед")
+                    Caption(text: "Ask before")
                     ForEach(Ask.allCases, id: \.self) { SwitchRow(title: $0.title, isOn: model.ask($0)) }
                 }
                 .padding(.horizontal, Style.inset).padding(.vertical, 12)
                 Line()
                 VStack(spacing: 0) {
-                    Caption(text: "Расход")
-                    AmountRow(title: "Сегодня", dollars: model.spend.today)
-                    AmountRow(title: "За месяц", dollars: model.spend.month)
+                    Caption(text: "Spending")
+                    AmountRow(title: "Today", dollars: model.spend.today)
+                    AmountRow(title: "This month", dollars: model.spend.month)
                 }
                 .padding(.horizontal, Style.inset).padding(.vertical, 12)
                 if model.showsKey {
@@ -49,9 +49,9 @@ struct PanelView: View {
             .glass(radius: 30)
 
             HStack {
-                Button("Настройки") { withAnimation(reduceMotion ? nil : Style.unfolding) { model.showsSettings.toggle() } }
+                Button("Settings") { withAnimation(reduceMotion ? nil : Style.unfolding) { model.showsSettings.toggle() } }
                 Spacer()
-                Button("Выйти") { NSApp.terminate(nil) }
+                Button("Quit") { NSApp.terminate(nil) }
             }
             .buttonStyle(WordButton())
             .padding(.horizontal, Style.inset).frame(height: 47)
@@ -79,8 +79,8 @@ struct PanelView: View {
                 }
             }
             if let waiting = Permission.allCases.first(where: { $0.wasAsked && !model.granted.contains($0) }) {
-                note(waiting == .microphone ? "Включи TezDive в настройках: \(waiting.settingsName)"
-                                           : "Перетащи TezDive в список \(waiting.settingsName)")
+                note(waiting == .microphone ? "Turn on TezDive in Settings: \(waiting.settingsName)"
+                                           : "Drag TezDive into the \(waiting.settingsName) list")
             }
         }
         .padding(.vertical, Style.inset).padding(.horizontal, 13)
@@ -88,16 +88,16 @@ struct PanelView: View {
 
     private var keyPart: some View {
         VStack(spacing: 8) {
-            Caption(text: "Ключ API")
+            Caption(text: "API key")
             HStack(spacing: 8) {
                 Image(systemName: "key").foregroundStyle(.white.opacity(0.7))
-                SecureField(model.keyState == .good ? "Сохранён. Вставь другой" : "Вставь ключ", text: $model.key)
+                SecureField(model.keyState == .good ? "Saved. Paste another" : "Paste a key", text: $model.key)
                     .textFieldStyle(.plain).onSubmit(model.saveKey).disabled(model.keyState == .checking)
             }
             .padding(.horizontal, 10).frame(height: 26)
             .background(Capsule().fill(.white.opacity(0.1)))
             if case .bad(let problem) = model.keyState { note(problem) }
-            if model.showsSettings { Button("Открыть журнал", action: model.onOpenLog).buttonStyle(WordButton()).padding(.top, 4) }
+            if model.showsSettings { Button("Open log", action: model.onOpenLog).buttonStyle(WordButton()).padding(.top, 4) }
         }
         .padding(Style.inset)
     }
@@ -114,11 +114,11 @@ struct PanelView: View {
 
     /// The one next thing to do, until there is nothing left to do.
     private var next: Next? {
-        if model.keyState == .checking { return Next(title: "Проверяю ключ…") {} }
-        if !model.key.isEmpty { return Next(title: "Сохранить ключ") { model.saveKey() } }
-        if model.keyState != .good { return Next(title: "Вставить ключ") { model.pasteKey() } }
+        if model.keyState == .checking { return Next(title: "Checking the key…") {} }
+        if !model.key.isEmpty { return Next(title: "Save key") { model.saveKey() } }
+        if model.keyState != .good { return Next(title: "Paste key") { model.pasteKey() } }
         if model.missing == .screenRecording, Permission.screenRecording.wasAsked {
-            return Next(title: "Включил, перезапустить") { relaunch() }
+            return Next(title: "It's on, restart") { relaunch() }
         }
         return nil
     }

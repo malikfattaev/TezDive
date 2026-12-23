@@ -47,10 +47,7 @@ struct Ring: View {
                 Circle().trim(from: 0, to: isGranted ? 1 : 0)
                     .stroke(Style.green, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                VStack(spacing: 3) {
-                    Image(systemName: permission.symbol).font(.system(size: 14)).frame(height: 16)
-                    Text(permission.title).font(.system(size: 8, weight: .medium))
-                }
+                Image(systemName: permission.symbol).font(.system(size: 20))
             }
             .padding(2.5)
             .frame(width: 60, height: 60)
@@ -58,10 +55,10 @@ struct Ring: View {
             .help(permission.why)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(permission.title). \(permission.why)")
-            .accessibilityValue(isGranted ? "Разрешено" : "Не разрешено")
+            .accessibilityValue(isGranted ? "Allowed" : "Not allowed")
             if !isGranted {
-                Button("Разрешить", action: allow).buttonStyle(SmallButton())
-                    .accessibilityLabel("Разрешить: \(permission.why)")
+                Button("Allow", action: allow).buttonStyle(SmallButton())
+                    .accessibilityLabel("Allow: \(permission.why)")
             }
         }
         .frame(width: 66)
