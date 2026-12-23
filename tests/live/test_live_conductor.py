@@ -4,10 +4,10 @@ import asyncio
 
 import pytest
 
-from tandem.core.events import AgentSaid, EventBus, NeedsConfirmation, TaskStatus
-from tandem.core.types import Action, ActionKind
-from tandem.decide.planners.fake import FakePlanner
-from tandem.live.conductor import Conductor, is_noise, parse_decision
+from tezdive.core.events import AgentSaid, EventBus, NeedsConfirmation, TaskStatus
+from tezdive.core.types import Action, ActionKind
+from tezdive.decide.planners.fake import FakePlanner
+from tezdive.live.conductor import Conductor, is_noise, parse_decision
 
 
 class FakeAgent:
@@ -168,9 +168,9 @@ async def test_yes_and_no_answer_a_pending_confirmation():
 async def test_live_mode_refuses_to_listen_to_a_silent_microphone():
     # Found with a real Mac: the host app was not allowed to record, macOS returned zeros and
     # live mode claimed to be listening.
-    from tandem.core.events import LiveState
-    from tandem.live.mode import LiveMode
-    from tandem.live.run import is_digital_silence
+    from tezdive.core.events import LiveState
+    from tezdive.live.mode import LiveMode
+    from tezdive.live.run import is_digital_silence
 
     assert is_digital_silence(b"\x00" * 64) and not is_digital_silence(b"\x00\x01" * 32)
 
@@ -232,7 +232,7 @@ async def test_a_later_step_when_idle_starts_a_task_and_carries_context_for_pron
 
 
 async def test_a_step_the_router_can_do_keeps_its_bare_words():
-    from tandem.decide.router import RuleRouter
+    from tezdive.decide.router import RuleRouter
 
     c, agent, _gate, _said = make()
     agent.router = RuleRouter("macos")
@@ -241,7 +241,7 @@ async def test_a_step_the_router_can_do_keeps_its_bare_words():
 
 
 async def test_in_a_conversation_words_said_mid_task_go_to_the_planner_not_a_second_model():
-    from tandem.decide.router import RuleRouter
+    from tezdive.decide.router import RuleRouter
 
     talker = FakePlanner(["ignore"])
     c, agent, _gate, _said = make(running="write an email in Gmail", talker=talker)
@@ -260,7 +260,7 @@ async def test_in_a_conversation_words_said_mid_task_go_to_the_planner_not_a_sec
 
 
 async def test_remarks_and_fragments_do_not_become_tasks():
-    from tandem.live.conductor import is_remark
+    from tezdive.live.conductor import is_remark
 
     assert is_remark("Oh, good, looks good") and is_remark("yeah, interesting, this looks good")
     assert is_remark("Nice.") and not is_remark("looks good, now open Slack") and not is_remark("make it good")
@@ -290,7 +290,7 @@ async def test_okay_approves_a_pending_confirmation_even_though_it_is_otherwise_
 
 
 def test_corrections_are_told_apart_from_additions():
-    from tandem.live.conductor import is_correction
+    from tezdive.live.conductor import is_correction
 
     for said in ("No, not that one", "wait, use the other profile", "actually make it blue", "that's wrong",
                  "I said the second email", "use the work account instead"):
@@ -300,7 +300,7 @@ def test_corrections_are_told_apart_from_additions():
 
 
 def test_only_commands_that_just_open_things_may_run_before_the_words_settle():
-    from tandem.decide.router import RuleRouter
+    from tezdive.decide.router import RuleRouter
 
     c, agent, _gate, _said = make()
     agent.router = RuleRouter("macos")
@@ -313,8 +313,8 @@ def test_only_commands_that_just_open_things_may_run_before_the_words_settle():
 
 
 async def test_remove_it_clears_the_overlay_at_once_but_only_when_something_is_there():
-    from tandem.core.events import ActionStarted, Drawing
-    from tandem.core.types import Action, ActionKind
+    from tezdive.core.events import ActionStarted, Drawing
+    from tezdive.core.types import Action, ActionKind
 
     conductor, agent, *_ = make(running="teach me to create a project")
     # nothing of ours on screen: "close it" is about the user's own window, so the planner gets it
@@ -336,8 +336,8 @@ async def test_remove_it_clears_the_overlay_at_once_but_only_when_something_is_t
 
 
 async def test_spoken_moves_press_keys_and_right_alone_needs_something_to_steer():
-    from tandem.core.events import ActionStarted
-    from tandem.core.types import Action, ActionKind
+    from tezdive.core.events import ActionStarted
+    from tezdive.core.types import Action, ActionKind
 
     conductor, agent, *_ = make()
     assert await conductor.hear("Right.") == "ignore"  # "right", as in "yes"

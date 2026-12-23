@@ -1,4 +1,4 @@
-"""What Tandem types may be a password: the logs the app keeps say only how long it was."""
+"""What TezDive types may be a password: the logs the app keeps say only how long it was."""
 
 from __future__ import annotations
 
@@ -6,13 +6,13 @@ import asyncio
 
 import pytest
 
-from tandem.core.events import ActionStarted, EventBus, TaskStatus
-from tandem.core.protocol import without_typed
-from tandem.core.types import Action, ActionKind
-from tandem.decide.planners import FakePlanner
-from tandem.decide.runner import TaskRunner
-from tandem.live.mode import LiveMode
-from tandem.platforms.fake import FakePlatform
+from tezdive.core.events import ActionStarted, EventBus, TaskStatus
+from tezdive.core.protocol import without_typed
+from tezdive.core.types import Action, ActionKind
+from tezdive.decide.planners import FakePlanner
+from tezdive.decide.runner import TaskRunner
+from tezdive.live.mode import LiveMode
+from tezdive.platforms.fake import FakePlatform
 
 
 async def test_the_log_says_how_long_the_typed_text_was():
@@ -38,8 +38,8 @@ def test_every_form_is_hidden(line):
 
 @pytest.mark.parametrize("hide", [True, False])
 async def test_the_trace_hides_it_unless_a_developer_asked_for_the_trace(tmp_path, monkeypatch, hide):
-    monkeypatch.setenv("TANDEM_TRACE", str(tmp_path / "trace.jsonl"))
-    monkeypatch.setenv("TANDEM_TRACE_HIDE_TYPED", "1" if hide else "0")
+    monkeypatch.setenv("TEZDIVE_TRACE", str(tmp_path / "trace.jsonl"))
+    monkeypatch.setenv("TEZDIVE_TRACE_HIDE_TYPED", "1" if hide else "0")
     runner = TaskRunner(FakePlatform(), FakePlanner(['type "hunter2"\ndone "ok"']))
     await runner.run("log in", "t")
     trace = (tmp_path / "trace.jsonl").read_text()

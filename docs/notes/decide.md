@@ -1,19 +1,19 @@
 # Decide workstream notes (OS-09, OS-10, OS-11, OS-12, OS-14)
 
-Owner folders: `tandem/decide/` (with `planners/`), `tests/decide/`. No changes to `tandem/core/`.
+Owner folders: `tezdive/decide/` (with `planners/`), `tests/decide/`. No changes to `tezdive/core/`.
 
 ## Files
 
 | File | What |
 | --- | --- |
-| `tandem/decide/planners/openai_compat.py` | `OpenAICompatiblePlanner`: streaming chat completions for OpenAI, OpenRouter, Gemini (OpenAI-compatible endpoint), Ollama, vLLM, LM Studio. Images go as `data:` URLs. Strips `<think>…</think>` that local reasoning models stream inline. |
-| `tandem/decide/planners/anthropic_api.py` | `AnthropicPlanner`: `messages.stream`, base64 image blocks, `cache_control: ephemeral` on the system prompt **and** on the newest user message (the cached prefix grows each turn; 2 of the 4 allowed breakpoints). |
-| `tandem/decide/planners/fake.py` | `FakePlanner`: scripted responses, chunking, per-chunk delays `(ms, text)`, callable scripts, one-shot errors; records each call's timing and whether it was cancelled. |
-| `tandem/decide/planners/factory.py` | `make_planner("provider:model")`, `parse_planner_spec()`. |
-| `tandem/decide/prompt.py` | System prompt, tree/diff rendering with a token budget, `ScreenshotPolicy`, `build_turn_text`. |
-| `tandem/decide/router.py` | `RuleRouter` (implements `IntentRouter`). |
-| `tandem/decide/settle.py` | `Settler` (poll until stable; replaceable in Stage 2) and `NoSettler`. |
-| `tandem/decide/runner.py` | `TaskRunner`: streaming runner, stop, steering, user takeover. |
+| `tezdive/decide/planners/openai_compat.py` | `OpenAICompatiblePlanner`: streaming chat completions for OpenAI, OpenRouter, Gemini (OpenAI-compatible endpoint), Ollama, vLLM, LM Studio. Images go as `data:` URLs. Strips `<think>…</think>` that local reasoning models stream inline. |
+| `tezdive/decide/planners/anthropic_api.py` | `AnthropicPlanner`: `messages.stream`, base64 image blocks, `cache_control: ephemeral` on the system prompt **and** on the newest user message (the cached prefix grows each turn; 2 of the 4 allowed breakpoints). |
+| `tezdive/decide/planners/fake.py` | `FakePlanner`: scripted responses, chunking, per-chunk delays `(ms, text)`, callable scripts, one-shot errors; records each call's timing and whether it was cancelled. |
+| `tezdive/decide/planners/factory.py` | `make_planner("provider:model")`, `parse_planner_spec()`. |
+| `tezdive/decide/prompt.py` | System prompt, tree/diff rendering with a token budget, `ScreenshotPolicy`, `build_turn_text`. |
+| `tezdive/decide/router.py` | `RuleRouter` (implements `IntentRouter`). |
+| `tezdive/decide/settle.py` | `Settler` (poll until stable; replaceable in Stage 2) and `NoSettler`. |
+| `tezdive/decide/runner.py` | `TaskRunner`: streaming runner, stop, steering, user takeover. |
 
 ## Design
 
@@ -128,14 +128,14 @@ Being conservative is deliberate. These go to the planner:
 ## Plugging in a model
 
 ```bash
-export TANDEM_PLANNER="anthropic:<model>"     # ANTHROPIC_API_KEY
-export TANDEM_PLANNER="openai:<model>"        # OPENAI_API_KEY (OPENAI_BASE_URL honoured)
-export TANDEM_PLANNER="gemini:<model>"        # GEMINI_API_KEY or GOOGLE_API_KEY
-export TANDEM_PLANNER="openrouter:<org/model>"  # OPENROUTER_API_KEY
-export TANDEM_PLANNER="ollama:qwen3:8b"       # OLLAMA_HOST overrides localhost:11434
-export TANDEM_PLANNER="vllm:<model>"          # VLLM_BASE_URL, VLLM_API_KEY optional
-export TANDEM_PLANNER="lmstudio:<model>"      # LMSTUDIO_BASE_URL
-export TANDEM_PLANNER="compat:<model>" TANDEM_PLANNER_BASE_URL=http://host:port/v1
+export TEZDIVE_PLANNER="anthropic:<model>"     # ANTHROPIC_API_KEY
+export TEZDIVE_PLANNER="openai:<model>"        # OPENAI_API_KEY (OPENAI_BASE_URL honoured)
+export TEZDIVE_PLANNER="gemini:<model>"        # GEMINI_API_KEY or GOOGLE_API_KEY
+export TEZDIVE_PLANNER="openrouter:<org/model>"  # OPENROUTER_API_KEY
+export TEZDIVE_PLANNER="ollama:qwen3:8b"       # OLLAMA_HOST overrides localhost:11434
+export TEZDIVE_PLANNER="vllm:<model>"          # VLLM_BASE_URL, VLLM_API_KEY optional
+export TEZDIVE_PLANNER="lmstudio:<model>"      # LMSTUDIO_BASE_URL
+export TEZDIVE_PLANNER="compat:<model>" TEZDIVE_PLANNER_BASE_URL=http://host:port/v1
 ```
 
 In code: `make_planner(spec, extra={"reasoning_effort": "minimal"})`. Any extra kwargs go to the
@@ -169,14 +169,14 @@ will dominate the settle loop. Measure it with OS-03.
 
 `python -m pytest -q tests/decide` gives **225 passed in ~1.4 s**: router 142, planners 32,
 runner 32, prompt 13, settle 6. The suite was run 5 times with no flakes, and
-`ruff check tandem/decide tests/decide` is clean. Tests use `FakePlatform` and `FakePlanner`
+`ruff check tezdive/decide tests/decide` is clean. Tests use `FakePlatform` and `FakePlanner`
 plus fake safety, pointer and latency (`tests/decide/decide_fakes.py`), with no network or keys.
 The OpenAI and Anthropic adapters are tested against fake SDK clients: payload shape, streaming,
 closing on cancel, warm-up. **Not tested here:** real API calls (no keys or network in the
 sandbox). The SDK call shapes were checked against the installed `openai 3.69.1` and
 `anthropic 2.21.0` signatures only.
 
-## Integration notes for `tandem/agent.py` (not my file)
+## Integration notes for `tezdive/agent.py` (not my file)
 
 1. `agent.py` runs its own router path, which skips settle, latency spans and the
    "fall back to the planner on failure" behaviour. Passing `router=` to `TaskRunner` gives all
@@ -227,13 +227,13 @@ sandbox). The SDK call shapes were checked against the installed `openai 3.69.1`
 
 ## Provider plugins (2026-12-16)
 
-`tandem/decide/planners/plugins.py`: a folder with `provider.json` (and optionally `planner.py`)
-in `~/Library/Application Support/Tandem/providers/<id>/` adds a provider; spec
-`plugin:<id>[:<model>]`; credential from `TANDEM_PROVIDER_TOKEN_<ID>` or the manifest's
+`tezdive/decide/planners/plugins.py`: a folder with `provider.json` (and optionally `planner.py`)
+in `~/Library/Application Support/TezDive/providers/<id>/` adds a provider; spec
+`plugin:<id>[:<model>]`; credential from `TEZDIVE_PROVIDER_TOKEN_<ID>` or the manifest's
 `auth.key_env`. Formats reuse the Anthropic and OpenAI chat adapters (new `headers=` option, a
 None value drops a header the SDK would add) plus a new streaming Responses API adapter
-(`openai_responses.py`). `tandem providers [--json]` lists them; `tandem check-key plugin:<id>`
-and `tandem doctor` understand them. Format for plugin authors: docs/providers/README.md.
+(`openai_responses.py`). `tezdive providers [--json]` lists them; `tezdive check-key plugin:<id>`
+and `tezdive doctor` understand them. Format for plugin authors: docs/providers/README.md.
 Tested only with in-memory HTTP transports and made-up tokens; never run against a real provider.
 The Mac app still has to list plugins, run OAuth (PKCE, localhost callback) and keep tokens in
 the Keychain.

@@ -10,9 +10,9 @@ import logging
 import httpx
 import pytest
 
-from tandem.core.interfaces import ChatMessage
-from tandem.decide.planners import PlannerConfigError, make_planner
-from tandem.decide.planners.chatgpt import (
+from tezdive.core.interfaces import ChatMessage
+from tezdive.decide.planners import PlannerConfigError, make_planner
+from tezdive.decide.planners.chatgpt import (
     LIMIT,
     NOT_ELIGIBLE,
     SIGN_IN_AGAIN,
@@ -21,7 +21,7 @@ from tandem.decide.planners.chatgpt import (
     choose_model,
     request_body,
 )
-from tandem.interface import check_key
+from tezdive.interface import check_key
 
 TOKEN = "eyJ-pretend-access-token-never-printed"
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 16
@@ -54,7 +54,7 @@ def stream_ok(*deltas: str, end: dict | None = None) -> httpx.Response:
     return httpx.Response(200, text=body, headers={"content-type": "text/event-stream"})
 
 
-CONVO = [ChatMessage("system", "You are Tandem."), ChatMessage("system", "Rules."),
+CONVO = [ChatMessage("system", "You are TezDive."), ChatMessage("system", "Rules."),
          ChatMessage("user", "open Notes", [PNG]), ChatMessage("assistant", "open Notes"),
          ChatMessage("user", "")]
 
@@ -62,7 +62,7 @@ CONVO = [ChatMessage("system", "You are Tandem."), ChatMessage("system", "Rules.
 def test_request_follows_the_plans_rules():
     body = request_body("gpt-6.1-terra@low", CONVO)
     assert body["store"] is False and body["stream"] is True
-    assert body["instructions"] == "You are Tandem.\n\nRules."
+    assert body["instructions"] == "You are TezDive.\n\nRules."
     assert body["reasoning"] == {"effort": "low"} and body["model"] == "gpt-6.1-terra"
     roles = [i["role"] for i in body["input"]]
     assert "system" not in roles and roles == ["user", "assistant", "user"]
@@ -78,7 +78,7 @@ def test_request_follows_the_plans_rules():
 
 async def test_streams_text_and_counts_tokens():
     transport, seen = server(stream_ok("open ", "Notes\n", "done"))
-    planner = make_planner("chatgpt:gpt-6.1-terra", env={"TANDEM_CHATGPT_TOKEN": TOKEN}, transport=transport)
+    planner = make_planner("chatgpt:gpt-6.1-terra", env={"TEZDIVE_CHATGPT_TOKEN": TOKEN}, transport=transport)
     assert isinstance(planner, ChatGPTPlanner) and TOKEN not in repr(planner)
     out = [t async for t in planner.stream(CONVO, max_tokens=50)]
     assert "".join(out) == "open Notes\ndone"
@@ -127,16 +127,16 @@ def test_no_token_says_how_to_sign_in():
 
 
 def test_signed_in_selects_the_plan_by_itself():
-    from tandem.decide.planners import parse_planner_spec
+    from tezdive.decide.planners import parse_planner_spec
 
-    s = parse_planner_spec(None, env={"TANDEM_CHATGPT_TOKEN": TOKEN})
+    s = parse_planner_spec(None, env={"TEZDIVE_CHATGPT_TOKEN": TOKEN})
     assert (s.provider, s.model, s.kind, s.api_key) == ("chatgpt", "gpt-6.1-terra", "chatgpt", TOKEN)
-    s = parse_planner_spec("chatgpt", env={"TANDEM_CHATGPT_TOKEN": TOKEN, "TANDEM_CHATGPT_MODEL": "gpt-6.2-terra@low"})
+    s = parse_planner_spec("chatgpt", env={"TEZDIVE_CHATGPT_TOKEN": TOKEN, "TEZDIVE_CHATGPT_MODEL": "gpt-6.2-terra@low"})
     assert s.model == "gpt-6.2-terra@low"
-    p = make_planner("chatgpt:gpt-6.1-terra", env={"TANDEM_CHATGPT_TOKEN": TOKEN})
+    p = make_planner("chatgpt:gpt-6.1-terra", env={"TEZDIVE_CHATGPT_TOKEN": TOKEN})
     assert isinstance(p, ChatGPTPlanner) and TOKEN not in repr(p)
     # a planner the user chose still wins over the sign-in
-    assert parse_planner_spec(None, env={"TANDEM_CHATGPT_TOKEN": TOKEN, "TANDEM_PLANNER": "fake"}).kind == "fake"
+    assert parse_planner_spec(None, env={"TEZDIVE_CHATGPT_TOKEN": TOKEN, "TEZDIVE_PLANNER": "fake"}).kind == "fake"
 
 
 def test_which_model():

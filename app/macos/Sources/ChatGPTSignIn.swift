@@ -4,15 +4,15 @@ import AppKit
 /// (developers.openai.com/siwc/token-sharing-open-source/sign-in). OAuth with PKCE in the user's
 /// browser, answered on a loopback address this app listens on (http://127.0.0.1:1455/auth/callback;
 /// only the port may change). Ported from the owner's Mode app (engine/llm ChatGptAuth.kt and
-/// feature/settings ChatGptAccount.kt), which works: every sign-in registers Tandem again
-/// (client_id=dynamic_agent_client, agent_name_hint=Tandem, ext_agent_host_id=this Mac's id) and the
+/// feature/settings ChatGptAccount.kt), which works: every sign-in registers TezDive again
+/// (client_id=dynamic_agent_client, agent_name_hint=TezDive, ext_agent_host_id=this Mac's id) and the
 /// answer brings the client id to use with that account's tokens (an issued id belongs to one
 /// account or workspace only).
 ///
 /// The tokens live in one login-keychain item (`CHATGPT_ACCOUNT`), never in a file or the log. The
 /// access token lasts an hour; `freshToken` refreshes it, and each refresh brings a new refresh
 /// token that replaces the old one. Only the access token ever leaves the app: to the core, through
-/// its environment (`TANDEM_CHATGPT_TOKEN`).
+/// its environment (`TEZDIVE_CHATGPT_TOKEN`).
 ///
 /// The ID token only says who signed in (shown in the windows). As in Mode, it is not verified: it
 /// comes straight from OpenAI's token endpoint over TLS, and state plus PKCE tie the answer to this
@@ -54,13 +54,13 @@ enum ChatGPTAuth {
     static let scopes = "openid profile email offline_access resource.invoke \(planScope)"
     static let port: UInt16 = 1455
     static let path = "/auth/callback"
-    static let appName = "Tandem"
+    static let appName = "TezDive"
     static let tokenURL = URL(string: issuer + "/api/accounts/oauth/token")!
     static let revokeURL = URL(string: issuer + "/api/accounts/oauth/revoke")!
     static let usagePage = URL(string: "https://chatgpt.com/settings/usage")!
 
     static let signInAgain = "ChatGPT needs you to sign in again."
-    static let notAllowed = "ChatGPT didn’t allow Tandem to use your plan. Sign in again and allow it, or use a key below."
+    static let notAllowed = "ChatGPT didn’t allow TezDive to use your plan. Sign in again and allow it, or use a key below."
 
     /// One sign-in attempt: what to keep until the browser comes back.
     struct Attempt {
@@ -68,7 +68,7 @@ enum ChatGPTAuth {
         let state: String
         let nonce: String
         let redirect: String
-        let clientID: String?  // nil: Tandem registers now
+        let clientID: String?  // nil: TezDive registers now
         let hostID: String
         var challenge: String { ChatGPTAuth.challenge(verifier) }
     }
@@ -122,7 +122,7 @@ enum ChatGPTAuth {
             return .success((code, saved))
         }
         guard let issued else {
-            return .failure(SignInProblem(words: "ChatGPT didn’t finish registering Tandem. Try again."))
+            return .failure(SignInProblem(words: "ChatGPT didn’t finish registering TezDive. Try again."))
         }
         return .success((code, issued))
     }
@@ -226,7 +226,7 @@ final class ChatGPTAccount {
     var isWaiting: Bool { finishing != nil }
 
     /// Opens OpenAI's sign-in page with `open`; `done` gets nil when signed in, or one sentence.
-    /// Like Mode, each sign-in registers Tandem anew, so any ChatGPT account can sign in.
+    /// Like Mode, each sign-in registers TezDive anew, so any ChatGPT account can sign in.
     func signIn(open: @escaping (URL) -> Void, done: @escaping (String?) -> Void) {
         cancel()
         var record = load() ?? ChatGPTRecord(hostID: "urn:uuid:" + UUID().uuidString.lowercased())
@@ -237,7 +237,7 @@ final class ChatGPTAccount {
         finishing = done
         loopback = listen({ [weak self] target in self?.answered(target, now) }, { [weak self] port in
             guard let self, self.generation == now else { return }
-            guard let port else { return self.finish("Tandem couldn’t listen for ChatGPT’s answer on this Mac. Try again.") }
+            guard let port else { return self.finish("TezDive couldn’t listen for ChatGPT’s answer on this Mac. Try again.") }
             let a = ChatGPTAuth.attempt(port: port, clientID: record.clientID, hostID: record.hostID)
             self.attempt = a
             open(ChatGPTAuth.authorizeURL(a))
@@ -354,7 +354,7 @@ final class ChatGPTAccount {
         _ = store(record)
         guard let refresh, let clientID else { return done(nil) }
         post(ChatGPTAuth.revokeURL, ChatGPTAuth.form(ChatGPTAuth.revoke(refresh, clientID: clientID))) { _, status in
-            done(status == 200 ? nil : "Signed out on this Mac. ChatGPT didn’t confirm it; you can also disconnect Tandem in ChatGPT’s settings.")
+            done(status == 200 ? nil : "Signed out on this Mac. ChatGPT didn’t confirm it; you can also disconnect TezDive in ChatGPT’s settings.")
         }
     }
 }

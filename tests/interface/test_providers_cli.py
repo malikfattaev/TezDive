@@ -1,4 +1,4 @@
-"""`tandem providers` and `tandem check-key plugin:<id>`. No network: an httpx mock transport
+"""`tezdive providers` and `tezdive check-key plugin:<id>`. No network: an httpx mock transport
 answers, and every token is made up."""
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ import logging
 import httpx
 import pytest
 
-from tandem.interface import check_key, cli
+from tezdive.interface import check_key, cli
 
 TOKEN = "tok-test-not-real-42"
 
@@ -22,7 +22,7 @@ ROUTER = {
 ACME = {
     "id": "acme", "title": "Acme AI", "experimental": True,
     "auth": {"kind": "oauth", "authorize_url": "https://auth.acme.test/authorize",
-             "token_url": "https://auth.acme.test/token", "client_id": "tandem-app",
+             "token_url": "https://auth.acme.test/token", "client_id": "tezdive-app",
              "scopes": ["openid"], "redirect_port": 53682},
     "planner": {"format": "anthropic-messages", "base_url": "https://api.acme.test", "model": "acme-large",
                 "auth_header": "Authorization: Bearer {token}"},
@@ -42,8 +42,8 @@ def root(tmp_path, monkeypatch):
         (r / m["id"] / "provider.json").write_text(json.dumps(m))
     (r / "broken").mkdir()
     (r / "broken" / "provider.json").write_text(json.dumps({"id": "broken", "title": "B"}))
-    monkeypatch.setenv("TANDEM_PROVIDERS_DIR", str(r))
-    monkeypatch.setenv("TANDEM_CONFIG", str(tmp_path / "none.toml"))
+    monkeypatch.setenv("TEZDIVE_PROVIDERS_DIR", str(r))
+    monkeypatch.setenv("TEZDIVE_CONFIG", str(tmp_path / "none.toml"))
     return r
 
 
@@ -64,14 +64,14 @@ def test_providers_json_for_the_app(root, capsys):
     by_id = {p["id"]: p for p in data["providers"]}
     assert data["dir"] == str(root) and set(by_id) == {"acme", "broken", "resp", "router"}
     acme = by_id["acme"]
-    assert acme["valid"] and acme["token_env"] == "TANDEM_PROVIDER_TOKEN_ACME"
+    assert acme["valid"] and acme["token_env"] == "TEZDIVE_PROVIDER_TOKEN_ACME"
     assert acme["auth"]["pkce"] is True and acme["auth"]["redirect_path"] == "/callback"
     assert not by_id["broken"]["valid"] and "planner: missing" in by_id["broken"]["error"]
 
 
 def test_no_plugins(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("TANDEM_PROVIDERS_DIR", str(tmp_path / "none"))
-    monkeypatch.setenv("TANDEM_CONFIG", str(tmp_path / "none.toml"))
+    monkeypatch.setenv("TEZDIVE_PROVIDERS_DIR", str(tmp_path / "none"))
+    monkeypatch.setenv("TEZDIVE_CONFIG", str(tmp_path / "none.toml"))
     assert cli.main(["providers"]) == cli.EXIT_OK
     assert "no provider plugins in" in capsys.readouterr().out
 
@@ -129,7 +129,7 @@ async def test_check_key_python_plugin_uses_its_planner(root):
         "id": "py", "title": "Py", "auth": {"kind": "key"},
         "planner": {"format": "python", "python": "planner.py"}}))
     (d / "planner.py").write_text(
-        "from tandem.decide.planners.fake import FakePlanner\n"
+        "from tezdive.decide.planners.fake import FakePlanner\n"
         "class Refused(Exception):\n    status_code = 401\n"
         "def make_planner(token, config):\n"
         "    if token != 'good-token':\n        return FakePlanner(error=Refused())\n"
@@ -158,7 +158,7 @@ def test_command_accepts_plugin_ids(root, monkeypatch, capsys):
 
 
 def test_doctor_checks_plugin_specs(root):
-    env = {"TANDEM_PROVIDERS_DIR": str(root)}
+    env = {"TEZDIVE_PROVIDERS_DIR": str(root)}
     assert cli.check_planner("plugin:router", env).status == "fail"
-    ok = cli.check_planner("plugin:router", {**env, "TANDEM_PROVIDER_TOKEN_ROUTER": TOKEN})
+    ok = cli.check_planner("plugin:router", {**env, "TEZDIVE_PROVIDER_TOKEN_ROUTER": TOKEN})
     assert ok.status == "ok" and "vendor/model-a" in ok.detail and TOKEN not in ok.detail

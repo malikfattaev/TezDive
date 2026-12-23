@@ -13,16 +13,16 @@ import asyncio
 
 import pytest
 
-from tandem.core.events import Countdown, EventBus, LiveState, NeedsConfirmation, TaskStatus
-from tandem.core.protocol import parse_line
-from tandem.core.types import Action, ActionKind, AXSnapshot, Rect, Risk, UIElement
-from tandem.decide.planners.fake import FakePlanner
-from tandem.decide.prompt import build_system_prompt
-from tandem.decide.runner import _CONVERSATION_RULE, TaskRunner
-from tandem.decide.settle import NoSettler
-from tandem.overlay.bridge import OverlayBridge
-from tandem.platforms.fake import FakePlatform
-from tandem.safety.gate import RuleSafetyGate
+from tezdive.core.events import Countdown, EventBus, LiveState, NeedsConfirmation, TaskStatus
+from tezdive.core.protocol import parse_line
+from tezdive.core.types import Action, ActionKind, AXSnapshot, Rect, Risk, UIElement
+from tezdive.decide.planners.fake import FakePlanner
+from tezdive.decide.prompt import build_system_prompt
+from tezdive.decide.runner import _CONVERSATION_RULE, TaskRunner
+from tezdive.decide.settle import NoSettler
+from tezdive.overlay.bridge import OverlayBridge
+from tezdive.platforms.fake import FakePlatform
+from tezdive.safety.gate import RuleSafetyGate
 
 N, C = Risk.NORMAL, Risk.CONFIRM
 SEND = Rect(1007, 917, 72, 36)  # where Gmail's Send button was in the demo

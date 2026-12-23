@@ -1,8 +1,8 @@
 """The conductor passes canvas signals on: not when nothing is on the overlay, not after a
 stop or a clear, not more than one a second."""
 
-from tandem.core.events import CanvasSignal, Drawing, EventBus, TaskStatus
-from tandem.live.conductor import Conductor
+from tezdive.core.events import CanvasSignal, Drawing, EventBus, TaskStatus
+from tezdive.live.conductor import Conductor
 
 
 class Agent:

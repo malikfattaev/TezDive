@@ -170,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         pace.submenu = paceMenu
         menu.addItem(pace)
-        add("What Tandem Remembers…", #selector(openMemory), to: menu)
+        add("What TezDive Remembers…", #selector(openMemory), to: menu)
         add("Settings…", #selector(openSettings), ",", to: menu)
         menu.addItem(.separator())
         let help = NSMenuItem(title: "Help", action: nil, keyEquivalent: "")
@@ -178,10 +178,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Words I get wrong…", #selector(editVocabulary), to: helpMenu)
         add("Set up again…", #selector(setUpAgain), to: helpMenu)
         add("Open the log", #selector(openLog), to: helpMenu)
-        add("Restart Tandem", #selector(restartFromMenu), to: helpMenu)
+        add("Restart TezDive", #selector(restartFromMenu), to: helpMenu)
         help.submenu = helpMenu
         menu.addItem(help)
-        menu.addItem(withTitle: "Quit Tandem", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit TezDive", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
     }
 
@@ -196,7 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let main = NSMenu()
         let app = NSMenu(), edit = NSMenu(title: "Edit"), window = NSMenu(title: "Window")
         add("Settings…", #selector(openSettings), ",", to: app)
-        app.addItem(withTitle: "Quit Tandem", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: "Quit TezDive", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
         edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
@@ -216,7 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var isOn: Bool { !["off", "starting", "stopped", "setup"].contains(state) }
 
-    /// The picture in the menu bar. Solid means busy: front is you, back is Tandem.
+    /// The picture in the menu bar. Solid means busy: front is you, back is TezDive.
     private var glyph: String {
         if trouble != nil { return "stuck" }
         switch state {
@@ -252,14 +252,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         toggleItem.keyEquivalentModifierMask = shortcut.menuFlags
         statusLine.title = status
         statusLine.image = dot(for: glyph)
-        item.button?.toolTip = "Tandem: \(status)"
-        item.button?.setAccessibilityLabel("Tandem: \(status)")
+        item.button?.toolTip = "TezDive: \(status)"
+        item.button?.setAccessibilityLabel("TezDive: \(status)")
         let pace = Core.setting("speed", default: "balanced")
         for item in paceMenu.items { item.state = (item.representedObject as? String) == pace ? .on : .off }
         drawGlyph()
     }
 
-    /// The small dot before the state in the menu: green when on, coral while Tandem acts or waits
+    /// The small dot before the state in the menu: green when on, coral while TezDive acts or waits
     /// for you, orange when stuck, grey when off.
     private func dot(for glyph: String) -> NSImage {
         let colour: NSColor
@@ -368,7 +368,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// A plugin's credential goes to the core as TANDEM_PROVIDER_TOKEN_<ID>: its key, or an OAuth
+    /// A plugin's credential goes to the core as TEZDIVE_PROVIDER_TOKEN_<ID>: its key, or an OAuth
     /// access token refreshed first when it is getting old; nothing for "none".
     private func startWithPlugin() {
         guard let p = plugin else { return stopFor("The AI plugin you chose can’t be used now. Choose another in Settings.") }
@@ -419,9 +419,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func launchCore() {
         if let problem = core.restart() {  // starts it when it isn’t running
-            NSLog("Tandem: %@", problem)
+            NSLog("TezDive: %@", problem)
             state = "stopped"
-            trouble = "Part of Tandem is missing. Install it again."
+            trouble = "Part of TezDive is missing. Install it again."
             setup.model?.coreSays("stopped")
         }
         render()
@@ -473,13 +473,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Words the user wants recognised (their name, contacts, products): one per line.
     @objc private func editVocabulary() {
-        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/tandem")
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/tezdive")
         let file = dir.appendingPathComponent("vocabulary.txt")
         if !FileManager.default.fileExists(atPath: file.path) {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let help = "# One word or name per line (your name, people you mention, product names).\n"
                 + "# With Soniox as your ears, this list is sent to Soniox so the words are heard correctly.\n"
-                + "# Choose Help > Restart Tandem after editing.\n"
+                + "# Choose Help > Restart TezDive after editing.\n"
             try? help.write(to: file, atomically: true, encoding: .utf8)
         }
         let editor = URL(fileURLWithPath: "/System/Applications/TextEdit.app")
@@ -487,18 +487,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
-// `Tandem --pictures <folder>`: every screen and state as PNGs, drawn off screen.
+// `TezDive --pictures <folder>`: every screen and state as PNGs, drawn off screen.
 if let i = CommandLine.arguments.firstIndex(of: "--pictures"), CommandLine.arguments.count > i + 1 {
     Pictures.run(CommandLine.arguments[i + 1])
 }
 
-// `Tandem --mic-test <seconds> <file> [--raw]`: record the microphone helper to a file and exit.
+// `TezDive --mic-test <seconds> <file> [--raw]`: record the microphone helper to a file and exit.
 // Lets the echo cancellation be measured with the app's own microphone permission.
 if let i = CommandLine.arguments.firstIndex(of: "--mic-test"), CommandLine.arguments.count > i + 2 {
     let path = CommandLine.arguments[i + 2]
     FileManager.default.createFile(atPath: path, contents: nil)
     let helper = Process()
-    helper.executableURL = URL(fileURLWithPath: Bundle.main.bundlePath + "/Contents/MacOS/tandem-mic")
+    helper.executableURL = URL(fileURLWithPath: Bundle.main.bundlePath + "/Contents/MacOS/tezdive-mic")
     helper.arguments = CommandLine.arguments.contains("--raw") ? ["--raw"] : []
     helper.standardOutput = try? FileHandle(forWritingTo: URL(fileURLWithPath: path))
     try? helper.run()

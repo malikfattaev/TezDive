@@ -1,4 +1,4 @@
-"""What the strip shows while someone speaks and Tandem works: real LiveMode, Conductor, Agent,
+"""What the strip shows while someone speaks and TezDive works: real LiveMode, Conductor, Agent,
 TaskRunner and safety gate, with a scripted recogniser and planner."""
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ import asyncio
 import pytest
 from test_live_realtime import Planner, Session
 
-from tandem.core.events import (
+from tezdive.core.events import (
     NeedsConfirmation,
     SpeechFinal,
     SpeechPartial,
@@ -17,11 +17,11 @@ from tandem.core.events import (
     TaskStatus,
     UserInterrupted,
 )
-from tandem.core.interfaces import SafetyDecision
-from tandem.core.types import Action, ActionKind, Risk
-from tandem.live.clauses import ClauseCutter, lead_words
-from tandem.overlay.bridge import OverlayBridge
-from tandem.safety.gate import RuleSafetyGate
+from tezdive.core.interfaces import SafetyDecision
+from tezdive.core.types import Action, ActionKind, Risk
+from tezdive.live.clauses import ClauseCutter, lead_words
+from tezdive.overlay.bridge import OverlayBridge
+from tezdive.safety.gate import RuleSafetyGate
 
 
 class Watched(Session):

@@ -1,7 +1,7 @@
-from tandem.core.platform import diff_snapshots
-from tandem.core.protocol import parse_line
-from tandem.core.types import AXDiff, AXSnapshot, Rect, UIElement
-from tandem.decide.prompt import (
+from tezdive.core.platform import diff_snapshots
+from tezdive.core.protocol import parse_line
+from tezdive.core.types import AXDiff, AXSnapshot, Rect, UIElement
+from tezdive.decide.prompt import (
     SCREENSHOT_REQUEST,
     VERB_EXAMPLES,
     ScreenshotPolicy,
@@ -12,7 +12,7 @@ from tandem.decide.prompt import (
     render_diff,
     render_snapshot,
 )
-from tandem.platforms.fake import demo_elements
+from tezdive.platforms.fake import demo_elements
 
 
 def demo_snapshot() -> AXSnapshot:
@@ -161,8 +161,8 @@ def test_build_turn_text():
 
 
 def test_all_open_windows_are_listed_in_both_kinds_of_view():
-    from tandem.core.types import AXDiff, AXSnapshot, UIElement, WindowInfo
-    from tandem.decide.prompt import render_diff, render_snapshot
+    from tezdive.core.types import AXDiff, AXSnapshot, UIElement, WindowInfo
+    from tezdive.decide.prompt import render_diff, render_snapshot
 
     snap = AXSnapshot("Google Chrome", "Maps", {"e1": UIElement("e1", "button", "Go")}, windows=[
         WindowInfo("w1", "Google Chrome", "Maps", where="top-left"),
@@ -174,4 +174,4 @@ def test_all_open_windows_are_listed_in_both_kinds_of_view():
 def test_the_page_keeps_the_rules_and_the_score():
     # a real run got who-beats-whom wrong in 2 of 10 rounds: the model reads hands, the page does the rest
     text = build_system_prompt()
-    assert "never write a scoreboard or a score yourself" in text and "Tandem.rps(" in text
+    assert "never write a scoreboard or a score yourself" in text and "TezDive.rps(" in text

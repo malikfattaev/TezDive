@@ -2,13 +2,13 @@
 
 import asyncio
 
-from tandem.core.events import AgentSaid, EventBus, LiveNote, SpeechPartial, TaskStatus
-from tandem.core.types import Frame
-from tandem.hear.audio import AudioFrame, AudioSource
-from tandem.live.eyes import Eyes, clean_note
-from tandem.live.omni_ws import OmniReply, pcm16_to_f32_b64
-from tandem.live.voice import MutedWhile, Voice, spoken_form
-from tandem.platforms.fake import FakePlatform
+from tezdive.core.events import AgentSaid, EventBus, LiveNote, SpeechPartial, TaskStatus
+from tezdive.core.types import Frame
+from tezdive.hear.audio import AudioFrame, AudioSource
+from tezdive.live.eyes import Eyes, clean_note
+from tezdive.live.omni_ws import OmniReply, pcm16_to_f32_b64
+from tezdive.live.voice import MutedWhile, Voice, spoken_form
+from tezdive.platforms.fake import FakePlatform
 
 
 class FakeOmni:
@@ -88,7 +88,7 @@ async def test_a_done_summary_that_repeats_what_was_just_said_is_spoken_once():
     assert omni.spoke == ["Saved the file."]
 
 
-async def test_user_speech_interrupts_tandem_speaking():
+async def test_user_speech_interrupts_tezdive_speaking():
     started = asyncio.Event()
 
     async def slow_player(pcm):

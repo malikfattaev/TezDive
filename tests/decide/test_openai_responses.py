@@ -7,8 +7,8 @@ import json
 
 import pytest
 
-from tandem.core.interfaces import ChatMessage
-from tandem.decide.planners.openai_responses import OpenAIResponsesPlanner, to_responses_input
+from tezdive.core.interfaces import ChatMessage
+from tezdive.decide.planners.openai_responses import OpenAIResponsesPlanner, to_responses_input
 
 pytest.importorskip("openai")
 httpx = pytest.importorskip("httpx")

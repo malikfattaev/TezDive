@@ -230,7 +230,7 @@ final class SetupModel: ObservableObject {
             if !answer.model.isEmpty { self.choices.chatGPTModel = answer.model }
             self.chatGPT = .signedIn
             self.chatGPTWelcome = !self.services.defaults.bool(forKey: "chatgptWelcomed")
-            announce("Signed in. Tandem will use your ChatGPT plan.")
+            announce("Signed in. TezDive will use your ChatGPT plan.")
         }
     }
 
@@ -297,7 +297,7 @@ final class SetupModel: ObservableObject {
         let no = asked.union(Permission.allCases.filter(services.refused))
         if no != asked { asked = no }
         if step == .permissions, new.contains(permission) {
-            announce(isAllowed(permission) ? "\(permission.title) allowed" : "\(permission.title) allowed. Reopen Tandem to use it")
+            announce(isAllowed(permission) ? "\(permission.title) allowed" : "\(permission.title) allowed. Reopen TezDive to use it")
         }
     }
 
@@ -337,7 +337,7 @@ final class SetupModel: ObservableObject {
         shortcutChecked = true
     }
 
-    /// The saved shortcut could not be registered when Tandem opened.
+    /// The saved shortcut could not be registered when TezDive opened.
     func shortcutIsTaken() {
         shortcutTaken = true
         shortcutProblem = "Another app already uses this one."

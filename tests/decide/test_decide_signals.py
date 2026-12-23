@@ -1,4 +1,4 @@
-"""Canvas pages that wake Tandem (Tandem.signal) and sessions that last until "stop".
+"""Canvas pages that wake TezDive (TezDive.signal) and sessions that last until "stop".
 Fakes only: FakePlanner, a fake platform whose screenshots say what the camera shows, and the
 bus standing in for the overlay helper."""
 
@@ -6,11 +6,11 @@ import asyncio
 
 from decide_fakes import ScriptedPlatform, fast_settler
 
-from tandem.core.events import AgentSaid, CanvasSignal, Drawing, EventBus, OverlayReport, TaskStatus
-from tandem.core.types import Frame, now_ms
-from tandem.decide.planners import FakePlanner
-from tandem.decide.prompt import ScreenshotPolicy
-from tandem.decide.runner import TaskRunner
+from tezdive.core.events import AgentSaid, CanvasSignal, Drawing, EventBus, OverlayReport, TaskStatus
+from tezdive.core.types import Frame, now_ms
+from tezdive.decide.planners import FakePlanner
+from tezdive.decide.prompt import ScreenshotPolicy
+from tezdive.decide.runner import TaskRunner
 
 COUNTDOWN = ('canvas rps keep\n<div id="n">3</div>\n'
              '<script>setTimeout(() => signal("countdown_end", {round: 1}), 3000)</script>\nend canvas\n')
@@ -82,7 +82,7 @@ async def test_thirty_signals_play_on_without_a_step_or_turn_limit_until_stop():
     def planner_script(messages):
         if "signalled" in last_user(messages):
             return ('canvas update\ndocument.getElementById("n").textContent = "3"\nend canvas\n'
-                    'canvas update\nTandem.state.round = 1\nend canvas\ndone "Next round."\n')
+                    'canvas update\nTezDive.state.round = 1\nend canvas\ndone "Next round."\n')
         return COUNTDOWN + 'done "Go!"\n'
 
     bus = EventBus()
@@ -166,7 +166,7 @@ async def test_without_until_stop_words_the_old_limits_hold():
 
 class FakePage:
     """Stands in for the overlay helper's canvas page: it answers each script with ok, keeps
-    what the planner stores in Tandem.state, and signals the way a countdown would."""
+    what the planner stores in TezDive.state, and signals the way a countdown would."""
 
     def __init__(self, bus):
         self.bus, self.state, self.canvases, self.rounds = bus, {}, set(), 0
@@ -181,7 +181,7 @@ class FakePage:
             if ev.op == "canvas":
                 self.canvases.add(ev.id)
             elif ev.op == "canvas_js":
-                self.state.update(re.findall(r'Tandem\.state\.(\w+) = "(\w+)"', ev.text))
+                self.state.update(re.findall(r'TezDive\.state\.(\w+) = "(\w+)"', ev.text))
             elif ev.op == "clear" and ev.id:
                 self.cleared.append(ev.id)
             elif ev.op == "clear":
@@ -199,7 +199,7 @@ class FakePage:
 
 
 class RunnerAgent:
-    """The conductor's view of one runner (what tandem/agent.py does for the real one)."""
+    """The conductor's view of one runner (what tezdive/agent.py does for the real one)."""
 
     def __init__(self, runner):
         self.runner = runner
@@ -243,7 +243,7 @@ class RpsPlanner:
             return ('draw label #face1 "Sam"\ndraw label #face2 "Maya"\n'
                     "draw clear\n"  # (it meant the old scoreboard: the tags must stay)
                     'canvas score keep\n<div id="s">0 0 0</div>\nend canvas\n' + COUNTDOWN
-                    + f'canvas update\nTandem.state.mine = "{self.MOVES[0]}"\nend canvas\n'
+                    + f'canvas update\nTezDive.state.mine = "{self.MOVES[0]}"\nend canvas\n'
                     'done "Show your hands when it hits zero."\n')
         stored = json.loads(re.search(r"stored in the page (\{.*\})", text).group(1))
         rnd = json.loads(re.search(r"data (\{.*?\})", text).group(1))["round"]
@@ -255,13 +255,13 @@ class RpsPlanner:
         self.judged.append((rnd, mine, hands))
         wins = [who for who, hand in hands.items() if BEATS[hand] == mine]
         return (f'canvas update\ndocument.getElementById("s").textContent = "{rnd}"\n'
-                f'Tandem.state.mine = "{self.MOVES[rnd]}"\nend canvas\n'
+                f'TezDive.state.mine = "{self.MOVES[rnd]}"\nend canvas\n'
                 f'done "Round {rnd}: I had {mine}. {", ".join(wins) or "Nobody"} beat me."\n')
 
 
 async def test_rock_paper_scissors_with_two_faces_five_rounds_move_and_judgement_agree():
-    from tandem.core.types import Rect
-    from tandem.live.conductor import Conductor
+    from tezdive.core.types import Rect
+    from tezdive.live.conductor import Conductor
 
     bus = EventBus()
     said = bus.subscribe(AgentSaid)
@@ -313,8 +313,8 @@ async def test_rock_paper_scissors_with_two_faces_five_rounds_move_and_judgement
 
 
 async def test_draw_clear_keeps_name_tags_and_draw_clear_all_takes_them():
-    from tandem.core.protocol import format_action, parse_line
-    from tandem.core.types import Rect
+    from tezdive.core.protocol import format_action, parse_line
+    from tezdive.core.types import Rect
 
     assert format_action(parse_line("draw clear all")) == "draw clear all"
     assert format_action(parse_line("draw clear")) == "draw clear"
@@ -373,7 +373,7 @@ async def test_the_history_keeps_a_short_stub_of_each_canvas_not_its_body():
 
 
 async def test_a_failed_canvas_stays_whole_for_the_fix():
-    from tandem.decide.runner import canvas_stub
+    from tezdive.decide.runner import canvas_stub
 
     assert canvas_stub('canvas t "<b id=\\"x\\">1</b>"') == "// canvas t: 15 chars, kept; ids x"
     assert canvas_stub("click #e3") == "click #e3" and canvas_stub("canvas clear t") == "canvas clear t"
@@ -395,12 +395,12 @@ async def test_a_failed_canvas_stays_whole_for_the_fix():
 
 
 async def test_a_copied_canvas_record_is_refused_and_the_planner_is_told():
-    from tandem.decide.runner import canvas_stub
+    from tezdive.decide.runner import canvas_stub
 
-    line = 'canvas rps "<b id=\\"n\\">3</b><script>Tandem.start = () => signal(\\"go\\")</script>"'
-    assert canvas_stub(line).endswith("; ids n; signals go; functions Tandem.start()")
+    line = 'canvas rps "<b id=\\"n\\">3</b><script>TezDive.start = () => signal(\\"go\\")</script>"'
+    assert canvas_stub(line).endswith("; ids n; signals go; functions TezDive.start()")
     planner = FakePlanner(['say "Round 2"\n// canvas rps: 900 chars, kept; ids n\ndone "Counting down."\n',
-                           'canvas update\nTandem.start()\nend canvas\ndone "Counting down."\n'])
+                           'canvas update\nTezDive.start()\nend canvas\ndone "Counting down."\n'])
     runner, _ = make(planner, conversation=True)
     out = await runner.run("next round", "t1")
     assert out.state == "done" and len(planner.calls) == 2
@@ -411,12 +411,12 @@ async def test_a_copied_canvas_record_is_refused_and_the_planner_is_told():
 async def test_a_script_that_fails_later_wakes_the_planner_instead_of_leaving_it_waiting():
     bus = EventBus()
     planner = FakePlanner([COUNTDOWN + 'done "Go!"\n',
-                           'canvas update\nTandem.state.mine = "rock"\nTandem.start()\nend canvas\ndone "Fixed."\n'])
+                           'canvas update\nTezDive.state.mine = "rock"\nTezDive.start()\nend canvas\ndone "Fixed."\n'])
     runner, _ = make(planner, bus=bus, conversation=True)
     task = asyncio.create_task(runner.run("play", "t1"))
     await until(lambda: runner.resting)
-    bus.publish(OverlayReport("error", "", "TypeError: undefined is not an object (evaluating 'Tandem.state.mine.x')"))
-    bus.publish(OverlayReport("error", "", "TypeError: undefined is not an object (evaluating 'Tandem.state.mine.x')"))
+    bus.publish(OverlayReport("error", "", "TypeError: undefined is not an object (evaluating 'TezDive.state.mine.x')"))
+    bus.publish(OverlayReport("error", "", "TypeError: undefined is not an object (evaluating 'TezDive.state.mine.x')"))
     await until(lambda: len(planner.calls) == 2 and runner.resting)
     told = user_texts_last(planner)
     assert "SCRIPT ERROR in your canvas: \"TypeError" in told and "will not signal" in told
@@ -426,11 +426,11 @@ async def test_a_script_that_fails_later_wakes_the_planner_instead_of_leaving_it
 
 
 def test_canvas_name_update_is_read_as_an_update_block():
-    from tandem.core.protocol import CanvasBlocks, parse_line
+    from tezdive.core.protocol import CanvasBlocks, parse_line
 
     b = CanvasBlocks()
-    out = [line for raw in ("canvas rps update", "Tandem.start(2)", "end canvas") for line in b.feed(raw)]
-    assert out == ['canvas update "Tandem.start(2)"']
+    out = [line for raw in ("canvas rps update", "TezDive.start(2)", "end canvas") for line in b.feed(raw)]
+    assert out == ['canvas update "TezDive.start(2)"']
     assert parse_line(out[0]).shape == "update"
 
 

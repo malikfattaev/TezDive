@@ -1,4 +1,4 @@
-"""Tandem.app's logic: keys, setup steps, shortcut, and memory.json shared with the Python core."""
+"""TezDive.app's logic: keys, setup steps, shortcut, and memory.json shared with the Python core."""
 
 import json
 import shutil
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tandem.brain import Memory
+from tezdive.brain import Memory
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app/macos"

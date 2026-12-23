@@ -9,15 +9,15 @@ import asyncio
 
 import pytest
 
-from tandem.agent import Agent
-from tandem.core.events import ActionStarted, EventBus, SpeechFinal, SpeechPartial
-from tandem.core.types import Rect
-from tandem.decide.router import RuleRouter
-from tandem.decide.settle import NoSettler
-from tandem.live.conductor import Conductor
-from tandem.live.mode import LiveMode
-from tandem.live.scripted import speak_text
-from tandem.platforms.fake import FakePlatform
+from tezdive.agent import Agent
+from tezdive.core.events import ActionStarted, EventBus, SpeechFinal, SpeechPartial
+from tezdive.core.types import Rect
+from tezdive.decide.router import RuleRouter
+from tezdive.decide.settle import NoSettler
+from tezdive.live.conductor import Conductor
+from tezdive.live.mode import LiveMode
+from tezdive.live.scripted import speak_text
+from tezdive.platforms.fake import FakePlatform
 
 PACE = 0.06  # of real speed
 
@@ -274,7 +274,7 @@ async def test_a_correction_stops_the_work_before_it_is_finished_saying():
 
 
 async def test_a_question_waits_until_they_stop_and_is_dropped_if_they_answer_it():
-    from tandem.core.events import AgentSaid
+    from tezdive.core.events import AgentSaid
 
     planner = Planner([("left", False, 'done "On the left."'), ("", True, "wait 0"), ("", False, 'ask "Where?"')])
     async with Session(planner) as s:
@@ -301,9 +301,9 @@ async def test_an_utterance_that_never_ends_does_not_leave_a_task_waiting():
 
 
 def asks_first(action_kind):
-    from tandem.core.interfaces import SafetyDecision
-    from tandem.core.types import Risk
-    from tandem.safety.gate import RuleSafetyGate
+    from tezdive.core.interfaces import SafetyDecision
+    from tezdive.core.types import Risk
+    from tezdive.safety.gate import RuleSafetyGate
 
     class Gate(RuleSafetyGate):
         def assess(self, action, snapshot=None):
@@ -448,7 +448,7 @@ async def test_chrome_opens_before_youtube_has_been_said(capsys):
     """The sound is made into a file and streamed to Soniox; nothing is played."""
     import os
 
-    from tandem.live.timeline import WORDINGS, run
+    from tezdive.live.timeline import WORDINGS, run
 
     if not os.environ.get("SONIOX_API_KEY"):
         pytest.skip("SONIOX_API_KEY is not set")
@@ -493,7 +493,7 @@ async def test_an_utterance_that_leads_to_nothing_gets_six_looks_at_most():
 
 
 async def test_a_late_answer_to_unfinished_words_starts_nothing(monkeypatch):
-    from tandem.decide import runner
+    from tezdive.decide import runner
     monkeypatch.setattr(runner, "_EARLY_FOR_MS", 5.0)
     async with Session(Planner([("", True, 'open "Mail"')])) as s:
         text = "Open the report from Ana, the left one"
@@ -507,10 +507,10 @@ async def test_a_late_answer_to_unfinished_words_starts_nothing(monkeypatch):
 
 @pytest.mark.parametrize("text, is_one", [
     ("Open Chrome", True), ("Okay, um, can you please open Chrome", True), ("and then open Gmail", True),
-    ("Hey Tandem, open Chrome", True), ("I will open YouTube", False), ("telling Amit to open Chrome", False),
+    ("Hey TezDive, open Chrome", True), ("I will open YouTube", False), ("telling Amit to open Chrome", False),
     ("Haan mummy, I will open YouTube", False), ("They open Chrome", False), ("Gmail", False)])
 def test_what_reads_as_a_command(text, is_one):
-    from tandem.live.clauses import is_command
+    from tezdive.live.clauses import is_command
     assert is_command(text) is is_one
 
 
@@ -535,7 +535,7 @@ async def _settled(s):
     ("open", "open Chrome"),  # or unchanged for a quarter of a second
 ])
 async def test_open_chrome_runs_before_its_final_words_arrive(texts, caplog):
-    caplog.set_level("INFO", logger="tandem.live")
+    caplog.set_level("INFO", logger="tezdive.live")
     async with Session(planner := Planner()) as s:
         await _partials(s, *texts)
         await asyncio.sleep(0.35)
@@ -598,9 +598,9 @@ async def test_a_dictated_email_body_is_typed_only_after_the_last_word():
 
 
 async def test_a_send_on_unfinished_words_still_counts_down():
-    from tandem.core.events import Countdown
-    from tandem.core.types import UIElement
-    from tandem.safety.gate import RuleSafetyGate
+    from tezdive.core.events import Countdown
+    from tezdive.core.types import UIElement
+    from tezdive.safety.gate import RuleSafetyGate
 
     gate = RuleSafetyGate(None, mode="countdown", countdown_s=0.3, approve_timeout_s=30)
     gate.voiceover = lambda: False

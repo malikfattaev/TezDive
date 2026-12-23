@@ -1,7 +1,7 @@
 import Foundation
 
-/// Runs the Tandem core (`tandem live --control`) as a child process. Because the app starts
-/// it, macOS counts the core's microphone, accessibility and screen use as Tandem's own.
+/// Runs the TezDive core (`tezdive live --control`) as a child process. Because the app starts
+/// it, macOS counts the core's microphone, accessibility and screen use as TezDive's own.
 ///
 /// A release build carries its own Python (Contents/Resources/python); a development build runs
 /// the project's .venv. API keys reach the core through its environment only: never as
@@ -31,16 +31,16 @@ final class Core {
     /// The ChatGPT access token while the planner is the user's ChatGPT plan; given to the core
     /// through its environment only. It lasts an hour, so the app restarts an idle core with a new one.
     var chatGPTToken: String?
-    /// While a provider plugin is the AI: its credential, as `TANDEM_PROVIDER_TOKEN_<ID>` (name, value).
+    /// While a provider plugin is the AI: its credential, as `TEZDIVE_PROVIDER_TOKEN_<ID>` (name, value).
     /// The environment only, like the keys; the planner setting is `plugin:<id>`.
     var providerToken: (name: String, value: String)?
     /// While Claude Code is the planner (`claude-code:...`): the absolute path of `claude`.
     var claudeBin: String?
 
     init() {
-        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Tandem")
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/TezDive")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        logURL = dir.appendingPathComponent("tandem.log")
+        logURL = dir.appendingPathComponent("tezdive.log")
         Core.importKeysOnce()
     }
 
@@ -53,11 +53,11 @@ final class Core {
         return FileManager.default.isExecutableFile(atPath: path) ? path : nil
     }()
 
-    /// Development builds: where the Tandem project (with its .venv) lives. Set at build time,
+    /// Development builds: where the TezDive project (with its .venv) lives. Set at build time,
     /// changeable with `defaults write <bundle id> projectDir /path`.
     static var projectDir: String {
         if let d = UserDefaults.standard.string(forKey: "projectDir"), !d.isEmpty { return d }
-        return (Bundle.main.object(forInfoDictionaryKey: "TandemProjectDir") as? String) ?? ""
+        return (Bundle.main.object(forInfoDictionaryKey: "TezDiveProjectDir") as? String) ?? ""
     }
 
     static func setting(_ key: String, default value: String) -> String {
@@ -65,9 +65,9 @@ final class Core {
         return v.isEmpty ? value : v
     }
 
-    /// KEY=VALUE lines from ~/.config/tandem/secrets.env, for people who keep their keys there.
+    /// KEY=VALUE lines from ~/.config/tezdive/secrets.env, for people who keep their keys there.
     private static func secretsFile() -> [String: String] {
-        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/tandem/secrets.env")
+        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/tezdive/secrets.env")
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [:] }
         var out: [String: String] = [:]
         for line in text.split(separator: "\n") {
@@ -103,13 +103,13 @@ final class Core {
         if complete { UserDefaults.standard.set(true, forKey: "keysImported") }
     }
 
-    /// A process that runs `tandem <arguments>`, or nil when there is no core to run.
-    private static func tandem(_ arguments: [String]) -> Process? {
+    /// A process that runs `tezdive <arguments>`, or nil when there is no core to run.
+    private static func tezdive(_ arguments: [String]) -> Process? {
         let p = Process()
         var env = ProcessInfo.processInfo.environment
         if let python = bundledPython {
             p.executableURL = URL(fileURLWithPath: python)
-            p.arguments = ["-m", "tandem.interface.cli"] + arguments
+            p.arguments = ["-m", "tezdive.interface.cli"] + arguments
             for name in env.keys where name.hasPrefix("PYTHON") { env[name] = nil }
             env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
             env["PYTHONSAFEPATH"] = "1"           // never look for modules in the current folder
@@ -117,7 +117,7 @@ final class Core {
             env["PYTHONDONTWRITEBYTECODE"] = "1"  // a file written into the app breaks its signature
             p.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
         } else {
-            let exe = projectDir + "/.venv/bin/tandem"
+            let exe = projectDir + "/.venv/bin/tezdive"
             guard FileManager.default.isExecutableFile(atPath: exe) else { return nil }
             p.executableURL = URL(fileURLWithPath: exe)
             p.arguments = arguments
@@ -137,29 +137,29 @@ final class Core {
     func start() -> String? {
         guard !isRunning else { return nil }
         let speech = Core.setting("speech", default: "")  // "apple", "soniox", "whisper"; empty: the core chooses
-        guard let p = Core.tandem(
+        guard let p = Core.tezdive(
             ["live", "--control", "--start-off", "--platform", "macos",
              "--planner", Core.setting("planner", default: "anthropic:claude-sonnet-5-5"),
              "--talker", Core.setting("talker", default: "anthropic:claude-haiku-5-5"),
              "--whisper", Core.setting("whisper", default: "base.en")]
             + (speech.isEmpty ? [] : ["--stt", speech])
             + (captions ? ["--captions"] : [])) else {
-            return "Tandem's core was not found in \(Core.projectDir)/.venv. Rebuild the app from the project folder."
+            return "TezDive's core was not found in \(Core.projectDir)/.venv. Rebuild the app from the project folder."
         }
         var env = p.environment ?? [:]
-        env["TANDEM_SPEED"] = Core.setting("speed", default: "balanced")
+        env["TEZDIVE_SPEED"] = Core.setting("speed", default: "balanced")
         // Off unless the user turns it on: it sends words from the screen to the speech service.
-        env["TANDEM_SCREEN_HINTS"] = UserDefaults.standard.bool(forKey: "screenHints") ? "1" : "0"
+        env["TEZDIVE_SCREEN_HINTS"] = UserDefaults.standard.bool(forKey: "screenHints") ? "1" : "0"
         // the microphone with echo cancellation: the core starts this helper and reads its audio
         let programs = Bundle.main.bundlePath + "/Contents/MacOS"
-        env["TANDEM_MIC_HELPER"] = programs + "/tandem-mic"
-        env["TANDEM_EAR_HELPER"] = programs + "/tandem-ear"  // Apple's speech recognition
-        env["TANDEM_RESOURCES"] = Bundle.main.resourcePath   // fonts/ and icons/
-        env["TANDEM_CHATGPT_TOKEN"] = chatGPTToken
+        env["TEZDIVE_MIC_HELPER"] = programs + "/tezdive-mic"
+        env["TEZDIVE_EAR_HELPER"] = programs + "/tezdive-ear"  // Apple's speech recognition
+        env["TEZDIVE_RESOURCES"] = Bundle.main.resourcePath   // fonts/ and icons/
+        env["TEZDIVE_CHATGPT_TOKEN"] = chatGPTToken
         env = Core.withKeys(env, file: Core.secretsFile(), deleted: DeletedKeys.names(), keychain: Keychain.get)
-        for name in env.keys where name.hasPrefix("TANDEM_PROVIDER_TOKEN_") { env[name] = nil }  // only the chosen plugin's
+        for name in env.keys where name.hasPrefix("TEZDIVE_PROVIDER_TOKEN_") { env[name] = nil }  // only the chosen plugin's
         if let token = providerToken { env[token.name] = token.value }
-        env["TANDEM_CLAUDE_BIN"] = nil
+        env["TEZDIVE_CLAUDE_BIN"] = nil
         if let claudeBin { env = ClaudeCLI.environment(claudeBin, env) }
         p.environment = env
 
@@ -186,7 +186,7 @@ final class Core {
             }
         }
         Core.ignoreBrokenPipe(stdin)
-        do { try p.run() } catch { return "Could not start Tandem's core: \(error.localizedDescription)" }
+        do { try p.run() } catch { return "Could not start TezDive's core: \(error.localizedDescription)" }
         process = p
         input = stdin.fileHandleForWriting
         return nil
@@ -225,8 +225,8 @@ final class Core {
     /// `prepare` may add to the core's environment (Claude Code: where `claude` is).
     static func checkKey(provider: String, key: String, prepare: (([String: String]) -> [String: String])? = nil,
                          completion: @escaping (KeyCheck) -> Void) {
-        let failed = KeyCheck(ok: false, reason: "other", message: "Tandem could not check this key.")
-        guard let p = tandem(["check-key", provider]) else { return DispatchQueue.main.async { completion(failed) } }
+        let failed = KeyCheck(ok: false, reason: "other", message: "TezDive could not check this key.")
+        guard let p = tezdive(["check-key", provider]) else { return DispatchQueue.main.async { completion(failed) } }
         if let prepare { p.environment = prepare(p.environment ?? [:]) }
         let stdin = Pipe(), stdout = Pipe()
         p.standardInput = stdin
@@ -249,10 +249,10 @@ final class Core {
         }
     }
 
-    /// `tandem providers --json`: every provider plugin, valid or not. Nil when it couldn't be read.
+    /// `tezdive providers --json`: every provider plugin, valid or not. Nil when it couldn't be read.
     /// Runs no plugin code. `done` runs on the main queue.
     static func providers(_ done: @escaping (PluginCatalog?) -> Void) {
-        guard let p = tandem(["providers", "--json"]) else { return DispatchQueue.main.async { done(nil) } }
+        guard let p = tezdive(["providers", "--json"]) else { return DispatchQueue.main.async { done(nil) } }
         let stdout = Pipe()
         p.standardInput = FileHandle.nullDevice
         p.standardOutput = stdout

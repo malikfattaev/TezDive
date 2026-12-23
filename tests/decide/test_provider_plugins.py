@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from tandem.core.interfaces import ChatMessage
-from tandem.decide.planners import (
+from tezdive.core.interfaces import ChatMessage
+from tezdive.decide.planners import (
     AnthropicPlanner,
     OpenAICompatiblePlanner,
     OpenAIResponsesPlanner,
@@ -20,7 +20,7 @@ from tandem.decide.planners import (
     parse_planner_spec,
     plugins,
 )
-from tandem.decide.planners.plugins import PluginError, validate_manifest
+from tezdive.decide.planners.plugins import PluginError, validate_manifest
 
 TOKEN = "tok-test-not-real-42"
 ENV_SECRET = "env-secret-must-not-leave"
@@ -32,14 +32,14 @@ KEY_PLUGIN = {
     "auth": {"kind": "key", "key_label": "Router key", "key_url": "https://router.example.test/keys",
              "key_env": "ROUTER_API_KEY"},
     "planner": {"format": "openai-chat", "base_url": "https://router.example.test/api/v1",
-                "model": "vendor/model-a", "headers": {"X-Title": "Tandem"}},
+                "model": "vendor/model-a", "headers": {"X-Title": "TezDive"}},
 }
 OAUTH_PLUGIN = {
     "id": "acme",
     "title": "Acme AI",
     "experimental": True,
     "auth": {"kind": "oauth", "authorize_url": "https://auth.acme.test/authorize",
-             "token_url": "https://auth.acme.test/token", "client_id": "tandem-app",
+             "token_url": "https://auth.acme.test/token", "client_id": "tezdive-app",
              "scopes": ["openid", "offline_access"], "redirect_port": 53682,
              "extra_authorize_params": {"prompt": "consent"}, "token_style": "json"},
     "planner": {"format": "anthropic-messages", "base_url": "https://api.acme.test",
@@ -60,9 +60,9 @@ def install(root: Path, manifest: dict, *, folder: str | None = None, files: dic
 def root(tmp_path, monkeypatch):
     r = tmp_path / "providers"
     r.mkdir()
-    monkeypatch.setenv("TANDEM_PROVIDERS_DIR", str(r))
+    monkeypatch.setenv("TEZDIVE_PROVIDERS_DIR", str(r))
     for name in list(os.environ):
-        if name.startswith("TANDEM_PROVIDER_TOKEN_"):
+        if name.startswith("TEZDIVE_PROVIDER_TOKEN_"):
             monkeypatch.delenv(name)
     return r
 
@@ -81,7 +81,7 @@ def test_valid_manifests_parse(tmp_path):
     o = validate_manifest(OAUTH_PLUGIN)
     assert o.auth.pkce is True and o.auth.redirect_path == "/callback" and o.auth.scopes == ("openid", "offline_access")
     summary = o.summary()
-    assert summary["token_env"] == "TANDEM_PROVIDER_TOKEN_ACME"
+    assert summary["token_env"] == "TEZDIVE_PROVIDER_TOKEN_ACME"
     assert summary["auth"]["redirect_port"] == 53682 and summary["auth"]["scopes"] == ["openid", "offline_access"]
     assert "headers" not in json.dumps(summary["planner"])
     json.dumps(summary)  # the app reads it as JSON
@@ -157,25 +157,25 @@ def test_discover_lists_valid_and_invalid_without_running_code(root, tmp_path):
 def test_unknown_plugin_names_the_installed_ones(root):
     install(root, KEY_PLUGIN)
     with pytest.raises(PluginError, match=r'no provider plugin "nope".*installed: router'):
-        make_planner("plugin:nope", env={"TANDEM_PROVIDERS_DIR": str(root)})
+        make_planner("plugin:nope", env={"TEZDIVE_PROVIDERS_DIR": str(root)})
     with pytest.raises(PlannerConfigError, match="needs a plugin id"):
-        make_planner("plugin:", env={"TANDEM_PROVIDERS_DIR": str(root)})
+        make_planner("plugin:", env={"TEZDIVE_PROVIDERS_DIR": str(root)})
 
 
 # ---------------------------------------------------------------- credentials
 
 
 def test_token_env_name():
-    assert plugins.token_env_name("my-co.ai") == "TANDEM_PROVIDER_TOKEN_MY_CO_AI"
+    assert plugins.token_env_name("my-co.ai") == "TEZDIVE_PROVIDER_TOKEN_MY_CO_AI"
 
 
 def test_token_from_app_env_beats_key_env_and_missing_token_says_how():
     p = validate_manifest(KEY_PLUGIN)
     assert plugins.find_token(p, {"ROUTER_API_KEY": "k2"}) == "k2"
-    assert plugins.find_token(p, {"ROUTER_API_KEY": "k2", "TANDEM_PROVIDER_TOKEN_ROUTER": " k1\n"}) == "k1"
-    with pytest.raises(PluginError, match="TANDEM_PROVIDER_TOKEN_ROUTER or ROUTER_API_KEY"):
-        plugins.find_token(p, {"TANDEM_PROVIDER_TOKEN_ROUTER": "  "})
-    with pytest.raises(PluginError, match="sign in from Tandem's Settings"):
+    assert plugins.find_token(p, {"ROUTER_API_KEY": "k2", "TEZDIVE_PROVIDER_TOKEN_ROUTER": " k1\n"}) == "k1"
+    with pytest.raises(PluginError, match="TEZDIVE_PROVIDER_TOKEN_ROUTER or ROUTER_API_KEY"):
+        plugins.find_token(p, {"TEZDIVE_PROVIDER_TOKEN_ROUTER": "  "})
+    with pytest.raises(PluginError, match="sign in from TezDive's Settings"):
         plugins.find_token(validate_manifest(OAUTH_PLUGIN), {})
     none = {**KEY_PLUGIN, "auth": {"kind": "none"}}
     assert plugins.find_token(validate_manifest(none), {}) == ""
@@ -186,7 +186,7 @@ def test_token_from_app_env_beats_key_env_and_missing_token_says_how():
 
 def test_headers_default_to_bearer_and_keep_sdk_headers_off():
     h = plugins.plugin_headers(validate_manifest(KEY_PLUGIN), TOKEN)
-    assert h == {"X-Title": "Tandem", "Authorization": f"Bearer {TOKEN}",
+    assert h == {"X-Title": "TezDive", "Authorization": f"Bearer {TOKEN}",
                  "OpenAI-Organization": None, "OpenAI-Project": None}
 
 
@@ -219,8 +219,8 @@ def test_specs_pick_the_adapter_and_model(root):
     install(root, KEY_PLUGIN)
     install(root, OAUTH_PLUGIN)
     install(root, with_planner({**KEY_PLUGIN, "id": "resp"}, format="openai-responses", model=None))
-    env = {"TANDEM_PROVIDERS_DIR": str(root), "TANDEM_PROVIDER_TOKEN_ROUTER": TOKEN,
-           "TANDEM_PROVIDER_TOKEN_ACME": TOKEN, "TANDEM_PROVIDER_TOKEN_RESP": TOKEN}
+    env = {"TEZDIVE_PROVIDERS_DIR": str(root), "TEZDIVE_PROVIDER_TOKEN_ROUTER": TOKEN,
+           "TEZDIVE_PROVIDER_TOKEN_ACME": TOKEN, "TEZDIVE_PROVIDER_TOKEN_RESP": TOKEN}
     p = make_planner("plugin:router", env=env)
     assert isinstance(p, OpenAICompatiblePlanner) and p.model == "vendor/model-a" and p.name == "plugin:router:vendor/model-a"
     assert p.base_url == "https://router.example.test/api/v1" and p._client is None
@@ -228,14 +228,14 @@ def test_specs_pick_the_adapter_and_model(root):
     assert p.model == "org/model:free"
     p = make_planner("plugin:acme", env=env)
     assert isinstance(p, AnthropicPlanner) and p.base_url == "https://api.acme.test"
-    p = make_planner(None, env={**env, "TANDEM_PLANNER": "plugin:resp:m9"})
+    p = make_planner(None, env={**env, "TEZDIVE_PLANNER": "plugin:resp:m9"})
     assert isinstance(p, OpenAIResponsesPlanner) and p.model == "m9"
     with pytest.raises(PluginError, match='names no model: use "plugin:resp:<model>"'):
         make_planner("plugin:resp", env=env)
     s = parse_planner_spec("plugin:router", env)
     assert (s.provider, s.kind, s.model, s.api_key) == ("plugin:router", "plugin", "vendor/model-a", TOKEN)
     with pytest.raises(PluginError, match="needs a credential"):
-        parse_planner_spec("plugin:router", {"TANDEM_PROVIDERS_DIR": str(root)})
+        parse_planner_spec("plugin:router", {"TEZDIVE_PROVIDERS_DIR": str(root)})
 
 
 MSGS = [ChatMessage("system", "SYS"), ChatMessage("user", "open Notes", images=[b"\x89PNG\r\n\x1a\nx"])]
@@ -259,7 +259,7 @@ async def test_openai_chat_request_on_the_wire(root, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", ENV_SECRET)
     monkeypatch.setenv("OPENAI_ORG_ID", "org-env")
     install(root, with_planner(KEY_PLUGIN, params={"provider": {"sort": "latency"}}))
-    monkeypatch.setenv("TANDEM_PROVIDER_TOKEN_ROUTER", TOKEN)
+    monkeypatch.setenv("TEZDIVE_PROVIDER_TOKEN_ROUTER", TOKEN)
     body = (b'data: {"id":"c","object":"chat.completion.chunk","created":1,"model":"m",'
             b'"choices":[{"index":0,"delta":{"content":"done\\n"}}]}\n\ndata: [DONE]\n\n')
     seen: list = []
@@ -267,7 +267,7 @@ async def test_openai_chat_request_on_the_wire(root, monkeypatch):
     assert "".join([c async for c in p.stream(MSGS, max_tokens=40)]) == "done\n"
     req = seen[0]
     assert str(req.url) == "https://router.example.test/api/v1/chat/completions"
-    assert req.headers["authorization"] == f"Bearer {TOKEN}" and req.headers["x-title"] == "Tandem"
+    assert req.headers["authorization"] == f"Bearer {TOKEN}" and req.headers["x-title"] == "TezDive"
     assert "openai-organization" not in req.headers and ENV_SECRET not in str(req.headers.raw)
     sent = json.loads(req.content)
     assert sent["model"] == "vendor/model-a" and sent["max_tokens"] == 40 and sent["stream"] is True
@@ -298,7 +298,7 @@ async def test_anthropic_messages_request_on_the_wire(root, monkeypatch):
     httpx2 = pytest.importorskip("httpx2")  # what this anthropic SDK is built on
     monkeypatch.setenv("ANTHROPIC_API_KEY", ENV_SECRET)
     install(root, with_planner(OAUTH_PLUGIN, headers={"anthropic-beta": "x-2026"}))
-    monkeypatch.setenv("TANDEM_PROVIDER_TOKEN_ACME", TOKEN)
+    monkeypatch.setenv("TEZDIVE_PROVIDER_TOKEN_ACME", TOKEN)
     msg = {"id": "m", "type": "message", "role": "assistant", "model": "acme-large", "content": [],
            "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 9, "output_tokens": 1}}
     body = _sse([
@@ -325,7 +325,7 @@ async def test_anthropic_messages_request_on_the_wire(root, monkeypatch):
 # ---------------------------------------------------------------- python plugins
 
 PY_OK = '''
-from tandem.decide.planners.fake import FakePlanner
+from tezdive.decide.planners.fake import FakePlanner
 
 def make_planner(token, config):
     p = FakePlanner(["done\\n"])
@@ -342,14 +342,14 @@ def py_manifest(pid: str = "pyplug") -> dict:
 
 def test_python_plugin_gets_token_and_config(root):
     install(root, py_manifest(), files={"planner.py": PY_OK})
-    p = make_planner("plugin:pyplug", env={"TANDEM_PROVIDERS_DIR": str(root), "TANDEM_PROVIDER_TOKEN_PYPLUG": TOKEN})
+    p = make_planner("plugin:pyplug", env={"TEZDIVE_PROVIDERS_DIR": str(root), "TEZDIVE_PROVIDER_TOKEN_PYPLUG": TOKEN})
     token, config = p.seen
     assert token == TOKEN and config["model"] == "tiny" and config["headers"] == {"X-Key": TOKEN}
     assert config["folder"] == str(root / "pyplug") and p.name == "fake"
     import sys
 
     assert sys.modules[type(p).__module__]  # FakePlanner's own module, untouched
-    assert "tandem_provider_pyplug" in sys.modules
+    assert "tezdive_provider_pyplug" in sys.modules
 
 
 @pytest.mark.parametrize(("code", "expected"), [
@@ -363,7 +363,7 @@ def test_python_plugin_gets_token_and_config(root):
 def test_python_plugin_errors_are_plain_messages(root, code, expected):
     install(root, py_manifest("pybad"), files={"planner.py": code})
     with pytest.raises(PluginError) as e:
-        make_planner("plugin:pybad", env={"TANDEM_PROVIDERS_DIR": str(root), "TANDEM_PROVIDER_TOKEN_PYBAD": TOKEN})
+        make_planner("plugin:pybad", env={"TEZDIVE_PROVIDERS_DIR": str(root), "TEZDIVE_PROVIDER_TOKEN_PYBAD": TOKEN})
     assert str(e.value).startswith('provider plugin "pybad": ')
     assert expected in str(e.value) and TOKEN not in str(e.value)
 

@@ -260,7 +260,7 @@ final class SettingsModel: ObservableObject {
             objectWillChange.send()
             loginProblem = nil
             do { if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch {
-                loginProblem = "macOS didn’t allow that. Add Tandem under Login Items in System Settings."
+                loginProblem = "macOS didn’t allow that. Add TezDive under Login Items in System Settings."
             }
             if newValue, SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
         }

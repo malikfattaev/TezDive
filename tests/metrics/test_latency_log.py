@@ -6,8 +6,8 @@ import time
 
 import pytest
 
-from tandem.core.interfaces import LAYERS, LatencyRecorder
-from tandem.metrics import LatencyLog, NullLatency, percentile, slowest_layer, summarize
+from tezdive.core.interfaces import LAYERS, LatencyRecorder
+from tezdive.metrics import LatencyLog, NullLatency, percentile, slowest_layer, summarize
 
 # ---------------------------------------------------------------- percentile math
 

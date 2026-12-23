@@ -6,7 +6,7 @@ import asyncio
 import json
 from types import SimpleNamespace
 
-from tandem.core.events import (
+from tezdive.core.events import (
     ActionStarted,
     EventBus,
     LiveState,
@@ -14,8 +14,8 @@ from tandem.core.events import (
     SpeechPartial,
     TaskStatus,
 )
-from tandem.core.types import Action, ActionKind
-from tandem.live.run import _report
+from tezdive.core.types import Action, ActionKind
+from tezdive.live.run import _report
 
 
 async def lines(capsys, *events, silence_s=5.0, wait=0.02):

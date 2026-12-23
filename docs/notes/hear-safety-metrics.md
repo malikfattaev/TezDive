@@ -1,16 +1,16 @@
 # Workstream notes: hear (OS-08), safety (OS-07), metrics (OS-03)
 
-Owner folders: `tandem/hear/`, `tandem/safety/`, `tandem/metrics/`, `tests/{hear,safety,metrics}/`.
-No changes to `tandem/core/`. All three only need the base install; numpy and the speech
+Owner folders: `tezdive/hear/`, `tezdive/safety/`, `tezdive/metrics/`, `tests/{hear,safety,metrics}/`.
+No changes to `tezdive/core/`. All three only need the base install; numpy and the speech
 backends are imported lazily (a test runs the whole speech pipeline with `numpy` blocked).
 
 Test status here: 338 tests (hear 71, safety 228, metrics 39); 1 skipped (real
-whisper.cpp, needs `-m network` and `TANDEM_STT_WAV`). Repeated runs and a run with a CPU
+whisper.cpp, needs `-m network` and `TEZDIVE_STT_WAV`). Repeated runs and a run with a CPU
 hog alongside were all green. `ruff check` is clean.
 
 ---
 
-## A. Latency log (OS-03), `tandem/metrics/`
+## A. Latency log (OS-03), `tezdive/metrics/`
 
 - `LatencyLog(sink=None, *, task_id="", strict=True, max_records=None)` implements
   `LatencyRecorder`.
@@ -33,13 +33,13 @@ hog alongside were all green. `ruff check` is clean.
   For marks, `layer` holds the mark name.
 - Thread-safe: one lock covers the memory list and the sink. A test runs 8 threads ×
   500 records and checks that no lines are lost or interleaved.
-- CLI: `python -m tandem.metrics.report log.jsonl [--by task] [--json]`. It prints a table
+- CLI: `python -m tezdive.metrics.report log.jsonl [--by task] [--json]`. It prints a table
   with layers first in pipeline order, then marks. Each layer gets a share of total layer
   time. The table names the slowest layer by p50 and lists layers with no data.
   Malformed lines are skipped and counted on stderr.
 - `NullLatency`: a no-op recorder.
 
-## B. Safety gate (OS-07), `tandem/safety/`
+## B. Safety gate (OS-07), `tezdive/safety/`
 
 ### Classification (`RuleSafetyGate.assess`)
 All keyword lists and patterns are in **one data table**, `rules.py` (`DEFAULT_TABLE`).
@@ -93,7 +93,7 @@ Secrets and password-field typing are masked in the preview (`Type ••••�
 - It uses the events' own `at_ms` timestamps, so it is deterministic. It is tested with
   `FakePlatform.push_user_input`.
 
-## C. Streaming speech-to-text (OS-08), `tandem/hear/`
+## C. Streaming speech-to-text (OS-08), `tezdive/hear/`
 
 ```
 AudioSource ──frames(16 kHz mono int16, 30 ms)──▶ Vad ──▶ StreamingSpeech ──▶ Transcriber (1 at a time, worker thread)
@@ -145,7 +145,7 @@ cover the audio after the cut, with the committed text as the prompt.
 - **Real whisper.cpp / faster-whisper.** The wrappers are tested against fake modules
   (params, prompt, float32 conversion, cleanup). Model loading, accuracy and speed are
   untested. To run against a real clip: `pytest -m network` with
-  `TANDEM_STT_WAV=clip.wav:expected words`.
+  `TEZDIVE_STT_WAV=clip.wav:expected words`.
 - **webrtcvad / Silero.** Only the wrapper logic is tested (frame sizes, 512-sample
   buffering), with fake modules.
 - **EnergyVad on real speech.** It is tested on synthetic tones, noise and noise steps.
@@ -181,7 +181,7 @@ cover the audio after the cut, with the committed text as the prompt.
    (AXPlaceholderValue) and `extra["description"]`. The gate uses all of these for the
    password-field and message-field rules.
 2. **Platforms:** `user_input()` must exclude our own injected events, as the contract
-   already says. Clicks on Tandem's own confirmation overlay will count as
+   already says. Clicks on TezDive's own confirmation overlay will count as
    `UserInterrupted` and cancel the pause. Either the overlay calls `gate.approve()` /
    `gate.cancel()` and we use `cancel_on_interrupt=False`, or backends tag events on our
    own windows (would need a new optional field on `UserInputEvent`).
@@ -221,6 +221,6 @@ cover the audio after the cut, with the committed text as the prompt.
 4. Starting to speak does **not** count as an interruption (speech steers instead).
 5. Plain sign-out and archive stay NORMAL (reversible). Toggles inside System Settings: follow-up, once the macOS tree is verified on a Mac.
 6. Random-looking tokens stay **CONFIRM**, not BLOCKED (fewer false blocks on order or tracking numbers).
-7. Default model **whisper.cpp base.en** (fastest for English). Set `TANDEM_WHISPER_MODEL=base` or `small` for multilingual or Hinglish; `TANDEM_LANGUAGE` sets the language (default auto).
-8. Clicks on Tandem's own overlay must not count as human input: handled when the overlay exists (OS-16).
+7. Default model **whisper.cpp base.en** (fastest for English). Set `TEZDIVE_WHISPER_MODEL=base` or `small` for multilingual or Hinglish; `TEZDIVE_LANGUAGE` sets the language (default auto).
+8. Clicks on TezDive's own overlay must not count as human input: handled when the overlay exists (OS-16).
 9. Platform requests (focused flag, secure subrole, placeholder, description) passed on: macOS fills focused and secure; the rest are follow-ups.

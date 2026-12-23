@@ -7,15 +7,15 @@ from typing import ClassVar
 
 import pytest
 
-from tandem.core.platform import Platform, UserInputEvent
-from tandem.core.protocol import parse_line
-from tandem.core.types import Action, ActionKind, Point
-from tandem.platforms.macos import MacPlatform
-from tandem.platforms.macos import constants as C
-from tandem.platforms.macos.actions import OpenTarget
-from tandem.platforms.macos.frames import Grab
-from tandem.platforms.macos.keymap import KeyStroke
-from tandem.platforms.macos.tree import DictAdapter
+from tezdive.core.platform import Platform, UserInputEvent
+from tezdive.core.protocol import parse_line
+from tezdive.core.types import Action, ActionKind, Point
+from tezdive.platforms.macos import MacPlatform
+from tezdive.platforms.macos import constants as C
+from tezdive.platforms.macos.actions import OpenTarget
+from tezdive.platforms.macos.frames import Grab
+from tezdive.platforms.macos.keymap import KeyStroke
+from tezdive.platforms.macos.tree import DictAdapter
 
 
 def node(role, key, children=(), pos=(0, 0), size=(10, 10), **kw):
@@ -380,7 +380,7 @@ async def test_user_input_filters_own_events_and_fans_out(mac):
         await asyncio.sleep(0.001)
     assert len(FakeTap.instances) == 1  # one tap for all subscribers
     tap = FakeTap.instances[0]
-    tap.emit(C.kCGEventKeyDown, user_data=C.TANDEM_EVENT_MARKER, keycode=0x00, at_ms=1)  # ours
+    tap.emit(C.kCGEventKeyDown, user_data=C.TEZDIVE_EVENT_MARKER, keycode=0x00, at_ms=1)  # ours
     tap.emit(C.kCGEventKeyDown, user_data=0, keycode=0x35, at_ms=2)
     tap.emit(C.kCGEventLeftMouseDown, user_data=0, point=(3, 3), at_ms=3)
     await asyncio.wait_for(asyncio.gather(t1, t2), 2)
@@ -395,7 +395,7 @@ async def test_user_input_filters_own_events_and_fans_out(mac):
 
 
 def test_a_window_is_found_by_the_page_it_shows():
-    from tandem.platforms.macos.platform import find_window
+    from tezdive.platforms.macos.platform import find_window
 
     def win(n, app, title):
         return {"number": n, "app": app, "title": title}

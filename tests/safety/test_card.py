@@ -1,7 +1,7 @@
 """The card that asks for a yes: what it says is read from the window, whole, or said to be unread."""
 
-from tandem.core.types import Action, ActionKind, AXSnapshot, Rect, Target, UIElement
-from tandem.safety.gate import RuleSafetyGate
+from tezdive.core.types import Action, ActionKind, AXSnapshot, Rect, Target, UIElement
+from tezdive.safety.gate import RuleSafetyGate
 
 LONG = "maya.chen-wetherington.the.third+rides@mail.department.of.long.names.example.com"
 

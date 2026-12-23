@@ -8,8 +8,8 @@ import asyncio
 
 import pytest
 
-from tandem.agent import Agent
-from tandem.core.events import (
+from tezdive.agent import Agent
+from tezdive.core.events import (
     Countdown,
     EventBus,
     NeedsConfirmation,
@@ -19,15 +19,15 @@ from tandem.core.events import (
     StripClicked,
     UserInterrupted,
 )
-from tandem.core.interfaces import SafetyDecision
-from tandem.core.platform import UserInputEvent
-from tandem.core.protocol import parse_line
-from tandem.core.types import AXSnapshot, Rect, Risk, UIElement, now_ms
-from tandem.live.conductor import Conductor
-from tandem.live.mode import LiveMode
-from tandem.platforms.fake import FakePlatform
-from tandem.safety.gate import RuleSafetyGate
-from tandem.safety.override import HumanOverride
+from tezdive.core.interfaces import SafetyDecision
+from tezdive.core.platform import UserInputEvent
+from tezdive.core.protocol import parse_line
+from tezdive.core.types import AXSnapshot, Rect, Risk, UIElement, now_ms
+from tezdive.live.conductor import Conductor
+from tezdive.live.mode import LiveMode
+from tezdive.platforms.fake import FakePlatform
+from tezdive.safety.gate import RuleSafetyGate
+from tezdive.safety.override import HumanOverride
 
 TOTAL = 0.4  # seconds of count, here
 CLICK = parse_line("click #e4")
@@ -267,9 +267,9 @@ async def test_after_a_pause_a_go_word_sends_it():
 
 @pytest.mark.parametrize("changes, acts", [(False, True), (True, False)])
 async def test_when_the_count_runs_out_the_screen_is_read_again_before_acting(changes, acts):
-    from tandem.decide.planners.fake import FakePlanner
-    from tandem.decide.runner import TaskRunner
-    from tandem.decide.settle import NoSettler
+    from tezdive.decide.planners.fake import FakePlanner
+    from tezdive.decide.runner import TaskRunner
+    from tezdive.decide.settle import NoSettler
 
     bus = EventBus()
     g, _d = gate(bus)

@@ -1,8 +1,8 @@
-"""What Tandem remembers and how it learns. No model and no Mac needed."""
+"""What TezDive remembers and how it learns. No model and no Mac needed."""
 
-from tandem.brain import Memory
-from tandem.brain.reflect import parse, reflect
-from tandem.decide.planners.fake import FakePlanner
+from tezdive.brain import Memory
+from tezdive.brain.reflect import parse, reflect
+from tezdive.decide.planners.fake import FakePlanner
 
 
 def test_memory_keeps_updates_finds_and_forgets(tmp_path):

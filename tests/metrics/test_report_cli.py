@@ -3,8 +3,8 @@ import json
 import subprocess
 import sys
 
-from tandem.metrics import LatencyLog
-from tandem.metrics.report import build, format_table, load_records, main
+from tezdive.metrics import LatencyLog
+from tezdive.metrics.report import build, format_table, load_records, main
 
 
 def _write_log(path):
@@ -79,7 +79,7 @@ def test_module_entry_point(tmp_path):
     path = tmp_path / "lat.jsonl"
     _write_log(path)
     proc = subprocess.run(
-        [sys.executable, "-m", "tandem.metrics.report", str(path), "--by", "task"],
+        [sys.executable, "-m", "tezdive.metrics.report", str(path), "--by", "task"],
         capture_output=True,
         text=True,
         check=True,

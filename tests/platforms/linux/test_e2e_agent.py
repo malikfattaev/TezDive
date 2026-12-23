@@ -19,16 +19,16 @@ def _id_of(name: str, messages) -> str:
 
 
 async def test_agent_types_and_clicks_on_real_x(platform, probe, latency):
-    from tandem.agent import Agent
-    from tandem.core.events import EventBus
-    from tandem.decide.planners.fake import FakePlanner
-    from tandem.decide.router import RuleRouter
-    from tandem.metrics.log import LatencyLog
-    from tandem.safety.gate import RuleSafetyGate
+    from tezdive.agent import Agent
+    from tezdive.core.events import EventBus
+    from tezdive.decide.planners.fake import FakePlanner
+    from tezdive.decide.router import RuleRouter
+    from tezdive.metrics.log import LatencyLog
+    from tezdive.safety.gate import RuleSafetyGate
 
     def plan(messages):
         field, ok = _id_of("Text field", messages), _id_of("OK", messages)
-        return f'type "tandem" into #{field}\nclick #{ok}\ndone "typed and confirmed"'
+        return f'type "tezdive" into #{field}\nclick #{ok}\ndone "typed and confirmed"'
 
     bus = EventBus()
     lat = LatencyLog()
@@ -42,12 +42,12 @@ async def test_agent_types_and_clicks_on_real_x(platform, probe, latency):
     )
     agent._started = True  # the session fixture already started the platform
     mark = probe.mark()
-    tid = await agent.start_task("type tandem in the field and press OK")
+    tid = await agent.start_task("type tezdive in the field and press OK")
     out = await agent.wait(tid, 15)
     assert out.state == "done", out
     recs = probe.wait(lambda r: any(e.get("type") == "button" and e.get("target") == "OK" for e in r), mark)
     typed = "".join(e.get("text", "") for e in recs if e.get("type") == "key")
-    assert "tandem" in typed
+    assert "tezdive" in typed
     rep = lat.report()
     for layer in ("observation", "dispatch"):
         assert layer in rep
@@ -56,9 +56,9 @@ async def test_agent_types_and_clicks_on_real_x(platform, probe, latency):
 
 
 async def test_router_command_on_real_x(platform, probe, latency):
-    from tandem.agent import Agent
-    from tandem.decide.planners.fake import FakePlanner
-    from tandem.decide.router import RuleRouter
+    from tezdive.agent import Agent
+    from tezdive.decide.planners.fake import FakePlanner
+    from tezdive.decide.router import RuleRouter
 
     planner = FakePlanner([])
     agent = Agent(platform, planner, router=RuleRouter(platform_name="linux"))

@@ -1,15 +1,15 @@
 # Evals: success rate and time, together
 
-`tandem eval` runs everyday tasks on the real desktop and checks the real result (the
-accessibility tree or the file system, never the agent's own "done"). Code: `tandem/evals/`.
+`tezdive eval` runs everyday tasks on the real desktop and checks the real result (the
+accessibility tree or the file system, never the agent's own "done"). Code: `tezdive/evals/`.
 
 ```bash
-tandem eval --list
-tandem eval --planner anthropic:claude-sonnet-5-5 --repeat 2 --out eval.jsonl --traces eval-traces
+tezdive eval --list
+tezdive eval --planner anthropic:claude-sonnet-5-5 --repeat 2 --out eval.jsonl --traces eval-traces
 ```
 
 It drives the real mouse and keyboard, so keep your hands off while it runs; a run you interrupt
-is reported as "interrupted" and not counted. Side effects: files only in `~/tandem-eval`,
+is reported as "interrupted" and not counted. Side effects: files only in `~/tezdive-eval`,
 TextEdit documents are closed without saving, Calculator and System Settings are quit, Safari
 gets a new tab.
 
@@ -27,7 +27,7 @@ benchmark. OSWorld-Verified (OS-23) is still the real comparison.
 
 ## What the first runs found (all fixed)
 
-- **Stale frontmost app.** The tree kept naming the app that was in front when Tandem started.
+- **Stale frontmost app.** The tree kept naming the app that was in front when TezDive started.
   Fixing it took the TextEdit task from 41.5 s and 10 turns to under 10 s.
 - **Prose and tool tags.** Models sometimes write a sentence, or wrap a command in
   `<invoke>...</invoke>`. These were fed back as parse errors and derailed the turn; they are
@@ -49,7 +49,7 @@ benchmark. OSWorld-Verified (OS-23) is still the real comparison.
 
 ## Complex sessions (2026-12-15)
 
-`python -m tandem.evals.sessions --planner anthropic:claude-sonnet-5-5` runs six multi-app
+`python -m tezdive.evals.sessions --planner anthropic:claude-sonnet-5-5` runs six multi-app
 sessions, twelve requests in all, each session one conversation with follow-ups ("which is
 biggest?", "actually make it 20 percent", "why did you use Calculator?"). Requests enter through
 the live-mode conductor as text; checks read the real result.
@@ -88,7 +88,7 @@ Names remain the weak point of the voice path.
 
 ## Unattended runs on 2026-12-15 (evening): hard set, voice, recordings
 
-All of these ran with `GuardedPlatform` (`tandem/safety/guard.py`): no mail, chat, social or
+All of these ran with `GuardedPlatform` (`tezdive/safety/guard.py`): no mail, chat, social or
 payment app or page may be opened, and no input is allowed while one is in front.
 
 | Run (Sonnet 5.5) | Passed | Median s per request | Median to first action |
@@ -115,9 +115,9 @@ Failures and what they were:
 - Variance is real: the same task can take 9 or 16 s, 50 or 84 s, and pass twice and fail once.
   These are single runs per configuration, not averages.
 
-Recordings (overlay visible, captions on): `~/Movies/Tandem/three-mountains.mov`,
+Recordings (overlay visible, captions on): `~/Movies/TezDive/three-mountains.mov`,
 `sort-files.mov`, `teach-bold.mov`, `teach-menus.mov`. Made with
-`python -m tandem.evals.sessions --record DIR` and a small teaching script.
+`python -m tezdive.evals.sessions --record DIR` and a small teaching script.
 
 ## Later on 2026-12-15: other apps, wasted model calls, a local model
 
@@ -139,15 +139,15 @@ own data). First run, Sonnet 5.5, typed, guarded: 7 of 9 by the checks, 9 of 9 o
 The two "could not read" rows were a real gap, not only a check problem: Keynote, Pages and
 Numbers leave the slide, page or sheet out of the accessibility tree until an assistive app
 asks, the same as Chromium. Setting `AXEnhancedUserInterface` on them (now done, see
-`CHROMIUM_BROWSERS` in `tandem/platforms/macos/ax.py`) makes the slide titles and page text
-appear. Before that, Tandem was working in those apps from screenshots.
+`CHROMIUM_BROWSERS` in `tezdive/platforms/macos/ax.py`) makes the slide titles and page text
+appear. Before that, TezDive was working in those apps from screenshots.
 
 **Where model calls go** (207 calls from the typed and spoken runs above): 53% produced
 actions, 17% only `done` (answers and confirmations), 10% nothing usable, 8% only `find`,
 6% only a screenshot request, 5% actions and `done` together. The 10% was mostly the model
 answering in tool-call tags (`<invoke name="click"><parameter ...>#e12`), which were stripped
 to a bare `#e12` and dropped; three in a row failed a task. `ToolCallSalvage`
-(`tandem/core/protocol.py`) now turns such an answer into protocol lines. The trace records
+(`tezdive/core/protocol.py`) now turns such an answer into protocol lines. The trace records
 what was dropped (`dropped`, `raw`).
 
 **A local model as the planner** (first real run of the OpenAI-compatible adapter):
@@ -160,7 +160,7 @@ is still untested.
 **Names in speech.** Soniox hint words work: with them "Adala Vallese" became "Ada Lovelace"
 and a person's name used as a Chrome profile name was heard right; two unusual folder names ("Kovalevskaya papers",
 "Ramanujan Xiaolong drafts") were heard exactly with on-screen hints and garbled without.
-Sources: `~/.config/tandem/vocabulary.txt` (the user's own list) and, opt-in,
-`TANDEM_SCREEN_HINTS=1` (short labels of the front window; off by default because it sends
+Sources: `~/.config/tezdive/vocabulary.txt` (the user's own list) and, opt-in,
+`TEZDIVE_SCREEN_HINTS=1` (short labels of the front window; off by default because it sends
 words from the screen to the speech service).
 

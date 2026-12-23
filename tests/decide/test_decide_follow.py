@@ -2,9 +2,9 @@
 
 import asyncio
 
-from tandem.core.events import Drawing, EventBus
-from tandem.core.types import Rect
-from tandem.decide.follow import FaceFollower, match_faces
+from tezdive.core.events import Drawing, EventBus
+from tezdive.core.types import Rect
+from tezdive.decide.follow import FaceFollower, match_faces
 
 
 def test_faces_are_matched_to_the_nearest_one_and_each_only_once():

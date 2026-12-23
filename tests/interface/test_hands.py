@@ -8,13 +8,13 @@ import json
 
 import pytest
 
-from tandem.agent import Agent
-from tandem.core.events import EventBus, NeedsConfirmation
-from tandem.core.types import AXSnapshot, Rect, WindowInfo
-from tandem.interface.control import LazyControl
-from tandem.interface.hands import Hands
-from tandem.platforms.fake import FakePlatform
-from tandem.safety.gate import RuleSafetyGate
+from tezdive.agent import Agent
+from tezdive.core.events import EventBus, NeedsConfirmation
+from tezdive.core.types import AXSnapshot, Rect, WindowInfo
+from tezdive.interface.control import LazyControl
+from tezdive.interface.hands import Hands
+from tezdive.platforms.fake import FakePlatform
+from tezdive.safety.gate import RuleSafetyGate
 
 
 class WindowsPlatform(FakePlatform):
@@ -175,7 +175,7 @@ async def test_find_and_screenshot(rig):
 
 async def test_overlay_events_are_published(rig):
     agent, hands, _ = rig
-    from tandem.core.events import ActionStarted, TaskStatus
+    from tezdive.core.events import ActionStarted, TaskStatus
 
     q = agent.bus.subscribe(ActionStarted, TaskStatus)
     await hands.act("click #e3")
@@ -205,7 +205,7 @@ mcp = pytest.importorskip("mcp")
 async def test_tools_through_an_mcp_session():
     from test_mcp_server import Session
 
-    from tandem.interface.mcp_server import build_server
+    from tezdive.interface.mcp_server import build_server
 
     agent = make_agent()
     server = build_server(LazyControl(lambda: agent))

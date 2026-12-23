@@ -1,10 +1,10 @@
 # Linux X11 backend (OS-04 input, OS-06 capture, best-effort accessibility)
 
-Code: `tandem/platforms/linux/`. Tests: `tests/platforms/linux/`. Test app: `tests/apps/x11_probe.py`.
+Code: `tezdive/platforms/linux/`. Tests: `tests/platforms/linux/`. Test app: `tests/apps/x11_probe.py`.
 Used for CI, for running the agent end to end in a Linux sandbox, and later for OSWorld (Ubuntu VMs).
 
 ```python
-from tandem.platforms.linux import LinuxPlatform
+from tezdive.platforms.linux import LinuxPlatform
 plat = LinuxPlatform()          # $DISPLAY; options: display=":1", cmd_as_ctrl=False,
 await plat.start()              #   input_watch="auto"|"record"|"poll"|"off", use_atspi=None
 ```
@@ -74,7 +74,7 @@ thread (~60 ms); `start()` pays that up front.
   and there is no at-spi2 registry, so the AT-SPI reader is **untested**. Without it the
   tree is the X window hierarchy, which for GTK3+/Qt5+/Chromium/Electron apps is usually
   just the top-level window: real widgets are invisible and the planner must rely on frames
-  + the pointer model. Set `TANDEM_NO_ATSPI=1` to force the fallback.
+  + the pointer model. Set `TEZDIVE_NO_ATSPI=1` to force the fallback.
 - No "press" accessibility action: element targets are clicked at the centre of their bounds.
 - X11 only. Wayland sessions are not supported (XWayland would only see X clients).
 - `cmd` maps to Control by default (`cmd_as_ctrl=False` for Super). `fn` has no X keysym and is ignored.

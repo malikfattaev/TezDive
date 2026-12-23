@@ -7,9 +7,9 @@ import sys
 
 import pytest
 
-from tandem.core.platform import UserInputEvent
-from tandem.core.types import AXSnapshot, Point, Rect, UIElement
-from tandem.platforms.linux.keymap import (
+from tezdive.core.platform import UserInputEvent
+from tezdive.core.types import AXSnapshot, Point, Rect, UIElement
+from tezdive.platforms.linux.keymap import (
     KeyStroke,
     SpareKeycodes,
     XK_Alt_L,
@@ -24,7 +24,7 @@ from tandem.platforms.linux.keymap import (
     plan_text,
     resolve,
 )
-from tandem.platforms.linux.ledger import (
+from tezdive.platforms.linux.ledger import (
     BUTTON_PRESS,
     BUTTON_RELEASE,
     KEY_PRESS,
@@ -32,15 +32,15 @@ from tandem.platforms.linux.ledger import (
     MOTION_NOTIFY,
     SelfInputLedger,
 )
-from tandem.platforms.linux.platform import desktop_exec, element_at
-from tandem.platforms.linux.tree import IdAllocator, normalise_role
+from tezdive.platforms.linux.platform import desktop_exec, element_at
+from tezdive.platforms.linux.tree import IdAllocator, normalise_role
 
 # ------------------------------------------------------------------ import hygiene
 
 
 def test_import_does_not_pull_optional_deps():
     code = (
-        "import sys, tandem.platforms.linux as m; m.LinuxPlatform();"
+        "import sys, tezdive.platforms.linux as m; m.LinuxPlatform();"
         "bad = [k for k in ('Xlib', 'mss', 'PIL', 'gi') if k in sys.modules];"
         "assert not bad, bad"
     )
@@ -162,7 +162,7 @@ def test_ledger_ttl():
 
 
 def test_record_watcher_handle_filters_and_throttles():
-    from tandem.platforms.linux.watch import RecordWatcher
+    from tezdive.platforms.linux.watch import RecordWatcher
 
     got: list[UserInputEvent] = []
     led = SelfInputLedger()
@@ -193,7 +193,7 @@ def test_record_watcher_handle_filters_and_throttles():
     ],
 )
 def test_scaled_size(w, h, maxw, expected):
-    from tandem.platforms.linux.capture import scaled_size
+    from tezdive.platforms.linux.capture import scaled_size
 
     got = scaled_size(w, h, maxw)
     assert got[:2] == expected[:2]
@@ -206,7 +206,7 @@ def test_changed_fraction_and_capturer_with_fed_images():
     pytest.importorskip("PIL")
     from PIL import Image, ImageDraw, PngImagePlugin  # noqa: F401
 
-    from tandem.platforms.linux.capture import ScreenCapturer, changed_fraction, thumbnail
+    from tezdive.platforms.linux.capture import ScreenCapturer, changed_fraction, thumbnail
 
     a = Image.new("RGB", (1280, 800), (200, 200, 200))
     b = a.copy()

@@ -6,7 +6,7 @@ import Security
 /// signature, so a build signed with another certificate (or ad hoc) is asked about once.
 enum Keychain {
     static let names = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "SONIOX_API_KEY"]
-    static let service = "dev.tandem.Tandem"
+    static let service = "app.tezdive.TezDive"
 
     private static func item(_ name: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
@@ -31,7 +31,7 @@ enum Keychain {
         var status = SecItemUpdate(item(name) as CFDictionary, data as CFDictionary)
         if status == errSecItemNotFound {
             var new = item(name).merging(data) { $1 }
-            new[kSecAttrLabel as String] = "Tandem: \(name)"
+            new[kSecAttrLabel as String] = "TezDive: \(name)"
             status = SecItemAdd(new as CFDictionary, nil)
         }
         if status == errSecSuccess { DeletedKeys.mark(name, false) }

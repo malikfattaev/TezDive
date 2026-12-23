@@ -4,14 +4,14 @@ import types
 
 import pytest
 
-from tandem.hear import (
+from tezdive.hear import (
     FakeTranscriber,
     FasterWhisperTranscriber,
     WhisperCppTranscriber,
     clean_text,
     synth,
 )
-from tandem.hear.transcribe import dominant_tone_hz, join_text
+from tezdive.hear.transcribe import dominant_tone_hz, join_text
 
 
 @pytest.mark.parametrize(
@@ -149,14 +149,14 @@ def test_backends_import_lazily():
 
 
 @pytest.mark.network
-@pytest.mark.skipif(not os.environ.get("TANDEM_STT_WAV"), reason="set TANDEM_STT_WAV=path.wav[:expected words]")
+@pytest.mark.skipif(not os.environ.get("TEZDIVE_STT_WAV"), reason="set TEZDIVE_STT_WAV=path.wav[:expected words]")
 def test_real_whispercpp_on_recording():
-    """Real model check (downloads a model): TANDEM_STT_WAV=/path/clip.wav:open slack"""
+    """Real model check (downloads a model): TEZDIVE_STT_WAV=/path/clip.wav:open slack"""
     pytest.importorskip("pywhispercpp")
-    from tandem.hear import read_wav
+    from tezdive.hear import read_wav
 
-    path, _, expected = os.environ["TANDEM_STT_WAV"].partition(":")
-    text = WhisperCppTranscriber(os.environ.get("TANDEM_STT_MODEL", "base.en")).transcribe(read_wav(path))
+    path, _, expected = os.environ["TEZDIVE_STT_WAV"].partition(":")
+    text = WhisperCppTranscriber(os.environ.get("TEZDIVE_STT_MODEL", "base.en")).transcribe(read_wav(path))
     assert text
     for w in expected.lower().split():
         assert w in text.lower()

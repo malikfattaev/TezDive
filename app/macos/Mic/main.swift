@@ -1,6 +1,6 @@
-// tandem-mic: the microphone as raw 16 kHz mono 16-bit PCM on stdout, with macOS voice
+// tezdive-mic: the microphone as raw 16 kHz mono 16-bit PCM on stdout, with macOS voice
 // processing turned on. Voice processing is what calls apps use: it subtracts whatever this Mac
-// is playing through its speakers (music, a video) from what the microphone hears, so Tandem
+// is playing through its speakers (music, a video) from what the microphone hears, so TezDive
 // does not take a song for the user's commands. `--raw` turns it off (for comparison).
 import AVFoundation
 
@@ -17,20 +17,20 @@ if !raw {
                 AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
         }
     } catch {
-        FileHandle.standardError.write("tandem-mic: voice processing unavailable: \(error)\n".data(using: .utf8)!)
+        FileHandle.standardError.write("tezdive-mic: voice processing unavailable: \(error)\n".data(using: .utf8)!)
     }
 }
 
 let inFormat = input.outputFormat(forBus: 0)
 guard inFormat.sampleRate > 0, inFormat.channelCount > 0 else {
-    FileHandle.standardError.write("tandem-mic: no input device\n".data(using: .utf8)!)
+    FileHandle.standardError.write("tezdive-mic: no input device\n".data(using: .utf8)!)
     exit(2)
 }
 let monoFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: inFormat.sampleRate,
                                channels: 1, interleaved: false)!
 let outFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true)!
 guard let converter = AVAudioConverter(from: monoFormat, to: outFormat) else {
-    FileHandle.standardError.write("tandem-mic: cannot convert from \(inFormat)\n".data(using: .utf8)!)
+    FileHandle.standardError.write("tezdive-mic: cannot convert from \(inFormat)\n".data(using: .utf8)!)
     exit(2)
 }
 let out = FileHandle.standardOutput
@@ -64,8 +64,8 @@ input.installTap(onBus: 0, bufferSize: 1024, format: inFormat) { buffer, _ in
 do {
     try engine.start()
 } catch {
-    FileHandle.standardError.write("tandem-mic: could not start: \(error)\n".data(using: .utf8)!)
+    FileHandle.standardError.write("tezdive-mic: could not start: \(error)\n".data(using: .utf8)!)
     exit(1)
 }
-FileHandle.standardError.write("tandem-mic: started (\(raw ? "raw" : "voice processing"), input \(inFormat.sampleRate) Hz, \(inFormat.channelCount) ch)\n".data(using: .utf8)!)
+FileHandle.standardError.write("tezdive-mic: started (\(raw ? "raw" : "voice processing"), input \(inFormat.sampleRate) Hz, \(inFormat.channelCount) ch)\n".data(using: .utf8)!)
 RunLoop.main.run()

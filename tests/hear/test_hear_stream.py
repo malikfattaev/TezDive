@@ -3,10 +3,10 @@ import itertools
 
 import pytest
 
-from tandem.core.events import EventBus, SpeechFinal, SpeechPartial, UserInterrupted
-from tandem.core.interfaces import SpeechSource
-from tandem.core.types import now_ms
-from tandem.hear import (
+from tezdive.core.events import EventBus, SpeechFinal, SpeechPartial, UserInterrupted
+from tezdive.core.interfaces import SpeechSource
+from tezdive.core.types import now_ms
+from tezdive.hear import (
     ArraySource,
     FakeTranscriber,
     MicSource,
@@ -14,7 +14,7 @@ from tandem.hear import (
     StreamingSpeech,
     synth,
 )
-from tandem.metrics import LatencyLog
+from tezdive.metrics import LatencyLog
 
 S = synth.silence
 TEXT = "open slack and send hello to the team"  # 8 words

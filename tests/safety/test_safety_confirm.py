@@ -3,16 +3,16 @@ import threading
 
 import pytest
 
-from tandem.core.events import (
+from tezdive.core.events import (
     EventBus,
     NeedsConfirmation,
     StopRequested,
     UserInterrupted,
 )
-from tandem.core.interfaces import SafetyDecision
-from tandem.core.protocol import parse_line
-from tandem.core.types import Risk, now_ms
-from tandem.safety import RuleSafetyGate
+from tezdive.core.interfaces import SafetyDecision
+from tezdive.core.protocol import parse_line
+from tezdive.core.types import Risk, now_ms
+from tezdive.safety import RuleSafetyGate
 
 ACTION = parse_line("click #e4")
 DEC = SafetyDecision(Risk.CONFIRM, "delete", "Click 'Delete note' in Notes")
@@ -185,11 +185,11 @@ async def test_zero_window_proceeds_immediately():
 
 
 async def test_opening_a_sensitive_app_only_pauses_even_in_approve_mode():
-    from tandem.core.events import EventBus
-    from tandem.core.interfaces import SafetyDecision
-    from tandem.core.protocol import parse_line
-    from tandem.core.types import Risk
-    from tandem.safety.gate import RuleSafetyGate
+    from tezdive.core.events import EventBus
+    from tezdive.core.interfaces import SafetyDecision
+    from tezdive.core.protocol import parse_line
+    from tezdive.core.types import Risk
+    from tezdive.safety.gate import RuleSafetyGate
 
     gate = RuleSafetyGate(EventBus(), mode="approve", pause_s=0.05, approve_timeout_s=5.0)
     action = parse_line('open "System Settings"')

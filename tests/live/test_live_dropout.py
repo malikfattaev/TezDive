@@ -1,4 +1,4 @@
-"""Tandem must not say Listening while it is deaf: a speech source that ends is started again."""
+"""TezDive must not say Listening while it is deaf: a speech source that ends is started again."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import contextlib
 
 from test_live_conductor import FakeAgent
 
-from tandem.core.events import (
+from tezdive.core.events import (
     EventBus,
     LiveState,
     SpeechFinal,
@@ -15,8 +15,8 @@ from tandem.core.events import (
     TaskStatus,
     Trouble,
 )
-from tandem.live.conductor import Conductor
-from tandem.live.mode import LiveMode
+from tezdive.live.conductor import Conductor
+from tezdive.live.mode import LiveMode
 
 
 class Agent(FakeAgent):

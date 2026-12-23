@@ -1,4 +1,4 @@
-from tandem.live.clauses import ClauseCutter, needs_context, tidy
+from tezdive.live.clauses import ClauseCutter, needs_context, tidy
 
 
 def spoken(text):
@@ -65,7 +65,7 @@ def test_tidy_and_context():
 
 
 def test_fillers_are_removed():
-    from tandem.live.clauses import strip_fillers
+    from tezdive.live.clauses import strip_fillers
 
     assert strip_fillers("Uh, can you please switch profile, uh, to Ana?") == "can you please switch profile, to Ana?"
     assert strip_fillers("Hey, uh, open Gmail and um go to YouTube") == "Hey, open Gmail and go to YouTube"

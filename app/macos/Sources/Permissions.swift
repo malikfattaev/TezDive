@@ -2,7 +2,7 @@ import AVFoundation
 import AppKit
 import ApplicationServices
 
-/// The four macOS permissions Tandem needs, with how to check and ask for each.
+/// The four macOS permissions TezDive needs, with how to check and ask for each.
 enum Permission: CaseIterable {
     case microphone, accessibility, screenRecording, inputMonitoring
 
@@ -44,7 +44,7 @@ enum Permission: CaseIterable {
         }
     }
 
-    /// Tandem can run without this one (with less).
+    /// TezDive can run without this one (with less).
     var isOptional: Bool { self == .inputMonitoring }
 
     var isGranted: Bool {

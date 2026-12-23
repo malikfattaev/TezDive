@@ -2,7 +2,7 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// What Tandem remembers, in the file tandem/brain/memory.py writes. Both programs may change it,
+/// What TezDive remembers, in the file tezdive/brain/memory.py writes. Both programs may change it,
 /// so it is read again before each change and fields this app doesn't know are kept.
 final class MemoryStore: ObservableObject {
     struct Item: Identifiable, Equatable {
@@ -16,7 +16,7 @@ final class MemoryStore: ObservableObject {
 
     static let groups = [("fact", "About you"), ("usual", "Your usuals"), ("skill", "Ways that worked"), ("tip", "About your apps")]
     static let standard = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/Tandem/memory.json")
+        .appendingPathComponent("Library/Application Support/TezDive/memory.json")
 
     let file: URL
     @Published private(set) var items: [Item] = []
@@ -55,7 +55,7 @@ final class MemoryStore: ObservableObject {
     }
 
     @discardableResult private func write(_ raw: [[String: Any]]) -> Bool {
-        let body: [String: Any] = ["about": "What Tandem remembers about you. Edit or delete anything.", "items": raw]
+        let body: [String: Any] = ["about": "What TezDive remembers about you. Edit or delete anything.", "items": raw]
         let new = file.deletingLastPathComponent().appendingPathComponent("memory.app.tmp")
         guard let data = try? JSONSerialization.data(withJSONObject: body, options: [.prettyPrinted, .withoutEscapingSlashes, .sortedKeys]),
               FileManager.default.createFile(atPath: new.path, contents: data, attributes: [.posixPermissions: 0o600]),

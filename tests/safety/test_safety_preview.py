@@ -1,8 +1,8 @@
 import pytest
 
-from tandem.core.protocol import parse_line
-from tandem.core.types import AXSnapshot, Rect, UIElement
-from tandem.safety import RuleSafetyGate
+from tezdive.core.protocol import parse_line
+from tezdive.core.types import AXSnapshot, Rect, UIElement
+from tezdive.safety import RuleSafetyGate
 
 
 def _snap():

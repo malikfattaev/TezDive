@@ -2,7 +2,7 @@
 
 import pytest
 
-from tandem.decide.intent import clear_intent, dictating, risky, searching
+from tezdive.decide.intent import clear_intent, dictating, risky, searching
 
 
 @pytest.mark.parametrize("text", [

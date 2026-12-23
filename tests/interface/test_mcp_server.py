@@ -1,5 +1,5 @@
 """The MCP server, through a real in-memory MCP client session where the SDK offers one,
-and through TandemTools directly."""
+and through TezDiveTools directly."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from fake_control import FakeControl
 
 pytest.importorskip("mcp")
 
-from tandem.interface.control import LazyControl
-from tandem.interface.mcp_server import MAX_WAIT_S, TandemTools, build_server
+from tezdive.interface.control import LazyControl
+from tezdive.interface.mcp_server import MAX_WAIT_S, TezDiveTools, build_server
 
 TOOLS = {"do_task", "task_status", "steer", "stop", "observe", "screen", "act", "confirm", "find", "screenshot"}
 
@@ -172,7 +172,7 @@ async def test_lazy_control_builds_once():
         return built[-1]
 
     lc = LazyControl(factory)
-    tools = TandemTools(lc)
+    tools = TezDiveTools(lc)
     with pytest.raises(KeyError):
         lc.status("t1")
     await tools.do_task("a")
@@ -182,7 +182,7 @@ async def test_lazy_control_builds_once():
 
 async def test_wait_is_clamped():
     fc = FakeControl()
-    tools = TandemTools(fc)
+    tools = TezDiveTools(fc)
     await tools.do_task("a", wait_seconds=10_000)
     await tools.do_task("b", wait_seconds=-5)
     assert [w for _, w in fc.waits] == [MAX_WAIT_S, 0.0]

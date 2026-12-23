@@ -141,7 +141,7 @@ def probe(xvfb, tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def platform(xvfb, probe):
-    from tandem.platforms.linux import LinuxPlatform
+    from tezdive.platforms.linux import LinuxPlatform
 
     plat = LinuxPlatform(xvfb)
     asyncio.run(plat.start())

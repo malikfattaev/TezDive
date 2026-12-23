@@ -3,9 +3,9 @@
 import asyncio
 import json
 
-from tandem.core.events import EventBus, SpeechFinal, SpeechPartial
-from tandem.hear.audio import AudioFrame, AudioSource
-from tandem.hear.soniox import SonioxError, SonioxSpeech, Utterance, build_config
+from tezdive.core.events import EventBus, SpeechFinal, SpeechPartial
+from tezdive.hear.audio import AudioFrame, AudioSource
+from tezdive.hear.soniox import SonioxError, SonioxSpeech, Utterance, build_config
 
 
 def tok(text, final=True, end=None):
@@ -133,7 +133,7 @@ async def test_missing_key_is_reported():
 
 
 def test_common_word_prefix_never_ends_inside_a_word():
-    from tandem.hear.soniox import common_word_prefix as cwp
+    from tezdive.hear.soniox import common_word_prefix as cwp
 
     assert cwp("open Chrome and th", "open Chrome and then go") == "open Chrome and"
     assert cwp("open Chro", "open Chrome") == "open"
@@ -248,8 +248,8 @@ async def test_stream_reopens_with_fresh_hint_words_when_quiet_and_the_screen_ch
 
 
 def test_names_in_a_window_and_the_vocabulary_file(tmp_path, monkeypatch):
-    from tandem.core.types import AXSnapshot, UIElement
-    from tandem.live import run
+    from tezdive.core.types import AXSnapshot, UIElement
+    from tezdive.live import run
 
     els = {
         "e1": UIElement("e1", "button", "Sam"),

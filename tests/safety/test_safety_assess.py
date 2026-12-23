@@ -2,10 +2,10 @@ from dataclasses import replace
 
 import pytest
 
-from tandem.core.interfaces import SafetyGate
-from tandem.core.protocol import parse_line
-from tandem.core.types import Action, ActionKind, AXSnapshot, Rect, Risk, Target, UIElement
-from tandem.safety import DEFAULT_TABLE, ControlRule, RuleSafetyGate
+from tezdive.core.interfaces import SafetyGate
+from tezdive.core.protocol import parse_line
+from tezdive.core.types import Action, ActionKind, AXSnapshot, Rect, Risk, Target, UIElement
+from tezdive.safety import DEFAULT_TABLE, ControlRule, RuleSafetyGate
 
 S, N, C, B = Risk.SAFE, Risk.NORMAL, Risk.CONFIRM, Risk.BLOCKED
 

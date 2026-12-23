@@ -11,7 +11,7 @@ from decide_fakes import (
     remove_on_click,
 )
 
-from tandem.core.events import (
+from tezdive.core.events import (
     ActionFinished,
     ActionStarted,
     AgentSaid,
@@ -20,8 +20,8 @@ from tandem.core.events import (
     TaskStatus,
     UserInterrupted,
 )
-from tandem.core.interfaces import LAYERS
-from tandem.core.types import (
+from tezdive.core.interfaces import LAYERS
+from tezdive.core.types import (
     Action,
     ActionKind,
     AXSnapshot,
@@ -31,12 +31,12 @@ from tandem.core.types import (
     WindowInfo,
     now_ms,
 )
-from tandem.decide.planners import FakePlanner
-from tandem.decide.prompt import ScreenshotPolicy
-from tandem.decide.router import RuleRouter
-from tandem.decide.runner import TaskRunner, is_stop_phrase
-from tandem.platforms.fake import FakePlatform
-from tandem.safety.card import yes_is_for
+from tezdive.decide.planners import FakePlanner
+from tezdive.decide.prompt import ScreenshotPolicy
+from tezdive.decide.router import RuleRouter
+from tezdive.decide.runner import TaskRunner, is_stop_phrase
+from tezdive.platforms.fake import FakePlatform
+from tezdive.safety.card import yes_is_for
 
 
 def make(planner, platform=None, **kw):
@@ -420,7 +420,7 @@ async def test_words_said_just_before_a_question_are_not_lost():
 
 
 async def test_what_one_request_drew_comes_down_when_the_next_one_works_in_an_app():
-    from tandem.core.events import Drawing
+    from tezdive.core.events import Drawing
 
     bus = EventBus()
     shown = bus.subscribe(Drawing)
@@ -510,7 +510,7 @@ async def test_wait_returns_once_the_screen_has_changed_and_settled():
     # Real planners write "wait 2000" after opening a page; the page is usually there sooner.
     import asyncio
 
-    from tandem.core.types import now_ms
+    from tezdive.core.types import now_ms
 
     planner = FakePlanner(["wait 3000\n", 'done "ok"\n'])
     runner, platform = make(planner)
@@ -614,7 +614,7 @@ async def test_show_outlines_a_control_and_waits_for_the_user_to_act():
     out = await runner.run("show me how to save this note", "t")
     await helper
     assert out.state == "done" and out.message == "You saved it yourself."
-    assert platform.performed == []  # Tandem itself touched nothing, and the click after show was dropped
+    assert platform.performed == []  # TezDive itself touched nothing, and the click after show was dropped
     ev = started.get_nowait()
     assert ev.action.kind == ActionKind.SHOW and ev.label == "Save" and ev.bounds is not None
     assert "the user clicked" in user_texts(planner, 1)[-1]
@@ -647,8 +647,8 @@ async def test_a_key_press_counts_as_the_user_acting_even_if_the_screen_does_not
 
 
 async def test_faces_become_targets_and_a_label_drawn_on_one_follows_it():
-    from tandem.core.events import Drawing
-    from tandem.core.types import Rect
+    from tezdive.core.events import Drawing
+    from tezdive.core.types import Rect
 
     class Camera(ScriptedPlatform):
         async def find_faces(self):
@@ -684,7 +684,7 @@ async def test_drawing_on_a_face_before_looking_for_faces_is_explained():
 
 
 async def test_a_canvas_script_error_comes_back_to_the_planner_to_fix():
-    from tandem.core.events import Drawing, OverlayReport
+    from tezdive.core.events import Drawing, OverlayReport
 
     planner = FakePlanner([
         'canvas timer\n<div id="t">3</div>\n<script>boom()</script>\nend canvas\ndone "Timer is up."\n',
@@ -725,8 +725,8 @@ async def test_speaking_ends_a_teaching_wait_at_once():
     assert "what does this button do" in user_texts(planner, 1)[-1]
 
 
-async def test_words_not_meant_for_tandem_end_without_a_sound(tmp_path):
-    from tandem.brain import Memory
+async def test_words_not_meant_for_tezdive_end_without_a_sound(tmp_path):
+    from tezdive.brain import Memory
 
     memory = Memory(tmp_path / "m.json")
     planner = FakePlanner(["ignore\n", 'remember "Always use Chrome"\ndone "Got it."\n', 'done "Hi."\n'])
@@ -748,7 +748,7 @@ async def test_ignore_in_the_middle_of_work_does_not_end_it():
 
 
 async def test_the_planner_is_told_which_windows_are_open():
-    from tandem.core.types import WindowInfo
+    from tezdive.core.types import WindowInfo
 
     class Two(FakePlatform):
         async def read_tree(self, max_elements=400):

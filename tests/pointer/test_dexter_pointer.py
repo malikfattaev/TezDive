@@ -8,8 +8,8 @@ import io
 import pytest
 from fake_dexter import FakeDexterServer, FakeEncoder, click_rows, move_rows
 
-from tandem.core.types import Frame, Point
-from tandem.pointer import (
+from tezdive.core.types import Frame, Point
+from tezdive.pointer import (
     DexterAuthError,
     DexterBusy,
     DexterPointer,
@@ -143,7 +143,7 @@ async def test_busy_server(dexter_server):
     from websockets.asyncio.client import connect
 
     async with connect(dexter_server.url, proxy=None) as other:  # occupies the server
-        from tandem.pointer import _msgpack
+        from tezdive.pointer import _msgpack
 
         await other.send(_msgpack.packb({"type": "config", "protocol_version": 106,
                                          "package_version": "x", "platform": "macos", "features": []}))
@@ -283,7 +283,7 @@ async def test_pillow_encoder_end_to_end(dexter_server):
 
 def test_build_pointer_from_env():
     assert build_pointer_from_env({}) is None
-    p = build_pointer_from_env({"TANDEM_DEXTER_URL": "ws://gpu:8765/ws", "TANDEM_DEXTER_KEY": "k"})
+    p = build_pointer_from_env({"TEZDIVE_DEXTER_URL": "ws://gpu:8765/ws", "TEZDIVE_DEXTER_KEY": "k"})
     assert p is not None and p.url == "ws://gpu:8765/ws" and p.api_key == "k"
 
 

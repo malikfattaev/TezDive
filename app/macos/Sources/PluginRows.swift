@@ -24,7 +24,7 @@ extension PluginInfo {
     var badge: String? { experimental ? "Experimental" : nil }
 
     /// Said once under an experimental plugin.
-    static let experimentalNote = "Added as a plugin, not made by Tandem. It may not work as well as the others."
+    static let experimentalNote = "Added as a plugin, not made by TezDive. It may not work as well as the others."
 }
 
 /// The field for a plugin's key, what is being done with it, and the way on when it doesn't work.

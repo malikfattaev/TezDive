@@ -1,19 +1,19 @@
 # Overlay, third version (Coral): what is built
 
 Design: `docs/design/overlay-v3.md` section 0 (A in Coral) with the behaviour of `overlay-v2.md`.
-Pictures of every state, light and dark: `python -m tandem.overlay.mac_look DIR [STATE ...]`.
+Pictures of every state, light and dark: `python -m tezdive.overlay.mac_look DIR [STATE ...]`.
 
 ## Where things are
 
 | File | What |
 | --- | --- |
-| `tandem/overlay/coral.py` | colours, sizes, the capsule's words and every card, worked out from the overlay messages (pure, tested) |
-| `tandem/overlay/place.py` | menu-bar room (split, one piece, middle, float, drop), card homes, the blocked test, the sticky home, the ring and its label (pure, tested) |
-| `tandem/overlay/strip.py` | the model: adds the `Countdown` event (above everything else) and the history of exchanges |
-| `tandem/overlay/bridge.py` | sends `{"t": "history"}`; points at a countdown's button once; the capsule's stop button publishes `StopRequested("overlay")`; countdown buttons come back as `StripClicked` go_now / cancel / resume with ref = the task id |
-| `tandem/overlay/mac_room.py` | menu-bar room and the front window, read in a background thread, cached; 0.05 s Accessibility timeout per app; apps that time out are tried again up to 5 passes |
-| `tandem/overlay/mac_draw.py` | text, the two pointers, the orb, glass, buttons, non-activating panels |
-| `tandem/overlay/mac_app.py` | the helper: capsule and cards as small glass windows, pointer/outline/ring in a window over everything, drawings and the canvas in a window recordings capture |
+| `tezdive/overlay/coral.py` | colours, sizes, the capsule's words and every card, worked out from the overlay messages (pure, tested) |
+| `tezdive/overlay/place.py` | menu-bar room (split, one piece, middle, float, drop), card homes, the blocked test, the sticky home, the ring and its label (pure, tested) |
+| `tezdive/overlay/strip.py` | the model: adds the `Countdown` event (above everything else) and the history of exchanges |
+| `tezdive/overlay/bridge.py` | sends `{"t": "history"}`; points at a countdown's button once; the capsule's stop button publishes `StopRequested("overlay")`; countdown buttons come back as `StripClicked` go_now / cancel / resume with ref = the task id |
+| `tezdive/overlay/mac_room.py` | menu-bar room and the front window, read in a background thread, cached; 0.05 s Accessibility timeout per app; apps that time out are tried again up to 5 passes |
+| `tezdive/overlay/mac_draw.py` | text, the two pointers, the orb, glass, buttons, non-activating panels |
+| `tezdive/overlay/mac_app.py` | the helper: capsule and cards as small glass windows, pointer/outline/ring in a window over everything, drawings and the canvas in a window recordings capture |
 
 ## Decisions (overlay engineer, 16 Dec)
 

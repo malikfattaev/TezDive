@@ -1,5 +1,5 @@
 """From a morning's log: a screenshot kept in a file, Chrome opened as a named profile, and a short
-answer to Tandem's own question matched to the closest choice it offered."""
+answer to TezDive's own question matched to the closest choice it offered."""
 
 from __future__ import annotations
 
@@ -8,17 +8,17 @@ import json
 
 import pytest
 
-from tandem.core.events import AgentSaid, EventBus, TaskStatus
-from tandem.core.protocol import format_action, parse_line
-from tandem.core.types import ActionKind
-from tandem.decide.planners.fake import FakePlanner
-from tandem.decide.router import RuleRouter
-from tandem.decide.runner import TaskRunner
-from tandem.decide.settle import NoSettler
-from tandem.live.conductor import Conductor, closest_choice
-from tandem.platforms.fake import FakePlatform
-from tandem.platforms.macos.actions import chrome_profiles, classify_open, pick_profile
-from tandem.platforms.macos.input import AppOpener
+from tezdive.core.events import AgentSaid, EventBus, TaskStatus
+from tezdive.core.protocol import format_action, parse_line
+from tezdive.core.types import ActionKind
+from tezdive.decide.planners.fake import FakePlanner
+from tezdive.decide.router import RuleRouter
+from tezdive.decide.runner import TaskRunner
+from tezdive.decide.settle import NoSettler
+from tezdive.live.conductor import Conductor, closest_choice
+from tezdive.platforms.fake import FakePlatform
+from tezdive.platforms.macos.actions import chrome_profiles, classify_open, pick_profile
+from tezdive.platforms.macos.input import AppOpener
 
 
 @pytest.mark.parametrize("line, kind, text, back", [
@@ -90,7 +90,7 @@ def test_chrome_profiles_by_name(tmp_path):
 
 
 def test_chrome_opens_as_the_profile_or_says_which_there_are(monkeypatch):
-    import tandem.platforms.macos.input as inp
+    import tezdive.platforms.macos.input as inp
 
     ran = []
     monkeypatch.setattr(inp, "chrome_profiles", lambda: [("Default", "Person 1"), ("Profile 1", "Work")])

@@ -13,10 +13,10 @@
 - `build_turn_text(speaking=...)`: words of a request that is still being spoken, shown to the planner as unfinished.
 - `TaskRunner.draft()`, `.close_draft()`, `.user_speaking` and the same on `Agent` (`draft`, `close_draft`, `set_speaking`): acting on a request while it is spoken.
 - `StepHeard`, `CaughtUp`, `Trouble`, `StripClicked`, `VoiceLevel` events: which words a step came from and how it is going, when the planner has done all it was shown, trouble in plain words, clicks on the strip, loudness for its caret.
-- `NeedsConfirmation.id`, `.must_approve`, `.card`: a click answers only the request it was shown for; what the card says is read from the window (`tandem/safety/card.py`). `AgentSaid.choices` (optional).
+- `NeedsConfirmation.id`, `.must_approve`, `.card`: a click answers only the request it was shown for; what the card says is read from the window (`tezdive/safety/card.py`). `AgentSaid.choices` (optional).
 - `Agent.clear_strip()`: the strip's buttons are gone when it returns.
 - `Countdown` event (task_id, state, seconds_left, total, what, target, heard): a risky action in live mode now happens by itself after a 10 s count the user can pause or cancel; the overlay draws it. `StripClicked.do` gains "go_now", "cancel", "resume" for it.
 - `ActionKind.SCREENSHOT` and the `screenshot ["<path>"]` line; `Platform.save_screenshot(path)` (non-abstract, raises by default): the screen kept in a file (Desktop, named by the time) that the planner can attach.
 - The `profile "<name>"` line, parsed as `open "chrome-profile:<name>"` (`protocol.CHROME_PROFILE`): Chrome opened as one of the user's profiles.
-- `events.CanvasSignal(name, data, state, widget)`: a canvas page called `Tandem.signal(name, data)`; the conductor turns it into a turn of the running task (`Agent.signal`, `TaskRunner.signal`), with a screenshot taken when it came. `build_turn_text(signals=, faces=)` (optional). Additive.
+- `events.CanvasSignal(name, data, state, widget)`: a canvas page called `TezDive.signal(name, data)`; the conductor turns it into a turn of the running task (`Agent.signal`, `TaskRunner.signal`), with a screenshot taken when it came. `build_turn_text(signals=, faces=)` (optional). Additive.
 - `draw clear all` (protocol): `draw clear` alone now keeps name tags on faces unless the user just asked to clear; `all` takes them too. Additive.

@@ -7,10 +7,10 @@ import sys
 
 import pytest
 
-from tandem.core.events import EventBus, SpeechFinal, SpeechPartial
-from tandem.hear.apple import AppleSpeech, AppleSpeechError, problem
-from tandem.hear.audio import AudioFrame, AudioSource
-from tandem.live.run import choose_speech
+from tezdive.core.events import EventBus, SpeechFinal, SpeechPartial
+from tezdive.hear.apple import AppleSpeech, AppleSpeechError, problem
+from tezdive.hear.audio import AudioFrame, AudioSource
+from tezdive.live.run import choose_speech
 
 
 class Mic(AudioSource):
@@ -25,7 +25,7 @@ class Mic(AudioSource):
 
 
 def helper(tmp_path, body):
-    path = tmp_path / "tandem-ear"
+    path = tmp_path / "tezdive-ear"
     path.write_text(f"""#!{sys.executable}
 import json, os, sys, time
 def say(**m): print(json.dumps(m), flush=True)
@@ -121,7 +121,7 @@ MISSING = 'say(t="status", available=True, installed=False, locale="en-IN")'
 
 async def test_which_recogniser_and_what_the_user_is_told(tmp_path, monkeypatch):
     lines = []
-    monkeypatch.setenv("TANDEM_EAR_HELPER", helper(tmp_path, READY))
+    monkeypatch.setenv("TEZDIVE_EAR_HELPER", helper(tmp_path, READY))
     monkeypatch.delenv("SONIOX_API_KEY", raising=False)
     assert await choose_speech("auto", lines.append) == "apple"
     assert "stays on this Mac" in lines[-1]

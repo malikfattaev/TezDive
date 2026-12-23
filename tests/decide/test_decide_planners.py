@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from tandem.core.interfaces import ChatMessage
-from tandem.decide.planners import (
+from tezdive.core.interfaces import ChatMessage
+from tezdive.decide.planners import (
     AnthropicPlanner,
     FakePlanner,
     OpenAICompatiblePlanner,
@@ -14,8 +14,8 @@ from tandem.decide.planners import (
     make_planner,
     parse_planner_spec,
 )
-from tandem.decide.planners.anthropic_api import to_anthropic
-from tandem.decide.planners.openai_compat import to_openai_messages
+from tezdive.decide.planners.anthropic_api import to_anthropic
+from tezdive.decide.planners.openai_compat import to_openai_messages
 
 PNG = b"\x89PNG\r\n\x1a\nfake"
 MSGS = [
@@ -278,27 +278,27 @@ def test_parse_spec(spec, provider, model, base_url, key):
 
 
 def test_spec_from_env_and_overrides():
-    s = parse_planner_spec(None, {"TANDEM_PLANNER": "ollama:llama4", "OLLAMA_HOST": "10.0.0.2:11434"})
+    s = parse_planner_spec(None, {"TEZDIVE_PLANNER": "ollama:llama4", "OLLAMA_HOST": "10.0.0.2:11434"})
     assert s.model == "llama4" and s.base_url == "http://10.0.0.2:11434/v1"
-    s = parse_planner_spec("openai:m", {"OPENAI_API_KEY": "k", "TANDEM_PLANNER_BASE_URL": "http://x/v1"})
+    s = parse_planner_spec("openai:m", {"OPENAI_API_KEY": "k", "TEZDIVE_PLANNER_BASE_URL": "http://x/v1"})
     assert s.base_url == "http://x/v1"
     s = parse_planner_spec("gemini:m", {"GOOGLE_API_KEY": "gk"})
     assert s.api_key == "gk"
-    s = parse_planner_spec("compat:m", {"TANDEM_PLANNER_BASE_URL": "http://h:9/v1"})
+    s = parse_planner_spec("compat:m", {"TEZDIVE_PLANNER_BASE_URL": "http://h:9/v1"})
     assert s.base_url == "http://h:9/v1" and s.api_key == "none"
 
 
 @pytest.mark.parametrize(
     "spec,env,msg",
     [
-        (None, {}, "TANDEM_PLANNER"),
+        (None, {}, "TEZDIVE_PLANNER"),
         ("openai:m", {}, "OPENAI_API_KEY"),
         ("anthropic:m", {}, "ANTHROPIC_API_KEY"),
         ("gemini:m", {}, "GEMINI_API_KEY or GOOGLE_API_KEY"),
         ("nope:m", ENV, "unknown planner provider"),
         ("openai", ENV, "needs a model"),
         ("openai:", ENV, "needs a model"),
-        ("compat:m", {}, "TANDEM_PLANNER_BASE_URL"),
+        ("compat:m", {}, "TEZDIVE_PLANNER_BASE_URL"),
     ],
 )
 def test_spec_errors(spec, env, msg):
@@ -319,7 +319,7 @@ def test_make_planner_builds_adapters_without_network():
 
 
 def test_hidden_thinking_is_turned_off_where_the_model_allows_it():
-    from tandem.decide.planners.anthropic_api import speed_settings
+    from tezdive.decide.planners.anthropic_api import speed_settings
 
     assert speed_settings("claude-sonnet-5-5") == {"thinking": {"type": "between_tools"},
                                                    "output_config": {"effort": "high"}}

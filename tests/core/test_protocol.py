@@ -1,9 +1,9 @@
 import pytest
 
-from tandem.core.platform import diff_snapshots
-from tandem.core.protocol import LineAssembler, ParseError, format_action, parse_line
-from tandem.core.types import ActionKind, AXSnapshot, Point
-from tandem.platforms.fake import demo_elements
+from tezdive.core.platform import diff_snapshots
+from tezdive.core.protocol import LineAssembler, ParseError, format_action, parse_line
+from tezdive.core.types import ActionKind, AXSnapshot, Point
+from tezdive.platforms.fake import demo_elements
 
 
 @pytest.mark.parametrize(
@@ -76,9 +76,9 @@ def test_diff():
 
 
 def test_find_line_and_search():
-    from tandem.core.platform import search_snapshot
-    from tandem.core.protocol import format_action, parse_line
-    from tandem.core.types import ActionKind, AXSnapshot, UIElement
+    from tezdive.core.platform import search_snapshot
+    from tezdive.core.protocol import format_action, parse_line
+    from tezdive.core.types import ActionKind, AXSnapshot, UIElement
 
     a = parse_line('find "Population density"')
     assert a.kind == ActionKind.FIND and a.text == "Population density"
@@ -95,8 +95,8 @@ def test_find_line_and_search():
 
 
 def test_show_line():
-    from tandem.core.protocol import format_action, parse_line
-    from tandem.core.types import ActionKind
+    from tezdive.core.protocol import format_action, parse_line
+    from tezdive.core.types import ActionKind
 
     a = parse_line('show #e12 "Click Format to open the text styles"')
     assert a.kind == ActionKind.SHOW and a.target.element == "e12" and a.text.startswith("Click Format")
@@ -107,7 +107,7 @@ def test_show_line():
 
 
 def _salvaged(text: str) -> list[str]:
-    from tandem.core.protocol import ToolCallSalvage
+    from tezdive.core.protocol import ToolCallSalvage
 
     salvage, out = ToolCallSalvage(), []
     for line in text.splitlines():
@@ -146,8 +146,8 @@ def test_tool_call_on_one_line_cut_off_and_ordinary_lines():
 
 
 def test_draw_and_faces_lines_round_trip():
-    from tandem.core.protocol import format_action
-    from tandem.core.types import ActionKind
+    from tezdive.core.protocol import format_action
+    from tezdive.core.types import ActionKind
 
     for line in ('draw circle #e12 "Click here" red', 'draw label #face1 "Sam"',
                  'draw arrow #e3 to #e9 "this feeds that"', "draw underline #e4 green",
@@ -163,8 +163,8 @@ def test_draw_and_faces_lines_round_trip():
 
 
 def test_canvas_blocks_become_one_line_and_need_no_escaping():
-    from tandem.core.protocol import CanvasBlocks, format_action
-    from tandem.core.types import ActionKind
+    from tezdive.core.protocol import CanvasBlocks, format_action
+    from tezdive.core.types import ActionKind
 
     blocks, out = CanvasBlocks(), []
     text = (
@@ -190,7 +190,7 @@ def test_canvas_blocks_become_one_line_and_need_no_escaping():
 
 
 def test_empty_tool_calls_are_dropped_and_counted():
-    from tandem.core.protocol import ToolCallSalvage
+    from tezdive.core.protocol import ToolCallSalvage
 
     salvage = ToolCallSalvage()
     out = []
@@ -201,8 +201,8 @@ def test_empty_tool_calls_are_dropped_and_counted():
 
 
 def test_window_lines():
-    from tandem.core.protocol import format_action
-    from tandem.core.types import ActionKind
+    from tezdive.core.protocol import format_action
+    from tezdive.core.types import ActionKind
 
     for line in ("window top-left", "window full", 'window minimize "Photo Booth"'):
         a = parse_line(line)
@@ -216,7 +216,7 @@ def test_window_lines():
 
 
 def test_windows_by_id_and_pages_in_their_own_window():
-    from tandem.core.protocol import format_action
+    from tezdive.core.protocol import format_action
 
     for line in ("window front #w3", "window close #w12", 'window top-right "https://pixabay.com"'):
         assert format_action(parse_line(line)) == line

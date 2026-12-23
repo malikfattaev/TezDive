@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 
-from tandem.core.interfaces import AgentControl, TaskOutcome
-from tandem.core.types import now_ms
+from tezdive.core.interfaces import AgentControl, TaskOutcome
+from tezdive.core.types import now_ms
 
 
 class FakeControl(AgentControl):

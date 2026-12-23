@@ -13,13 +13,13 @@ import pytest
 PROGRAM = """
 import asyncio, os, sys
 from types import SimpleNamespace
-from tandem.core.events import EventBus
-from tandem.live import run
+from tezdive.core.events import EventBus
+from tezdive.live import run
 
 class Mode:
     silence_s = 6.0
     async def run(self, *, start_on):
-        assert os.environ["TANDEM_TRACE_HIDE_TYPED"] == "1"  # the app's own trace
+        assert os.environ["TEZDIVE_TRACE_HIDE_TYPED"] == "1"  # the app's own trace
         await asyncio.sleep(0.1)  # (the thread that reads stdin is waiting by now)
         if sys.argv[1] == "fails":
             raise OSError("no event tap\\nfor you")
@@ -33,7 +33,7 @@ async def close():
         await asyncio.sleep(60)  # half started: does not close either
 
 run.build_live = build
-os.environ.pop("TANDEM_TRACE", None)
+os.environ.pop("TEZDIVE_TRACE", None)
 print("ready", file=sys.stderr, flush=True)
 sys.exit(asyncio.run(run.run_live(start_on=False, control=True)))
 """
@@ -58,5 +58,5 @@ def test_a_failed_start_is_said_and_ends_the_program(tmp_path, what, code):
     errors = p.stderr.read()
     assert "Traceback" not in errors and "Fatal" not in errors
     stopped = [m["text"] for m in sent if m.get("state") == "stopped"]
-    assert stopped == (["Tandem could not go on: no event tap for you"] if what == "fails" else [])
+    assert stopped == (["TezDive could not go on: no event tap for you"] if what == "fails" else [])
     assert len([x for x in errors.splitlines() if "no event tap for you" in x]) == len(stopped)

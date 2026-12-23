@@ -14,9 +14,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from tandem.core.types import Frame
-from tandem.pointer import _msgpack
-from tandem.pointer.protocol import CaptureRect
+from tezdive.core.types import Frame
+from tezdive.pointer import _msgpack
+from tezdive.pointer.protocol import CaptureRect
 
 SERVED = [(1366, 768), (1280, 800), (1512, 982), (1024, 768)]
 

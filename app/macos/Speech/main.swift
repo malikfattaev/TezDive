@@ -1,9 +1,9 @@
-// tandem-ear: speech to text with the recogniser that is part of macOS 26 and later. The audio
+// tezdive-ear: speech to text with the recogniser that is part of macOS 26 and later. The audio
 // stays on this Mac. It opens no microphone and plays nothing: sound comes in on stdin.
 //
-//   tandem-ear --check [--locale en-IN]      say whether it can run, and exit
-//   tandem-ear --install [--locale en-IN]    download Apple's language model if it is missing
-//   tandem-ear [--locale en-IN] [--hints] [--pause 0.8]    16 kHz mono signed 16-bit PCM on stdin
+//   tezdive-ear --check [--locale en-IN]      say whether it can run, and exit
+//   tezdive-ear --install [--locale en-IN]    download Apple's language model if it is missing
+//   tezdive-ear [--locale en-IN] [--hints] [--pause 0.8]    16 kHz mono signed 16-bit PCM on stdin
 //
 // With --hints the first line of stdin is a JSON list of words to expect (app names, people);
 // the sound follows it. They are not passed as arguments, which other programs can read.
@@ -129,7 +129,7 @@ func run(_ options: Options) async throws {
         return
     }
     guard installed else {
-        fail("not-installed", "Apple's speech model for \(name) is not on this Mac yet; run tandem-ear --install --locale \(name)", 4)
+        fail("not-installed", "Apple's speech model for \(name) is not on this Mac yet; run tezdive-ear --install --locale \(name)", 4)
     }
     guard let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true),
           await module.availableCompatibleAudioFormats.contains(where: { $0.sampleRate == 16000 && $0.commonFormat == .pcmFormatInt16 })
@@ -214,7 +214,7 @@ if #available(macOS 26.0, *) {
         let e = error as NSError
         switch SFSpeechRecognizer.authorizationStatus() {  // only looks: asks nobody
         case .denied, .restricted:
-            fail("not-allowed", "macOS does not let Tandem recognise speech: allow it in System Settings > "
+            fail("not-allowed", "macOS does not let TezDive recognise speech: allow it in System Settings > "
                  + "Privacy & Security > Speech Recognition", 5)
         default:
             fail("failed", "\(e.localizedDescription) (\(e.domain) \(e.code))", 1)

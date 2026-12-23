@@ -1,4 +1,4 @@
-"""`tandem check-key`: what the setup window is told about a pasted key. No network here; the
+"""`tezdive check-key`: what the setup window is told about a pasted key. No network here; the
 provider answers are the real ones (bodies shortened), recorded in December 2026."""
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import logging
 import httpx
 import pytest
 
-from tandem.interface import check_key, cli
+from tezdive.interface import check_key, cli
 
 KEY = "sk-test-do-not-print-1234"
 
@@ -104,7 +104,7 @@ async def test_soniox_opens_a_stream_without_audio(first, reason):
 
 
 def test_command_reads_stdin_and_prints_one_json_line(monkeypatch, capsys, tmp_path):
-    monkeypatch.setenv("TANDEM_CONFIG", str(tmp_path / "none.toml"))
+    monkeypatch.setenv("TEZDIVE_CONFIG", str(tmp_path / "none.toml"))
     got = []
 
     async def fake(provider, key):

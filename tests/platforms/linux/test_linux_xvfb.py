@@ -19,8 +19,8 @@ from pathlib import Path
 
 import pytest
 
-from tandem.core.protocol import parse_line
-from tandem.core.types import Point, now_ms
+from tezdive.core.protocol import parse_line
+from tezdive.core.types import Point, now_ms
 
 PROBE = Path(__file__).resolve().parents[2] / "apps" / "x11_probe.py"
 pytestmark = pytest.mark.xvfb
@@ -46,13 +46,13 @@ async def test_read_tree_finds_probe(platform, latency):
     t0 = now_ms()
     snap = await platform.read_tree()
     latency("read_tree (x11 fallback)", now_ms() - t0)
-    assert snap.window == "Tandem X11 Probe"
+    assert snap.window == "TezDive X11 Probe"
     assert snap.app == "X11Probe"
     assert snap.pid and snap.pid > 0
     by_name = {e.name: e for e in snap.elements.values()}
-    assert by_name["Tandem X11 Probe"].role == "window"
+    assert by_name["TezDive X11 Probe"].role == "window"
     ok = by_name["OK"]
-    assert ok.role == "other" and ok.parent == by_name["Tandem X11 Probe"].id
+    assert ok.role == "other" and ok.parent == by_name["TezDive X11 Probe"].id
     assert (ok.bounds.x, ok.bounds.y, ok.bounds.w, ok.bounds.h) == (120, 120, 120, 40)
     assert "Text field" in by_name and "Cancel" in by_name
     again = await platform.read_tree()
@@ -190,7 +190,7 @@ async def test_element_at(platform):
     snap = await platform.read_tree()
     by_name = {e.name: e.id for e in snap.elements.values()}
     assert await platform.element_at(Point(130, 130)) == by_name["OK"]
-    assert await platform.element_at(Point(110, 110)) == by_name["Tandem X11 Probe"]
+    assert await platform.element_at(Point(110, 110)) == by_name["TezDive X11 Probe"]
     assert await platform.element_at(Point(5, 5)) is None
 
 
@@ -259,7 +259,7 @@ async def test_user_input_ignores_own_actions_and_sees_human(platform, probe, la
 
 
 async def test_user_input_poll_fallback(xvfb, probe, latency):
-    from tandem.platforms.linux import LinuxPlatform
+    from tezdive.platforms.linux import LinuxPlatform
 
     plat = LinuxPlatform(xvfb, input_watch="poll")
     await plat.start()
@@ -311,5 +311,5 @@ async def test_second_probe_and_focus(platform, launch_probe, tmp_path):
         proc.terminate()
         proc.wait(5)
     # focus back to the session probe for the other tests
-    r = await platform.perform(parse_line('open "Tandem X11 Probe"'))
+    r = await platform.perform(parse_line('open "TezDive X11 Probe"'))
     assert r.ok

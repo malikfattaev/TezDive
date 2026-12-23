@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// `Tandem --pictures <folder>`: draws every screen and state of setup, Settings and the menu-bar
+/// `TezDive --pictures <folder>`: draws every screen and state of setup, Settings and the menu-bar
 /// icon to PNGs, light and dark, off screen. Pretend services: no Keychain, network, core or prompts.
 enum Pictures {
     static func run(_ folder: String) -> Never {
@@ -9,17 +9,17 @@ enum Pictures {
         app.setActivationPolicy(.prohibited)
         let dir = URL(fileURLWithPath: folder)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let suite = "dev.tandem.pictures"
+        let suite = "dev.tezdive.pictures"
         let defaults = UserDefaults(suiteName: suite)!
 
         // two pretend plugins (a key one and an experimental OAuth one) and one that can't be used
         let pretendPlugins = PluginCatalog.parse(Data(#"""
-            {"dir": "/Users/you/Library/Application Support/Tandem/providers", "providers": [
+            {"dir": "/Users/you/Library/Application Support/TezDive/providers", "providers": [
              {"id": "acme", "valid": true, "title": "Acme AI", "subtitle": "Fast models with one key", "experimental": false,
-              "auth": {"kind": "key", "key_label": "Acme API key", "key_url": "https://acme.example/keys"}, "token_env": "TANDEM_PROVIDER_TOKEN_ACME"},
+              "auth": {"kind": "key", "key_label": "Acme API key", "key_url": "https://acme.example/keys"}, "token_env": "TEZDIVE_PROVIDER_TOKEN_ACME"},
              {"id": "nimbus", "valid": true, "title": "Nimbus", "subtitle": "Sign in with your Nimbus account", "experimental": true,
               "auth": {"kind": "oauth", "authorize_url": "https://nimbus.example/authorize", "token_url": "https://nimbus.example/token",
-                       "client_id": "tandem", "redirect_port": 53682}, "token_env": "TANDEM_PROVIDER_TOKEN_NIMBUS"},
+                       "client_id": "tezdive", "redirect_port": 53682}, "token_env": "TEZDIVE_PROVIDER_TOKEN_NIMBUS"},
              {"id": "half-done", "valid": false, "error": "provider plugin \"half-done\": planner.base_url: missing; auth.redirect_port: must be a whole number from 1024 to 65535 (the app listens on http://<redirect_host>:<port><redirect_path>)"}
             ]}
             """#.utf8))!

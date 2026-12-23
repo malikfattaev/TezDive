@@ -2,7 +2,7 @@
 
 import pytest
 
-from tandem.overlay.coral import (
+from tezdive.overlay.coral import (
     DARK,
     LIGHT,
     announcement,
@@ -15,7 +15,7 @@ from tandem.overlay.coral import (
 )
 
 
-def test_never_white_on_coral_and_coral_means_only_tandem():
+def test_never_white_on_coral_and_coral_means_only_tezdive():
     for c in (LIGHT, DARK):
         assert c["onCoral"][:3] != (1.0, 1.0, 1.0)
     assert colours(False, solid=True)["glass"][3] == 1.0
@@ -42,7 +42,7 @@ def test_never_white_on_coral_and_coral_means_only_tandem():
      "Paying in 6", "· say cancel", "normal", True),
     ({"state": "countdown", "phase": "paused", "what": "Delete 6 files"}, "Paused", "· say go or cancel", "normal", False),
     ({"state": "countdown", "phase": "done", "what": "Send to Sam"}, "Sent", "", "normal", False),
-    ({"state": "countdown", "phase": "cancelled", "what": "Post to @tandem"}, "Didn't post", "", "normal", False),
+    ({"state": "countdown", "phase": "cancelled", "what": "Post to @tezdive"}, "Didn't post", "", "normal", False),
 ])
 def test_the_capsule_says_at_most_a_few_words(msg, text, hint, glyph, stop):
     c = capsule(msg)
@@ -124,7 +124,7 @@ def test_the_countdown_label_says_everything_and_its_buttons_go_cancel_and_resum
      "Paying ₹1,240.00 to FreshCart", "Visa ending 4242 · 6 items · today, 6 to 7 pm", 360),
     ("Delete 6 files for good\nInvoice 0911.pdf, Invoice 0912.pdf · 14.2 MB", "Deleting 6 files for good",
      "Invoice 0911.pdf, Invoice 0912.pdf · 14.2 MB", 380),
-    ("Post publicly to @tandem", "Posting publicly to @tandem", "", 340),
+    ("Post publicly to @tezdive", "Posting publicly to @tezdive", "", 340),
     ("Accept the terms", "Accept the terms", "", 340),
 ])
 def test_every_risky_kind_has_its_own_words(what, title, detail, width):

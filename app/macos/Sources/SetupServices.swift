@@ -75,8 +75,8 @@ enum Provider: String, CaseIterable, Identifiable {
 
     static let ais: [Provider] = [.anthropic, .openai, .openrouter]
 
-    /// For Claude subscribers: Tandem's MCP server inside Claude Code (docs/mcp-setup.md). Anthropic
-    /// does not allow other apps to sign in with a Claude.ai account, so Tandem doesn't offer it.
+    /// For Claude subscribers: TezDive's MCP server inside Claude Code (docs/mcp-setup.md). Anthropic
+    /// does not allow other apps to sign in with a Claude.ai account, so TezDive doesn't offer it.
     static let claudeCodeGuide = URL(string: "https://github.com/Piyusinha/open-skydive-alternative/blob/master/docs/mcp-setup.md#use-your-claude-plan-let-claude-code-drive")!
 
     /// Whose key this looks like, when its first letters say so.
@@ -91,7 +91,7 @@ struct KeyCheck {
     var ok: Bool
     var reason = ""   // wrong-key | no-credit | offline | other (ChatGPT also: not-eligible | limit)
     var message = ""
-    var model = ""    // ChatGPT: the plan's model Tandem will use
+    var model = ""    // ChatGPT: the plan's model TezDive will use
 }
 
 /// How a ChatGPT sign-in is going, in setup and in Settings.
@@ -104,7 +104,7 @@ struct ChatGPTService {
     var signIn: (_ done: @escaping (String?) -> Void) -> Void
     var cancel: () -> Void
     var signOut: (@escaping (String?) -> Void) -> Void
-    /// Is the plan usable, and with which model: `tandem check-key chatgpt` with a fresh token.
+    /// Is the plan usable, and with which model: `tezdive check-key chatgpt` with a fresh token.
     var check: (@escaping (KeyCheck) -> Void) -> Void
 
     static let live = ChatGPTService(
@@ -129,7 +129,7 @@ struct ChatGPTService {
 
 /// Everything the setup and settings windows touch outside themselves. The pictures and the
 /// tests put pretend ones here, so they never reach the Keychain, macOS or the network.
-/// Claude Code, on the user's Claude plan, as the brain: Tandem's MCP server gives it eyes and hands
+/// Claude Code, on the user's Claude plan, as the brain: TezDive's MCP server gives it eyes and hands
 /// (screen, act, confirm...) and needs no key. See docs/mcp-setup.md, first section.
 enum ClaudeCode {
     /// The exact `claude mcp add` line for this app: its own Python in a release build, the
@@ -139,12 +139,12 @@ enum ClaudeCode {
     static func command(python: String?, projectDir: String) -> String {
         let server: [String]
         if let python {
-            server = [python, "-m", "tandem.interface.cli", "mcp", "--overlay"]
+            server = [python, "-m", "tezdive.interface.cli", "mcp", "--overlay"]
         } else {
-            let dir = projectDir.isEmpty ? "/path/to/tandem" : projectDir
-            server = [(dir as NSString).appendingPathComponent(".venv/bin/tandem"), "mcp", "--overlay"]
+            let dir = projectDir.isEmpty ? "/path/to/tezdive" : projectDir
+            server = [(dir as NSString).appendingPathComponent(".venv/bin/tezdive"), "mcp", "--overlay"]
         }
-        return (["claude", "mcp", "add", "--scope", "user", "tandem", "--"] + server).map(quoted).joined(separator: " ")
+        return (["claude", "mcp", "add", "--scope", "user", "tezdive", "--"] + server).map(quoted).joined(separator: " ")
     }
 
     /// As a shell word: as it is when it is plain, else in single quotes.
@@ -334,7 +334,7 @@ struct Choices {
     /// The planner is the user's ChatGPT plan ("chatgpt:<model>").
     var usesChatGPT: Bool { (defaults.string(forKey: "planner") ?? "").hasPrefix("chatgpt:") }
 
-    /// The plan's model found by the last check, or Tandem's usual one.
+    /// The plan's model found by the last check, or TezDive's usual one.
     var chatGPTModel: String {
         get { defaults.string(forKey: "chatgptModel") ?? "gpt-6.1-terra" }
         nonmutating set { defaults.set(newValue, forKey: "chatgptModel") }

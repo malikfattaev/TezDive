@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Colours, the pointer glyph and small controls from docs/design/overlay-v3.md section 0 (A in Coral).
-/// The windows use the system font, colours and controls; Coral is only for Tandem's own things.
+/// The windows use the system font, colours and controls; Coral is only for TezDive's own things.
 enum Theme {
     static let coral = pair(0xE8603C, 0xFF7A5A)
     static let text = Color(nsColor: .labelColor)
@@ -35,16 +35,16 @@ enum Theme {
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "Tandem"
+        image.accessibilityDescription = "TezDive"
         return image
     }
 }
 
-/// Two pointers riding together: yours outlined behind, Tandem's in front (overlay-v3.md 0.2, 0.6).
+/// Two pointers riding together: yours outlined behind, TezDive's in front (overlay-v3.md 0.2, 0.6).
 enum Glyph: String, CaseIterable {
     case off, listening, hearing, working, both, needsYou = "needs-you", stuck
 
-    /// Tandem's pointer on a 24 grid.
+    /// TezDive's pointer on a 24 grid.
     static let pointer: [CGPoint] = [(5, 3.2), (5, 19.2), (9.3, 15.2), (12.2, 21.4), (15, 20.1), (12.2, 14.1), (18.2, 14.1)]
         .map { CGPoint(x: $0.0, y: $0.1) }
 
@@ -83,7 +83,7 @@ enum Glyph: String, CaseIterable {
         rear.lineWidth = 1.9 * 0.62
         if youFilled { rear.fill() }
         rear.stroke()
-        if youFilled {  // a clear gap round Tandem's pointer, so the two never melt into one
+        if youFilled {  // a clear gap round TezDive's pointer, so the two never melt into one
             NSGraphicsContext.current?.compositingOperation = .clear
             let gap = front.copy() as! NSBezierPath
             gap.lineWidth = 0.78 + 2.4
@@ -101,7 +101,7 @@ enum Glyph: String, CaseIterable {
         }
         let corner = NSRect(x: 13.1, y: 0.9, width: 4.6, height: 4.6)
         switch self {
-        case .working, .both: NSBezierPath(ovalIn: corner).fill()  // Tandem is acting
+        case .working, .both: NSBezierPath(ovalIn: corner).fill()  // TezDive is acting
         case .needsYou:  // waiting for you
             let ring = NSBezierPath(ovalIn: corner.insetBy(dx: 0.65, dy: 0.65))
             ring.lineWidth = 1.3

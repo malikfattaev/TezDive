@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from tandem.core.interfaces import PointerResult
-from tandem.core.types import Frame, Point
-from tandem.pointer import CaptureRect, DexterProtocol, DexterProtocolError, StaticPointer, _msgpack
-from tandem.pointer.protocol import ServerConfig, ServerMessage
+from tezdive.core.interfaces import PointerResult
+from tezdive.core.types import Frame, Point
+from tezdive.pointer import CaptureRect, DexterProtocol, DexterProtocolError, StaticPointer, _msgpack
+from tezdive.pointer.protocol import ServerConfig, ServerMessage
 
 
 def _roundtrip(obj):
@@ -68,8 +68,8 @@ def test_encoded_obs_matches_reference_schema():
         "type": "obs", "session_id": "s1", "frame": b"jpg", "state": [0.5, 0.5, 0.0, 0.0, 0.0],
         "frame_id": 3, "t": 0.1, "request": True,
     }
-    cfg = _msgpack.unpackb(proto.config("tandem", "windows"))
-    assert cfg == {"type": "config", "protocol_version": 106, "package_version": "tandem",
+    cfg = _msgpack.unpackb(proto.config("tezdive", "windows"))
+    assert cfg == {"type": "config", "protocol_version": 106, "package_version": "tezdive",
                    "platform": "macos", "features": []}
     with pytest.raises(ValueError):
         proto.session_begin("bad id!")

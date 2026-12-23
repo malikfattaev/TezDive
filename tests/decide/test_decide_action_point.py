@@ -1,5 +1,5 @@
-from tandem.core.types import Action, ActionKind, AXSnapshot, Point, Rect, Target, UIElement
-from tandem.decide.runner import TaskRunner
+from tezdive.core.types import Action, ActionKind, AXSnapshot, Point, Rect, Target, UIElement
+from tezdive.decide.runner import TaskRunner
 
 
 def snap():

@@ -1,9 +1,9 @@
 import AppKit
 
 /// AI-provider plugins (docs/providers/README.md): folders in the providers folder, each with a
-/// provider.json. The core lists them (`tandem providers --json`); the app shows the valid ones
+/// provider.json. The core lists them (`tezdive providers --json`); the app shows the valid ones
 /// as AI choices, signs in to them (a key, OAuth with PKCE, or nothing) and starts the core with
-/// `--planner plugin:<id>` and the credential in `TANDEM_PROVIDER_TOKEN_<ID>`, never in arguments.
+/// `--planner plugin:<id>` and the credential in `TEZDIVE_PROVIDER_TOKEN_<ID>`, never in arguments.
 /// Credentials live in the login keychain, one item per plugin (`plugin:<id>`).
 
 /// How a plugin is signed in to, as its manifest says.
@@ -59,9 +59,9 @@ struct PluginInfo: Equatable, Identifiable {
     var isValid: Bool { error == nil }
     var planner: String { "plugin:\(id)" }
 
-    /// `my-co` -> `TANDEM_PROVIDER_TOKEN_MY_CO`, as the core names it.
+    /// `my-co` -> `TEZDIVE_PROVIDER_TOKEN_MY_CO`, as the core names it.
     static func tokenEnv(_ id: String) -> String {
-        "TANDEM_PROVIDER_TOKEN_" + String(id.uppercased().map { $0.isLetter || $0.isNumber ? $0 : "_" })
+        "TEZDIVE_PROVIDER_TOKEN_" + String(id.uppercased().map { $0.isLetter || $0.isNumber ? $0 : "_" })
     }
 
     /// The reason in one line, without the core's `provider plugin "<id>": ` in front.
@@ -81,7 +81,7 @@ struct PluginCatalog: Equatable {
     var invalid: [PluginInfo] { plugins.filter { !$0.isValid } }
     func plugin(_ id: String) -> PluginInfo? { plugins.first { $0.id == id && $0.isValid } }
 
-    /// `tandem providers --json`. Nil when it isn't that.
+    /// `tezdive providers --json`. Nil when it isn't that.
     static func parse(_ data: Data) -> PluginCatalog? {
         guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let list = o["providers"] as? [[String: Any]] else { return nil }
@@ -98,11 +98,11 @@ struct PluginCatalog: Equatable {
         return PluginCatalog(dir: o["dir"] as? String ?? "", plugins: plugins)
     }
 
-    /// Where plugins go: TANDEM_PROVIDERS_DIR, else ~/Library/Application Support/Tandem/providers.
+    /// Where plugins go: TEZDIVE_PROVIDERS_DIR, else ~/Library/Application Support/TezDive/providers.
     static func defaultDir(_ env: [String: String] = ProcessInfo.processInfo.environment) -> String {
-        if let d = env["TANDEM_PROVIDERS_DIR"], !d.isEmpty { return (d as NSString).expandingTildeInPath }
+        if let d = env["TEZDIVE_PROVIDERS_DIR"], !d.isEmpty { return (d as NSString).expandingTildeInPath }
         return FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Tandem/providers").path
+            .appendingPathComponent("Library/Application Support/TezDive/providers").path
     }
 
     static let guide = URL(string: "https://github.com/Piyusinha/open-skydive-alternative/blob/master/docs/providers/README.md")!
@@ -168,7 +168,7 @@ enum PluginOAuth {
         let q = OAuth.query(target)
         guard q["state"] == a.state else { return .failure(SignInProblem(words: "\(title) answered an older sign-in. Try again.")) }
         if let error = q["error"] {
-            if error == "access_denied" { return .failure(SignInProblem(words: "\(title) didn’t allow Tandem in. Sign in again and allow it.")) }
+            if error == "access_denied" { return .failure(SignInProblem(words: "\(title) didn’t allow TezDive in. Sign in again and allow it.")) }
             return .failure(SignInProblem(words: "\(title) sign-in didn’t finish (\(error.prefix(40))). Try again."))
         }
         guard let code = q["code"], !code.isEmpty else { return .failure(SignInProblem(words: "\(title) sent no sign-in code. Try again.")) }
@@ -272,7 +272,7 @@ final class PluginAccounts {
         loopback = listen(p, { [weak self] target in self?.answered(target, p, now) }, { [weak self] port in
             guard let self, self.generation == now else { return }
             guard port != nil else {
-                return self.finish("Tandem couldn’t listen for \(p.title)’s answer on port \(p.auth.redirectPort ?? 0). Is another app using it?")
+                return self.finish("TezDive couldn’t listen for \(p.title)’s answer on port \(p.auth.redirectPort ?? 0). Is another app using it?")
             }
             let a = PluginOAuth.attempt(p.auth)
             guard let url = PluginOAuth.authorizeURL(p.auth, a) else { return self.finish("\(p.title)’s sign-in address isn’t usable.") }
@@ -389,7 +389,7 @@ struct PluginServices {
     var key: (String) -> String?
     var saveKey: (String, String) -> Bool
     var deleteKey: (String) -> Void
-    /// `tandem check-key plugin:<id>` with this key.
+    /// `tezdive check-key plugin:<id>` with this key.
     var checkKey: (String, String, @escaping (KeyCheck) -> Void) -> Void
     var isSignedIn: (String) -> Bool
     var signIn: (PluginInfo, @escaping (String?) -> Void) -> Void
@@ -428,7 +428,7 @@ struct PluginServices {
         checkKey: { _, _, _ in }, isSignedIn: { _ in false }, signIn: { _, _ in }, cancel: {}, signOut: { _ in }, addProvider: {})
 }
 
-/// One plugin's key being typed, checked and saved (like KeyEntry, for a provider Tandem doesn't know).
+/// One plugin's key being typed, checked and saved (like KeyEntry, for a provider TezDive doesn't know).
 final class PluginKeyEntry: ObservableObject {
     let plugin: PluginInfo
     private let services: PluginServices

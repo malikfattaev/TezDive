@@ -11,8 +11,8 @@ import pytest
 
 # in its own process: other tests check that nothing has imported the Mac's drawing code
 DRAW = """
-from tandem.overlay.mac_app import Overlay
-from tandem.overlay import mac_draw
+from tezdive.overlay.mac_app import Overlay
+from tezdive.overlay import mac_draw
 wrote = []
 real = mac_draw.Sheet.text
 def text(self, t, *a, **k):
@@ -43,7 +43,7 @@ def test_long_addresses_and_file_lists_are_shown_whole():
 
 
 OFF = """
-from tandem.overlay.mac_app import Overlay
+from tezdive.overlay.mac_app import Overlay
 o = Overlay(look=True)
 o.handle({"t": "strip", "on": True, "state": "listening"})
 assert o.on

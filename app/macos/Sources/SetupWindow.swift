@@ -70,7 +70,7 @@ final class SetupWindow: NSObject, NSWindowDelegate {
                 finished()
                 self?.rideOff()
             }
-            let window = plainWindow("Set up Tandem", SetupView.size, SetupView(model: model))
+            let window = plainWindow("Set up TezDive", SetupView.size, SetupView(model: model))
             window.delegate = self
             self.window = window
             moved = false
@@ -118,7 +118,7 @@ final class SetupWindow: NSObject, NSWindowDelegate {
     }
 }
 
-/// Settings, with "What Tandem remembers" as one of its pages.
+/// Settings, with "What TezDive remembers" as one of its pages.
 final class SettingsWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private let keys = KeyPresses()
@@ -128,7 +128,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         model.refresh()
         if let pane { model.pane = pane }
         if window == nil {
-            window = plainWindow("Tandem Settings", SettingsView.size, SettingsView(model: model))
+            window = plainWindow("TezDive Settings", SettingsView.size, SettingsView(model: model))
             window?.delegate = self
         }
         NSApp.activate(ignoringOtherApps: true)

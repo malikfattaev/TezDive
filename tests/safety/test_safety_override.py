@@ -1,12 +1,12 @@
 import asyncio
 
-from tandem.core.events import EventBus, StopRequested, UserInterrupted
-from tandem.core.interfaces import SafetyDecision
-from tandem.core.platform import UserInputEvent
-from tandem.core.protocol import parse_line
-from tandem.core.types import Risk
-from tandem.platforms.fake import FakePlatform
-from tandem.safety import HumanOverride, RuleSafetyGate
+from tezdive.core.events import EventBus, StopRequested, UserInterrupted
+from tezdive.core.interfaces import SafetyDecision
+from tezdive.core.platform import UserInputEvent
+from tezdive.core.protocol import parse_line
+from tezdive.core.types import Risk
+from tezdive.platforms.fake import FakePlatform
+from tezdive.safety import HumanOverride, RuleSafetyGate
 
 
 def drain(q: asyncio.Queue) -> list:
@@ -126,10 +126,10 @@ def test_counters():
 
 def test_small_pointer_drift_is_not_a_takeover_but_a_real_move_is():
     # First real-voice run: every spoken task was cancelled at once by a hand on the trackpad.
-    from tandem.core.events import EventBus, UserInterrupted
-    from tandem.core.platform import UserInputEvent
-    from tandem.platforms.fake import FakePlatform
-    from tandem.safety.override import HumanOverride
+    from tezdive.core.events import EventBus, UserInterrupted
+    from tezdive.core.platform import UserInputEvent
+    from tezdive.platforms.fake import FakePlatform
+    from tezdive.safety.override import HumanOverride
 
     bus = EventBus()
     q = bus.subscribe(UserInterrupted)
@@ -148,10 +148,10 @@ def test_small_pointer_drift_is_not_a_takeover_but_a_real_move_is():
 
 
 def test_slow_drift_over_a_long_time_never_adds_up():
-    from tandem.core.events import EventBus, UserInterrupted
-    from tandem.core.platform import UserInputEvent
-    from tandem.platforms.fake import FakePlatform
-    from tandem.safety.override import HumanOverride
+    from tezdive.core.events import EventBus, UserInterrupted
+    from tezdive.core.platform import UserInputEvent
+    from tezdive.platforms.fake import FakePlatform
+    from tezdive.safety.override import HumanOverride
 
     bus = EventBus()
     q = bus.subscribe(UserInterrupted)

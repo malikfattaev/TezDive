@@ -7,14 +7,14 @@ import contextlib
 from collections.abc import Callable, Iterator
 from typing import Any
 
-from tandem.core.interfaces import (
+from tezdive.core.interfaces import (
     LatencyRecorder,
     PointerModel,
     PointerResult,
     SafetyDecision,
     SafetyGate,
 )
-from tandem.core.types import (
+from tezdive.core.types import (
     Action,
     ActionKind,
     ActionResult,
@@ -24,8 +24,8 @@ from tandem.core.types import (
     Risk,
     now_ms,
 )
-from tandem.decide.settle import Settler
-from tandem.platforms.fake import FakePlatform
+from tezdive.decide.settle import Settler
+from tezdive.platforms.fake import FakePlatform
 
 
 def fast_settler() -> Settler:

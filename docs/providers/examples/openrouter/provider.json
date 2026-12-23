@@ -1,5 +1,5 @@
 {
-  "_comment": "Example key plugin. Copy this folder to ~/Library/Application Support/Tandem/providers/openrouter and use --planner plugin:openrouter (or plugin:openrouter:<model id>).",
+  "_comment": "Example key plugin. Copy this folder to ~/Library/Application Support/TezDive/providers/openrouter and use --planner plugin:openrouter (or plugin:openrouter:<model id>).",
   "id": "openrouter",
   "title": "OpenRouter",
   "subtitle": "Hundreds of models with one key",
@@ -18,7 +18,7 @@
     "auth_header": "Authorization: Bearer {token}",
     "headers": {
       "HTTP-Referer": "https://github.com/Piyusinha/open-skydive-alternative",
-      "X-Title": "Tandem"
+      "X-Title": "TezDive"
     },
     "params": {
       "provider": {"sort": "latency"}

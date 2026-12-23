@@ -1,5 +1,5 @@
 {
-  "_comment": "Template for a provider you sign in to with OAuth. Replace every YOUR-... value, rename the folder and id to match, then check it with `tandem providers`.",
+  "_comment": "Template for a provider you sign in to with OAuth. Replace every YOUR-... value, rename the folder and id to match, then check it with `tezdive providers`.",
   "id": "oauth-template",
   "title": "YOUR PROVIDER NAME",
   "subtitle": "Sign in with your YOUR PROVIDER account",

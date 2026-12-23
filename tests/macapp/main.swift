@@ -1,4 +1,4 @@
-// Checks for the logic behind Tandem.app's windows. Built by test_macapp.py together with
+// Checks for the logic behind TezDive.app's windows. Built by test_macapp.py together with
 // app/macos/Sources (without its main.swift). No window, Keychain, network, sound or permission.
 import AppKit
 
@@ -8,7 +8,7 @@ func check(_ ok: Bool, _ what: String, line: Int = #line) {
 }
 func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
 
-let suite = "dev.tandem.macapp-tests.\(getpid())"
+let suite = "dev.tezdive.macapp-tests.\(getpid())"
 let defaults = UserDefaults(suiteName: suite)!
 var keys: [Provider: String] = [:]
 var granted: Set<Permission> = []
@@ -112,7 +112,7 @@ granted = [.microphone, .accessibility, .screenRecording]
 model.look()
 model.next()
 check(model.needsReopen && !model.canContinue && model.permission == .screenRecording, "screen recording needs a restart")
-let again = SetupModel(services)  // as after "Reopen Tandem"
+let again = SetupModel(services)  // as after "Reopen TezDive"
 check(again.step == .permissions && again.permission == .screenRecording && !again.needsReopen && again.canContinue,
       "setup comes back to the same screen and goes on")
 again.next()
@@ -198,12 +198,12 @@ let first = ChatGPTAuth.attempt(port: 1455, clientID: nil, hostID: "urn:uuid:hos
 let firstURL = ChatGPTAuth.authorizeURL(first)
 let asked1 = query(firstURL)
 check(firstURL.absoluteString.hasPrefix("https://auth.openai.com/api/accounts/authorize?"), "the authorize page")
-check(asked1["client_id"] == "dynamic_agent_client" && asked1["agent_name_hint"] == "Tandem" && asked1["login_hint"] == nil
+check(asked1["client_id"] == "dynamic_agent_client" && asked1["agent_name_hint"] == "TezDive" && asked1["login_hint"] == nil
       && asked1["ext_agent_host_id"] == "urn:uuid:host" && asked1["response_type"] == "code"
       && asked1["redirect_uri"] == "http://127.0.0.1:1455/auth/callback" && asked1["resource"] == "https://api.openai.com/v1"
       && asked1["scope"] == "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
       && asked1["code_challenge_method"] == "S256" && asked1["code_challenge"] == first.challenge
-      && asked1["state"] == first.state && asked1["nonce"] == first.nonce && first.state != first.nonce, "first sign-in registers Tandem: \(asked1)")
+      && asked1["state"] == first.state && asked1["nonce"] == first.nonce && first.state != first.nonce, "first sign-in registers TezDive: \(asked1)")
 let again2 = ChatGPTAuth.attempt(port: 50123, clientID: "oaiapp_kept", hostID: "urn:uuid:host")
 let asked2 = query(ChatGPTAuth.authorizeURL(again2))
 check(asked2["client_id"] == "oaiapp_kept" && asked2["agent_name_hint"] == nil && asked2["login_hint"] == nil
@@ -308,11 +308,11 @@ account.signOut { note = .some($0) }
 check(until { note != nil } && note == .some(nil) && !account.isSignedIn && saved?.accessToken == nil, "signed out")
 check(posts.last?.0 == ChatGPTAuth.revokeURL && posts.last?.1["token"] == "refresh-3" && posts.last?.1["token_type_hint"] == "refresh_token",
       "the session is revoked at OpenAI")
-// a second sign-in registers Tandem again, as Mode does, and may be another person
+// a second sign-in registers TezDive again, as Mode does, and may be another person
 outcome = .none
 account.signIn(open: { url in
     let q = query(url)
-    check(q["client_id"] == "dynamic_agent_client" && q["agent_name_hint"] == "Tandem" && q["ext_agent_host_id"] == saved?.hostID,
+    check(q["client_id"] == "dynamic_agent_client" && q["agent_name_hint"] == "TezDive" && q["ext_agent_host_id"] == saved?.hostID,
           "every sign-in registers, from the same Mac id")
     let id = jwt(["iss": "https://auth.openai.com", "aud": "oaiapp_two", "sub": "user-2", "email": "two@example.com",
                   "nonce": q["nonce"]!, "exp": clock + 3600])
@@ -349,9 +349,9 @@ gpt.step(by: 1)
 check(gpt.ai == .anthropic && !gpt.chatGPTSelected, "down: Claude, after ChatGPT")
 gpt.step(by: -1)
 check(gpt.chatGPTSelected, "up: ChatGPT again")
-gptAnswer = KeyCheck(ok: false, reason: "not-eligible", message: "Your ChatGPT plan can't be used with Tandem.")
+gptAnswer = KeyCheck(ok: false, reason: "not-eligible", message: "Your ChatGPT plan can't be used with TezDive.")
 gpt.signInToChatGPT()
-check(gpt.chatGPT == .failed("Your ChatGPT plan can't be used with Tandem.") && !gpt.canContinue, "a plan that can't be used is said")
+check(gpt.chatGPT == .failed("Your ChatGPT plan can't be used with TezDive.") && !gpt.canContinue, "a plan that can't be used is said")
 gptAnswer = KeyCheck(ok: true, model: "gpt-6.2-terra")
 gpt.signInToChatGPT()
 check(gpt.chatGPT == .signedIn && gpt.chatGPTWelcome && gpt.canContinue, "signed in, with the welcome once")
@@ -378,7 +378,7 @@ check(!gptSignedIn && settingsGPT.chatGPT == .off, "signing out in Settings")
 keys = [:]
 gptDefaults.removePersistentDomain(forName: suite + ".gpt")
 
-// --- memory.json, written by tandem/brain/memory.py (path given by the test)
+// --- memory.json, written by tezdive/brain/memory.py (path given by the test)
 let file = URL(fileURLWithPath: CommandLine.arguments[1])
 let store = MemoryStore(file: file)
 check(store.items.map(\.line) == ["Always use Chrome", "Coffee: flat white", "Finder: list view first"], "\(store.items.map(\.line))")
@@ -415,12 +415,12 @@ if let svg = NSImage(contentsOf: design), let ours = Theme.glyph("listening") {
     check(false, "menubar-pair.svg is readable")
 }
 
-// --- "Use Tandem from Claude Code": the exact line that adds this app's MCP server
-let installed = ClaudeCode.command(python: "/Applications/Tandem.app/Contents/Resources/python/bin/python3", projectDir: "")
-check(installed == "claude mcp add --scope user tandem -- /Applications/Tandem.app/Contents/Resources/python/bin/python3 -m tandem.interface.cli mcp --overlay",
+// --- "Use TezDive from Claude Code": the exact line that adds this app's MCP server
+let installed = ClaudeCode.command(python: "/Applications/TezDive.app/Contents/Resources/python/bin/python3", projectDir: "")
+check(installed == "claude mcp add --scope user tezdive -- /Applications/TezDive.app/Contents/Resources/python/bin/python3 -m tezdive.interface.cli mcp --overlay",
       "the installed app's command: \(installed)")
-check(ClaudeCode.command(python: nil, projectDir: "/Users/me/My Code/tandem")
-      == "claude mcp add --scope user tandem -- '/Users/me/My Code/tandem/.venv/bin/tandem' mcp --overlay",
+check(ClaudeCode.command(python: nil, projectDir: "/Users/me/My Code/tezdive")
+      == "claude mcp add --scope user tezdive -- '/Users/me/My Code/tezdive/.venv/bin/tezdive' mcp --overlay",
       "a development build points at the project's .venv, quoted")
 check(ClaudeCode.quoted("it's") == "'it'\\''s'", "a quote inside is kept: \(ClaudeCode.quoted("it's"))")
 check(ClaudeCodeRow.subtitle == "Let Claude Code drive your Mac with your Claude plan · typed, not spoken", "the row's subtitle")
@@ -428,21 +428,21 @@ var copiedText = ""
 var copying = services
 copying.copy = { copiedText = $0 }
 copying.copy(ClaudeCode.command)
-check(copiedText.hasPrefix("claude mcp add --scope user tandem -- ") && copiedText.hasSuffix(" mcp --overlay"),
+check(copiedText.hasPrefix("claude mcp add --scope user tezdive -- ") && copiedText.hasSuffix(" mcp --overlay"),
       "the button copies the command: \(copiedText)")
 
-// --- provider plugins: the list from `tandem providers --json`, and OAuth driven by the manifest
+// --- provider plugins: the list from `tezdive providers --json`, and OAuth driven by the manifest
 let listJSON = """
 {"dir": "/tmp/providers", "providers": [
  {"id": "acme", "folder": "/tmp/providers/acme", "valid": true, "error": null, "title": "Acme AI", "subtitle": "One key",
   "experimental": false, "auth": {"kind": "key", "key_label": "Acme key", "key_url": "https://acme.example/keys"},
-  "token_env": "TANDEM_PROVIDER_TOKEN_ACME", "planner": {"format": "openai-chat", "base_url": "https://acme.example/v1", "model": "m1"}},
+  "token_env": "TEZDIVE_PROVIDER_TOKEN_ACME", "planner": {"format": "openai-chat", "base_url": "https://acme.example/v1", "model": "m1"}},
  {"id": "my-co", "folder": "/tmp/providers/my-co", "valid": true, "error": null, "title": "My Co", "subtitle": "",
   "experimental": true, "auth": {"kind": "oauth", "authorize_url": "https://login.my.example/authorize?tenant=t1",
   "token_url": "https://login.my.example/token", "client_id": "cid", "scopes": ["read", "offline_access"],
   "redirect_port": 53682, "redirect_path": "/cb", "redirect_host": "localhost", "pkce": true,
   "extra_authorize_params": {"prompt": "consent", "state": "not-yours"}, "token_style": "json"},
-  "token_env": "TANDEM_PROVIDER_TOKEN_MY_CO", "planner": {"format": "openai-responses", "base_url": "https://api.my.example/v1", "model": null}},
+  "token_env": "TEZDIVE_PROVIDER_TOKEN_MY_CO", "planner": {"format": "openai-responses", "base_url": "https://api.my.example/v1", "model": null}},
  {"id": "broken", "folder": "/tmp/providers/broken", "valid": false,
   "error": "provider plugin \\"broken\\": planner.base_url: missing; auth.redirect_port: must be a whole number"}
 ]}
@@ -451,16 +451,16 @@ let catalog = PluginCatalog.parse(Data(listJSON.utf8))
 check(catalog?.dir == "/tmp/providers" && catalog?.valid.map(\.id) == ["acme", "my-co"] && catalog?.invalid.map(\.id) == ["broken"],
       "valid and invalid plugins: \(String(describing: catalog))")
 let acme = catalog!.plugin("acme")!, myco = catalog!.plugin("my-co")!
-check(acme.auth.kind == "key" && acme.auth.keyLabel == "Acme key" && acme.tokenEnv == "TANDEM_PROVIDER_TOKEN_ACME" && !acme.experimental,
+check(acme.auth.kind == "key" && acme.auth.keyLabel == "Acme key" && acme.tokenEnv == "TEZDIVE_PROVIDER_TOKEN_ACME" && !acme.experimental,
       "a key plugin")
 check(myco.experimental && myco.auth.redirectHost == "localhost" && myco.auth.tokenStyle == "json" && myco.auth.scopes == ["read", "offline_access"]
       && myco.badge == "Experimental", "an oauth plugin")
 check(catalog!.plugin("broken") == nil && catalog!.invalid[0].reason == "planner.base_url: missing; auth.redirect_port: must be a whole number",
       "an invalid one says why, without its name again: \(catalog!.invalid[0].reason)")
-check(PluginInfo.tokenEnv("my-co.x") == "TANDEM_PROVIDER_TOKEN_MY_CO_X", "the token's name as the core makes it")
+check(PluginInfo.tokenEnv("my-co.x") == "TEZDIVE_PROVIDER_TOKEN_MY_CO_X", "the token's name as the core makes it")
 check(PluginCatalog.parse(Data("not json".utf8)) == nil, "a broken answer is not a list")
-check(PluginCatalog.defaultDir(["TANDEM_PROVIDERS_DIR": "/x/p"]) == "/x/p"
-      && PluginCatalog.defaultDir([:]).hasSuffix("/Library/Application Support/Tandem/providers"), "where plugins go")
+check(PluginCatalog.defaultDir(["TEZDIVE_PROVIDERS_DIR": "/x/p"]) == "/x/p"
+      && PluginCatalog.defaultDir([:]).hasSuffix("/Library/Application Support/TezDive/providers"), "where plugins go")
 
 let pa = PluginOAuth.attempt(myco.auth)
 let paURL = PluginOAuth.authorizeURL(myco.auth, pa)!
@@ -634,8 +634,8 @@ check(ClaudeCLI.find(home: "/Users/other", shellPath: "/usr/bin:relative:/opt/cu
       "then the login shell's PATH (absolute folders only)")
 check(ClaudeCLI.find(home: "/Users/other", shellPath: nil, executable: execs.contains) == nil, "not found")
 check(ClaudeCLI.places(home: "/h") == ["/opt/homebrew/bin", "/usr/local/bin", "/h/.local/bin", "/h/.claude/local"], "the places looked in")
-let ccEnv = ClaudeCLI.environment("/opt/homebrew/bin/claude", ["PATH": "/usr/bin:/bin", "TANDEM_CLAUDE_BIN": "old"])
-check(ccEnv["TANDEM_CLAUDE_BIN"] == "/opt/homebrew/bin/claude" && ccEnv["PATH"] == "/opt/homebrew/bin:/usr/bin:/bin",
+let ccEnv = ClaudeCLI.environment("/opt/homebrew/bin/claude", ["PATH": "/usr/bin:/bin", "TEZDIVE_CLAUDE_BIN": "old"])
+check(ccEnv["TEZDIVE_CLAUDE_BIN"] == "/opt/homebrew/bin/claude" && ccEnv["PATH"] == "/opt/homebrew/bin:/usr/bin:/bin",
       "the core gets the absolute path, and its folder (for node) first in PATH")
 check(ClaudeCLI.planner == "claude-code:sonnet" && ClaudeCLI.title == "Claude, with Claude Code on this Mac"
       && ClaudeCLI.subtitle == "Uses the Claude Code already signed in here · your Claude plan", "the row's words and planner")

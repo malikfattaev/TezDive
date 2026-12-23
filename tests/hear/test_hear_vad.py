@@ -3,8 +3,8 @@ import types
 
 import pytest
 
-from tandem.hear import ArraySource, EnergyVad, SileroVad, WebRtcVad, synth
-from tandem.hear.audio import AudioFrame, split_frames
+from tezdive.hear import ArraySource, EnergyVad, SileroVad, WebRtcVad, synth
+from tezdive.hear.audio import AudioFrame, split_frames
 
 
 def frames(pcm: bytes, frame_ms: int = 30, start_ms: float = 0.0) -> list[AudioFrame]:

@@ -3,10 +3,10 @@ import time
 
 import pytest
 
-from tandem.core.protocol import parse_line
-from tandem.core.types import ActionKind, AXSnapshot, Rect, UIElement
-from tandem.decide.router import RuleRouter, natural_combo, parse_amount
-from tandem.platforms.fake import demo_elements
+from tezdive.core.protocol import parse_line
+from tezdive.core.types import ActionKind, AXSnapshot, Rect, UIElement
+from tezdive.decide.router import RuleRouter, natural_combo, parse_amount
+from tezdive.platforms.fake import demo_elements
 
 
 def snap() -> AXSnapshot:
@@ -45,7 +45,7 @@ def lines(router: RuleRouter, utterance: str) -> list[str]:
         ("swipe left twice", ["scroll left 2"]),
         ("scroll down more", ["scroll down 3"]),
         ("please scroll down, thanks", ["scroll down 3"]),
-        ("Hey Tandem, scroll down.", ["scroll down 3"]),
+        ("Hey TezDive, scroll down.", ["scroll down 3"]),
         ("can you scroll up please", ["scroll up 3"]),
         ("page down", ["key pagedown"]),
         ("Page up", ["key pageup"]),
@@ -253,7 +253,7 @@ def test_asking_for_writing_is_not_dictation():
     for said in ("type a poem about the sea, twelve lines long", "type a short story",
                  "type three sentences about cricket", "write out a list of fruit"):
         assert r.route(said, None).actions == [], said
-    assert r.route("type hello from tandem", None).actions  # plain dictation still routes
+    assert r.route("type hello from tezdive", None).actions  # plain dictation still routes
 
 
 @pytest.mark.parametrize(
@@ -313,7 +313,7 @@ def test_open_a_site_in_a_named_browser():
 
 
 def test_moves_in_reads_only_directions():
-    from tandem.decide.router import moves_in
+    from tezdive.decide.router import moves_in
 
     assert moves_in("Left.") == ["left"] and moves_in("go up, then right right") == ["up", "right", "right"]
     assert moves_in("down twice") == ["down", "down"] and moves_in("Top") == ["up"]

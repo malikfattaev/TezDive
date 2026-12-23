@@ -2,14 +2,14 @@
 
 import asyncio
 
-from tandem.agent import Agent, build_agent
-from tandem.core.events import AgentSaid, EventBus, SpeechFinal, StopRequested
-from tandem.core.types import ActionKind
-from tandem.decide.planners.fake import FakePlanner
-from tandem.decide.router import RuleRouter
-from tandem.metrics.log import LatencyLog
-from tandem.platforms.fake import FakePlatform
-from tandem.safety.gate import RuleSafetyGate
+from tezdive.agent import Agent, build_agent
+from tezdive.core.events import AgentSaid, EventBus, SpeechFinal, StopRequested
+from tezdive.core.types import ActionKind
+from tezdive.decide.planners.fake import FakePlanner
+from tezdive.decide.router import RuleRouter
+from tezdive.metrics.log import LatencyLog
+from tezdive.platforms.fake import FakePlatform
+from tezdive.safety.gate import RuleSafetyGate
 
 
 def make(responses, **kw):
@@ -173,5 +173,5 @@ async def test_a_risky_click_does_not_run_after_anything_else():
 
 
 def test_asking_first_is_the_default_everywhere(monkeypatch):
-    monkeypatch.delenv("TANDEM_CONFIRM_MODE", raising=False)
+    monkeypatch.delenv("TEZDIVE_CONFIRM_MODE", raising=False)
     assert build_agent(platform="fake").safety.mode == "approve"

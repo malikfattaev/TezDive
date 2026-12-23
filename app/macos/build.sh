@@ -1,13 +1,13 @@
 #!/bin/bash
-# Build Tandem.app: a menu-bar app that owns the permissions and the shortcut, and runs the
-# Tandem core.
+# Build TezDive.app: a menu-bar app that owns the permissions and the shortcut, and runs the
+# TezDive core.
 #
 #   app/macos/build.sh                # for development: runs the core from this project's .venv;
-#                                     # builds and installs to /Applications/Tandem.app
-#   APP=~/Applications/Tandem.app app/macos/build.sh
-#   app/macos/build.sh --no-install   # the same, left in app/macos/build/Tandem.app
-#   app/macos/build.sh --release      # for other Macs: Python and Tandem are inside the app, which
-#                                     # is left in app/macos/build/release/Tandem.app (not installed)
+#                                     # builds and installs to /Applications/TezDive.app
+#   APP=~/Applications/TezDive.app app/macos/build.sh
+#   app/macos/build.sh --no-install   # the same, left in app/macos/build/TezDive.app
+#   app/macos/build.sh --release      # for other Macs: Python and TezDive are inside the app, which
+#                                     # is left in app/macos/build/release/TezDive.app (not installed)
 #
 # Signed with your "Developer ID Application" certificate when there is one, so macOS keeps the
 # permissions across rebuilds; otherwise ad-hoc signed (permissions must be granted again after
@@ -15,8 +15,8 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PROJECT="$(cd "$HERE/../.." && pwd)"
-APP="${APP:-/Applications/Tandem.app}"
-BUNDLE_ID="${TANDEM_BUNDLE_ID:-dev.tandem.Tandem}"
+APP="${APP:-/Applications/TezDive.app}"
+BUNDLE_ID="${TEZDIVE_BUNDLE_ID:-app.tezdive.TezDive}"
 BUILD="$HERE/build"
 MIN_MACOS=14.0
 RELEASE=0
@@ -30,30 +30,30 @@ for arg in "$@"; do
 done
 
 if [ $RELEASE = 0 ]; then
-  [ -x "$PROJECT/.venv/bin/tandem" ] || { echo "no $PROJECT/.venv/bin/tandem: install the project first (see README)"; exit 1; }
+  [ -x "$PROJECT/.venv/bin/tezdive" ] || { echo "no $PROJECT/.venv/bin/tezdive: install the project first (see README)"; exit 1; }
 fi
 
 mkdir -p "$BUILD"
 # Without a target, swiftc builds for the macOS of this Mac only.
 ARCH="$([ $RELEASE = 1 ] && echo arm64 || uname -m)"  # the bundled Python is Apple silicon only
 SWIFT=(swiftc -O -swift-version 5 -target "$ARCH-apple-macos$MIN_MACOS" -file-prefix-map "$PROJECT=.")
-"${SWIFT[@]}" -o "$BUILD/Tandem" "$HERE"/Sources/*.swift \
+"${SWIFT[@]}" -o "$BUILD/TezDive" "$HERE"/Sources/*.swift \
   -framework AppKit -framework AVFoundation -framework Carbon -framework ApplicationServices -framework Security
-"${SWIFT[@]}" -o "$BUILD/tandem-mic" "$HERE"/Mic/main.swift -framework AVFoundation
-HELPERS=(tandem-mic)
+"${SWIFT[@]}" -o "$BUILD/tezdive-mic" "$HERE"/Mic/main.swift -framework AVFoundation
+HELPERS=(tezdive-mic)
 if [ -f "$HERE/Speech/main.swift" ]; then  # Apple's own speech recognition
-  "${SWIFT[@]}" -o "$BUILD/tandem-ear" "$HERE"/Speech/*.swift -framework AVFoundation -framework Speech
-  HELPERS+=(tandem-ear)
+  "${SWIFT[@]}" -o "$BUILD/tezdive-ear" "$HERE"/Speech/*.swift -framework AVFoundation -framework Speech
+  HELPERS+=(tezdive-ear)
 fi
 
-STAGE="$BUILD/Tandem.app"
+STAGE="$BUILD/TezDive.app"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources"
-for exe in Tandem "${HELPERS[@]}"; do cp "$BUILD/$exe" "$STAGE/Contents/MacOS/$exe"; done
+for exe in TezDive "${HELPERS[@]}"; do cp "$BUILD/$exe" "$STAGE/Contents/MacOS/$exe"; done
 [ ! -d "$HERE/Resources" ] || cp -R "$HERE/Resources/." "$STAGE/Contents/Resources/"
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$PROJECT/pyproject.toml" | head -1)"
 EXTRA=""
-if [ $RELEASE = 0 ]; then EXTRA="<key>TandemProjectDir</key><string>$PROJECT</string>"; fi
+if [ $RELEASE = 0 ]; then EXTRA="<key>TezDiveProjectDir</key><string>$PROJECT</string>"; fi
 if [ -f "$STAGE/Contents/Resources/AppIcon.icns" ]; then
   EXTRA="$EXTRA<key>CFBundleIconFile</key><string>AppIcon</string>"
 fi
@@ -62,18 +62,18 @@ cat > "$STAGE/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Tandem</string>
-  <key>CFBundleDisplayName</key><string>Tandem</string>
+  <key>CFBundleName</key><string>TezDive</string>
+  <key>CFBundleDisplayName</key><string>TezDive</string>
   <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
-  <key>CFBundleExecutable</key><string>Tandem</string>
+  <key>CFBundleExecutable</key><string>TezDive</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
-  <key>CFBundleVersion</key><string>${TANDEM_BUILD_NUMBER:-1}</string>
+  <key>CFBundleVersion</key><string>${TEZDIVE_BUILD_NUMBER:-1}</string>
   <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSMicrophoneUsageDescription</key><string>Tandem listens for what you ask it to do while listening is turned on.</string>
-  <key>NSSpeechRecognitionUsageDescription</key><string>Tandem turns what you say into text while listening is turned on.</string>
+  <key>NSMicrophoneUsageDescription</key><string>TezDive listens for what you ask it to do while listening is turned on.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>TezDive turns what you say into text while listening is turned on.</string>
   $EXTRA
 </dict>
 </plist>
@@ -86,7 +86,7 @@ SIGN=(codesign --force --sign "${IDENTITY:--}")
 ENTITLED=()
 if [ $RELEASE = 1 ] && [ -n "$IDENTITY" ]; then
   # Apple's time stamp is needed for notarization; without a network the build still works
-  if "${SIGN[@]}" --timestamp "$BUILD/tandem-mic" 2>/dev/null; then SIGN+=(--timestamp)
+  if "${SIGN[@]}" --timestamp "$BUILD/tezdive-mic" 2>/dev/null; then SIGN+=(--timestamp)
   else SIGN+=(--timestamp=none); echo "WARNING: no time stamp (offline?): this build cannot be notarized"; fi
   SIGN+=(--options runtime)
   ENTITLED=(--entitlements "$HERE/Entitlements/microphone.entitlements")
@@ -99,14 +99,14 @@ if [ $RELEASE = 1 ]; then
   "${SIGN[@]}" ${ENTITLED[@]+"${ENTITLED[@]}"} --identifier "$BUNDLE_ID.core" "$PY/bin/python3.12"
 fi
 for exe in "${HELPERS[@]}"; do
-  "${SIGN[@]}" ${ENTITLED[@]+"${ENTITLED[@]}"} --identifier "$BUNDLE_ID.${exe#tandem-}" "$STAGE/Contents/MacOS/$exe"
+  "${SIGN[@]}" ${ENTITLED[@]+"${ENTITLED[@]}"} --identifier "$BUNDLE_ID.${exe#tezdive-}" "$STAGE/Contents/MacOS/$exe"
 done
 "${SIGN[@]}" ${ENTITLED[@]+"${ENTITLED[@]}"} --identifier "$BUNDLE_ID" "$STAGE"
 codesign --verify --deep --strict "$STAGE"
 if [ -n "$IDENTITY" ]; then echo "signed with: Developer ID Application"; else echo "ad-hoc signed (no Developer ID certificate found)"; fi
 
 if [ $INSTALL = 0 ]; then echo "built: $STAGE ($(du -sh "$STAGE" | cut -f1 | tr -d ' '))"; exit 0; fi
-if pgrep -xq Tandem; then osascript -e 'tell application id "'"$BUNDLE_ID"'" to quit' >/dev/null 2>&1 || pkill -x Tandem || true; sleep 1; fi
+if pgrep -xq TezDive; then osascript -e 'tell application id "'"$BUNDLE_ID"'" to quit' >/dev/null 2>&1 || pkill -x TezDive || true; sleep 1; fi
 rm -rf "$APP"
 cp -R "$STAGE" "$APP"
 echo "installed: $APP"

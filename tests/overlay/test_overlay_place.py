@@ -2,7 +2,7 @@
 
 import pytest
 
-from tandem.overlay.place import (
+from tezdive.overlay.place import (
     blockers,
     choose_home,
     desktop_only,
@@ -47,7 +47,7 @@ def test_without_a_notch_it_is_one_piece_in_the_middle_of_the_free_gap():
     assert menu_bar(1440.0, None, 900.0, 1000.0, words=True).mode == "drop"
 
 
-def test_cards_go_to_the_sill_first_and_keep_off_tandems_things_the_mouse_and_faces():
+def test_cards_go_to_the_sill_first_and_keep_off_tezdives_things_the_mouse_and_faces():
     options = homes(420, 120, VISIBLE, 33.0)
     assert [n for n, _ in options] == ["sill", "top", "bottom right", "bottom left", "top right", "top left"]
     sill = options[0][1]

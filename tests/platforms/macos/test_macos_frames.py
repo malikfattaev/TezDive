@@ -3,7 +3,7 @@ import zlib
 
 import pytest
 
-from tandem.platforms.macos.frames import (
+from tezdive.platforms.macos.frames import (
     ChangeDetector,
     FrameGate,
     Grab,

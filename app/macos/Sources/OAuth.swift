@@ -92,7 +92,7 @@ enum OAuth {
 /// order (0: any free one). Nothing else is served.
 final class Loopback {
     private var listener: NWListener?
-    private let queue = DispatchQueue(label: "dev.tandem.oauth-callback")
+    private let queue = DispatchQueue(label: "dev.tezdive.oauth-callback")
     private let path: String
     private let page: String
     private let answer: (String) -> Void
@@ -152,9 +152,9 @@ final class Loopback {
     static func page(_ name: String) -> String {
         let safe = name.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
         return """
-            <!doctype html><html><head><meta charset="utf-8"><title>Tandem</title></head>
+            <!doctype html><html><head><meta charset="utf-8"><title>TezDive</title></head>
             <body style="font: 15px -apple-system, sans-serif; margin: 4em auto; max-width: 30em; color: #1d1d1f">
-            <h2>Back to Tandem</h2><p>Tandem has \(safe)’s answer. You can close this tab.</p></body></html>
+            <h2>Back to TezDive</h2><p>TezDive has \(safe)’s answer. You can close this tab.</p></body></html>
             """
     }
 

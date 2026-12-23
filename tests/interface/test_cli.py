@@ -1,4 +1,4 @@
-"""The `tandem` CLI and its configuration, with a fake `tandem.agent` module."""
+"""The `tezdive` CLI and its configuration, with a fake `tezdive.agent` module."""
 
 from __future__ import annotations
 
@@ -8,31 +8,31 @@ import types
 import pytest
 from fake_control import FakeControl
 
-from tandem.interface import cli
-from tandem.interface.config import ENV_KEYS, ConfigError, config_path, load_config
-from tandem.platforms.fake import FakePlatform
+from tezdive.interface import cli
+from tezdive.interface.config import ENV_KEYS, ConfigError, config_path, load_config
+from tezdive.platforms.fake import FakePlatform
 
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch, tmp_path):
-    for var in [*ENV_KEYS.values(), "TANDEM_CONFIG", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"]:
+    for var in [*ENV_KEYS.values(), "TEZDIVE_CONFIG", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"]:
         monkeypatch.delenv(var, raising=False)
-    monkeypatch.setenv("TANDEM_CONFIG", str(tmp_path / "config.toml"))
+    monkeypatch.setenv("TEZDIVE_CONFIG", str(tmp_path / "config.toml"))
     return tmp_path
 
 
 @pytest.fixture
 def agent(monkeypatch):
-    """Install a fake tandem.agent whose build_agent returns a FakeControl."""
+    """Install a fake tezdive.agent whose build_agent returns a FakeControl."""
     state = types.SimpleNamespace(kwargs=None, control=FakeControl())
 
     def build_agent(platform="auto", planner=None, voice=False, latency_log=None):
         state.kwargs = {"platform": platform, "planner": planner, "voice": voice, "latency_log": latency_log}
         return state.control
 
-    mod = types.ModuleType("tandem.agent")
+    mod = types.ModuleType("tezdive.agent")
     mod.build_agent = build_agent
-    monkeypatch.setitem(sys.modules, "tandem.agent", mod)
+    monkeypatch.setitem(sys.modules, "tezdive.agent", mod)
     return state
 
 
@@ -40,7 +40,7 @@ def agent(monkeypatch):
 
 
 def test_run_done(agent, capsys, monkeypatch):
-    monkeypatch.setenv("TANDEM_PLATFORM", "fake")
+    monkeypatch.setenv("TEZDIVE_PLATFORM", "fake")
     code = cli.main(["run", "open Notes", "--planner", "openai:gpt-4.1"])
     assert code == 0
     assert "did: open Notes" in capsys.readouterr().out
@@ -93,19 +93,19 @@ async def test_run_task_reports_progress_until_done():
 
 
 def test_missing_orchestrator(monkeypatch, capsys):
-    monkeypatch.setitem(sys.modules, "tandem.agent", None)  # import fails
+    monkeypatch.setitem(sys.modules, "tezdive.agent", None)  # import fails
     assert cli.main(["run", "x"]) == cli.EXIT_FAILED
-    assert "tandem.agent.build_agent" in capsys.readouterr().err
+    assert "tezdive.agent.build_agent" in capsys.readouterr().err
 
 
 def test_build_agent_permission_error(monkeypatch, capsys):
-    mod = types.ModuleType("tandem.agent")
+    mod = types.ModuleType("tezdive.agent")
 
     def build_agent(**kw):
         raise PermissionError("Accessibility")
 
     mod.build_agent = build_agent
-    monkeypatch.setitem(sys.modules, "tandem.agent", mod)
+    monkeypatch.setitem(sys.modules, "tezdive.agent", mod)
     assert cli.main(["observe"]) == cli.EXIT_FAILED
     assert "missing permission: Accessibility" in capsys.readouterr().err
 
@@ -120,14 +120,14 @@ def test_observe(agent, capsys):
 
 def test_mcp_builds_lazily_and_serves(agent, monkeypatch):
     pytest.importorskip("mcp")
-    from tandem.interface import mcp_server
+    from tezdive.interface import mcp_server
 
     seen = {}
 
     async def fake_serve(server, *, http_port=None, host="127.0.0.1"):
         seen.update(server=server, http_port=http_port, host=host)
         assert agent.kwargs is None  # the agent is not built until a tool needs it
-        assert await server.tandem_tools.observe() == agent.control.screen
+        assert await server.tezdive_tools.observe() == agent.control.screen
 
     monkeypatch.setattr(mcp_server, "serve", fake_serve)
     assert cli.main(["mcp", "--http", "8123", "--planner", "p:q"]) == 0
@@ -148,7 +148,7 @@ def test_doctor_reports(monkeypatch, capsys):
     assert "set ANTHROPIC_API_KEY" in out
     assert "fake: permissions OK, screen 800x600 pt" in out
     assert "Test Mic" in out
-    assert "TANDEM_DEXTER_URL not set" in out
+    assert "TEZDIVE_DEXTER_URL not set" in out
 
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
     assert cli.main(["doctor", "--platform", "fake", "--planner", "anthropic:claude-x"]) == 0
@@ -197,7 +197,7 @@ def test_load_platform():
 def test_latency_missing_report(monkeypatch, tmp_path, capsys):
     log = tmp_path / "l.jsonl"
     log.write_text("")
-    monkeypatch.setitem(sys.modules, "tandem.metrics.report", None)
+    monkeypatch.setitem(sys.modules, "tezdive.metrics.report", None)
     assert cli.main(["latency", str(log)]) == cli.EXIT_USAGE
     assert "not available" in capsys.readouterr().err
     assert cli.main(["latency", str(tmp_path / "missing.jsonl")]) == cli.EXIT_USAGE
@@ -206,10 +206,10 @@ def test_latency_missing_report(monkeypatch, tmp_path, capsys):
 def test_latency_delegates(monkeypatch, tmp_path):
     log = tmp_path / "l.jsonl"
     log.write_text("{}\n")
-    mod = types.ModuleType("tandem.metrics.report")
+    mod = types.ModuleType("tezdive.metrics.report")
     seen = []
     mod.main = lambda argv: seen.append(argv) or 0
-    monkeypatch.setitem(sys.modules, "tandem.metrics.report", mod)
+    monkeypatch.setitem(sys.modules, "tezdive.metrics.report", mod)
     assert cli.main(["latency", str(log)]) == 0
     assert seen == [[str(log)]]
 
@@ -220,24 +220,24 @@ def test_latency_delegates(monkeypatch, tmp_path):
 def test_config_precedence_and_export(clean_env, monkeypatch):
     path = clean_env / "config.toml"
     path.write_text('planner = "file:p"\ndexter_url = "ws://gpu:8765/ws"\nbogus = 1\n')
-    env = {"TANDEM_CONFIG": str(path), "TANDEM_PLANNER": "env:p"}
+    env = {"TEZDIVE_CONFIG": str(path), "TEZDIVE_PLANNER": "env:p"}
     cfg = load_config(env)
     assert cfg.planner == "env:p" and cfg.sources["planner"] == "env"
     assert cfg.dexter_url == "ws://gpu:8765/ws" and cfg.sources["dexter_url"] == "file"
     assert cfg.platform == "auto" and cfg.path == path
     cfg.apply_to_env(env)
-    assert env["TANDEM_PLANNER"] == "env:p"  # not overridden
-    assert env["TANDEM_DEXTER_URL"] == "ws://gpu:8765/ws"
+    assert env["TEZDIVE_PLANNER"] == "env:p"  # not overridden
+    assert env["TEZDIVE_DEXTER_URL"] == "ws://gpu:8765/ws"
 
 
 def test_config_errors_and_paths(clean_env):
     (clean_env / "config.toml").write_text('platform = "windows"\n')
     with pytest.raises(ConfigError):
-        load_config({"TANDEM_CONFIG": str(clean_env / "config.toml")})
+        load_config({"TEZDIVE_CONFIG": str(clean_env / "config.toml")})
     (clean_env / "config.toml").write_text("not = [toml")
     with pytest.raises(ConfigError):
-        load_config({"TANDEM_CONFIG": str(clean_env / "config.toml")})
-    assert str(config_path({"XDG_CONFIG_HOME": "/x"})) == "/x/tandem/config.toml"
+        load_config({"TEZDIVE_CONFIG": str(clean_env / "config.toml")})
+    assert str(config_path({"XDG_CONFIG_HOME": "/x"})) == "/x/tezdive/config.toml"
 
 
 def test_bad_config_file_exits_cleanly(clean_env, capsys):
@@ -256,27 +256,27 @@ def test_live_without_a_key_ends_with_one_line(monkeypatch, capsys, tmp_path):
 
 
 async def test_mcp_starts_without_a_planner_key(monkeypatch):
-    """A configured planner with no key does not stop `tandem mcp`: the eyes-and-hands tools
+    """A configured planner with no key does not stop `tezdive mcp`: the eyes-and-hands tools
     need none, and do_task says what is missing."""
-    from tandem.interface.mcp_server import TandemTools
+    from tezdive.interface.mcp_server import TezDiveTools
 
-    monkeypatch.setenv("TANDEM_PLANNER", "anthropic:claude-sonnet-5-5")
+    monkeypatch.setenv("TEZDIVE_PLANNER", "anthropic:claude-sonnet-5-5")
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.delenv("TANDEM_CHATGPT_TOKEN", raising=False)
+    monkeypatch.delenv("TEZDIVE_CHATGPT_TOKEN", raising=False)
     with pytest.raises(cli.AgentUnavailable):
         cli.make_agent(platform="fake", planner=None, voice=False, latency_log=None)
     agent = cli.make_mcp_agent(platform="fake", planner=None, voice=False, latency_log=None)
     assert agent.planner is None and "ANTHROPIC_API_KEY" in agent.planner_problem
-    d = await TandemTools(agent).do_task("open Notes")
+    d = await TezDiveTools(agent).do_task("open Notes")
     assert d["state"] == "unavailable"
-    assert "needs Tandem's own planner" in d["message"] and "act(" in d["message"]
+    assert "needs TezDive's own planner" in d["message"] and "act(" in d["message"]
     assert "ANTHROPIC_API_KEY" in d["message"]
     await agent.close()
 
 
 async def test_mcp_with_no_planner_at_all(monkeypatch):
-    monkeypatch.delenv("TANDEM_PLANNER", raising=False)
-    monkeypatch.delenv("TANDEM_CHATGPT_TOKEN", raising=False)
+    monkeypatch.delenv("TEZDIVE_PLANNER", raising=False)
+    monkeypatch.delenv("TEZDIVE_CHATGPT_TOKEN", raising=False)
     agent = cli.make_mcp_agent(platform="fake", planner=None, voice=False, latency_log=None)
     assert agent.planner is None and not getattr(agent, "planner_problem", "")
     await agent.close()

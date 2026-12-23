@@ -134,7 +134,7 @@ struct KeyField: View {
 
 /// The second Claude row: a Claude subscription can't sign in here (the lead's decision, and
 /// Anthropic doesn't allow other apps to use Claude.ai logins), but Claude Code can be the brain
-/// on that plan while Tandem gives it eyes and hands. Not a choice of AI: its button copies the
+/// on that plan while TezDive gives it eyes and hands. Not a choice of AI: its button copies the
 /// `claude mcp add` line for this app and shows the steps (docs/mcp-setup.md, first section).
 struct ClaudeCodeRow: View {
     let services: Services
@@ -151,7 +151,7 @@ struct ClaudeCodeRow: View {
                     .frame(width: 16, height: 16)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Use Tandem from Claude Code").font(.system(size: compact ? 13 : 13.5, weight: .semibold))
+                    Text("Use TezDive from Claude Code").font(.system(size: compact ? 13 : 13.5, weight: .semibold))
                         .foregroundStyle(Theme.text)
                     Text(Self.subtitle)
                         .font(.system(size: compact ? 12 : 12.5)).foregroundStyle(Theme.text2)
@@ -161,7 +161,7 @@ struct ClaudeCodeRow: View {
                 Spacer(minLength: 0)
                 Button(copied ? "Copied" : "Copy command", action: copy)
                     .buttonStyle(PillButton())
-                    .accessibilityHint("Copies the line that adds Tandem to Claude Code, and shows the steps")
+                    .accessibilityHint("Copies the line that adds TezDive to Claude Code, and shows the steps")
             }
             .padding(.horizontal, 14).padding(.vertical, 9).frame(minHeight: 52)
             if open { steps.padding(.horizontal, 14).padding(.bottom, 12).padding(.leading, 28) }
@@ -208,7 +208,7 @@ struct ChatGPTWelcome: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("You’re using your ChatGPT plan").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
                 .accessibilityAddTraits(.isHeader)
-            Text("What Tandem asks the AI counts against your ChatGPT plan, not a bill from Tandem. You can see and manage that usage in ChatGPT’s settings.")
+            Text("What TezDive asks the AI counts against your ChatGPT plan, not a bill from TezDive. You can see and manage that usage in ChatGPT’s settings.")
                 .font(.system(size: 12.5)).foregroundStyle(Theme.text2).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 Button("Got it", action: dismiss).buttonStyle(PillButton(main: true, height: 28))

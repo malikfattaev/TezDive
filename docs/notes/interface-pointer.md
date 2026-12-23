@@ -1,18 +1,18 @@
 # Workstream notes: interface (OS-17) and pointer (OS-13)
 
-Owner folders: `tandem/interface/`, `tandem/pointer/`, `tests/interface/`, `tests/pointer/`,
-this file, `docs/mcp-setup.md`. No changes to `tandem/core/` (nothing added to
+Owner folders: `tezdive/interface/`, `tezdive/pointer/`, `tests/interface/`, `tests/pointer/`,
+this file, `docs/mcp-setup.md`. No changes to `tezdive/core/` (nothing added to
 `docs/CONTRACT_CHANGES.md`).
 
 ## Done
 
-**Dexter-1 client (`tandem/pointer/`)**
+**Dexter-1 client (`tezdive/pointer/`)**
 - `protocol.py`: `DexterProtocol`, the one class that knows the wire format (encode client
   messages, decode/validate server messages, parse `server_config`, turn action rows into a
   `PointerResult`). `CaptureRect`, `ServerConfig`.
 - `_msgpack.py`: uses `msgpack` if installed, otherwise a small pure-Python codec (msgpack
-  is not a Tandem dependency).
-- `frames.py`: `PillowEncoder` turns a Tandem `Frame` (downscaled PNG) into the JPEG
+  is not a TezDive dependency).
+- `frames.py`: `PillowEncoder` turns a TezDive `Frame` (downscaled PNG) into the JPEG
   Dexter wants: resized to screen points using `Frame.scale`, cropped to the capture rect.
 - `dexter.py`: `DexterPointer(PointerModel)`: persistent WebSocket, bearer key,
   reconnect with backoff, retry of a `locate` once when the connection drops (safe: no
@@ -23,22 +23,22 @@ this file, `docs/mcp-setup.md`. No changes to `tandem/core/` (nothing added to
   click-type gesture, the end of a drag, or done/impossible). `build_pointer_from_env()`.
 - `static.py`: `StaticPointer` for tests.
 
-**MCP server (`tandem/interface/mcp_server.py`)**: `build_server(control)` with tools
+**MCP server (`tezdive/interface/mcp_server.py`)**: `build_server(control)` with tools
 `do_task`, `task_status` (with optional `wait_seconds` long-poll), `steer`, `stop`,
 `observe`; server instructions and tool descriptions written for coding agents; errors
 come back as MCP tool errors with readable text. Works with mcp SDK 2.x (`MCPServer`,
 installed here: 2.3.0) and is written to work with 1.x (`FastMCP`) but 1.x is untested.
 `serve()` runs stdio or streamable HTTP.
 
-**CLI (`tandem/interface/cli.py`)**: `run`, `mcp`, `observe`, `doctor`, `latency`.
+**CLI (`tezdive/interface/cli.py`)**: `run`, `mcp`, `observe`, `doctor`, `latency`.
 `LazyControl` (`control.py`) builds the agent on the first MCP tool call so a missing
 permission shows up as a tool error rather than a dead server. Config in `config.py`.
 
 **Docs**: `docs/mcp-setup.md` (Copilot CLI, Claude Code, Codex, HTTP, troubleshooting).
 
 Tests: `tests/pointer` 69, `tests/interface` 31 (100 total), ruff clean. Also smoke-tested
-by hand with the lead's real `build_agent` on the fake platform: `tandem doctor`,
-`tandem observe`, `tandem run "open Slack"`, and `tandem mcp` driven over real stdio by the
+by hand with the lead's real `build_agent` on the fake platform: `tezdive doctor`,
+`tezdive observe`, `tezdive run "open Slack"`, and `tezdive mcp` driven over real stdio by the
 SDK's client (list tools, observe, do_task -> done).
 
 ## Dexter protocol: verified from source, not from a live server
@@ -80,24 +80,24 @@ Inferred, to verify against a real server:
 - No real Copilot CLI, Claude Code or Codex session; their config formats come from their
   docs (links in `docs/mcp-setup.md`); open points are marked there.
 - mcp SDK 1.x code path (only 2.3.0 is installed).
-- `tandem run --voice` (only the code path; no microphone here) and `doctor` on a real Mac.
+- `tezdive run --voice` (only the code path; no microphone here) and `doctor` on a real Mac.
 - `--http` transport was not started in tests (needs uvicorn and a port; the code path is
   the SDK's).
 
 ## Notes for other workstreams (not edited by me)
 
-- **lead / `tandem/agent.py`**: `build_agent` creates `DexterPointer(url)` without the key;
-  `build_pointer_from_env()` also reads `TANDEM_DEXTER_KEY`. It also lets
-  `TANDEM_PLATFORM` override the `platform` argument; the CLI works around this by
-  setting `TANDEM_PLATFORM` when `--platform` is given. `doctor` uses `agent._make_platform`
+- **lead / `tezdive/agent.py`**: `build_agent` creates `DexterPointer(url)` without the key;
+  `build_pointer_from_env()` also reads `TEZDIVE_DEXTER_KEY`. It also lets
+  `TEZDIVE_PLATFORM` override the `platform` argument; the CLI works around this by
+  setting `TEZDIVE_PLATFORM` when `--platform` is given. `doctor` uses `agent._make_platform`
   (private); a public `build_platform(name)` would be cleaner.
 - **lead**: `TaskOutcome.state` for a pending confirmation: I assume `needs_input` with the
   preview or question in `message`, answered by `steer(text)`. If confirmations are
-  answered another way, the MCP tool descriptions and `tandem run` need adjusting.
+  answered another way, the MCP tool descriptions and `tezdive run` need adjusting.
 - **lead**: for Dexter to be useful the platform should capture at point resolution (a
   1280-wide frame of a 1512-pt screen is upscaled before it is sent). Calling
   `pointer.warm(frame)` at start-up avoids a slow first locate.
-- **metrics**: `tandem latency` calls `tandem.metrics.report.main([path, *rest])`, which
+- **metrics**: `tezdive latency` calls `tezdive.metrics.report.main([path, *rest])`, which
   exists. `DexterStep.inference_ms` / `round_trip_ms` can feed the inference/transport
   layers.
 
@@ -109,18 +109,18 @@ Inferred, to verify against a real server:
    keep 120 (as specified) and tell Codex users to set `tool_timeout_sec = 660`. Should
    the default be 50?
 3. HTTP transport has no auth and binds to 127.0.0.1. OK for now?
-4. `tandem run` on a non-interactive terminal stops the task on `needs_input` (exit 3);
+4. `tezdive run` on a non-interactive terminal stops the task on `needs_input` (exit 3);
    interactive terminals prompt and pass the answer via `steer`. OK?
 5. `DexterPointer` uses `proxy=None`: it never goes through an HTTP proxy from the
    environment. Default: direct connection (local or RunPod TCP port).
 6. Dexter serves one client at a time; the Steelman Mac client/MCP plugin would make
-   Tandem's connection fail as busy. We report `DexterBusy` with that reason.
+   TezDive's connection fail as busy. We report `DexterBusy` with that reason.
 
 ## Decisions (lead, 2026-12-15)
 
 1. `do_task` refuses a second task while one is running or waiting; the caller uses `steer` or `stop`. Kept.
 2. `wait_seconds` default is **50 s** so one call fits under Codex's 60 s default tool timeout; longer tasks return `running` and are polled.
 3. HTTP mode stays unauthenticated and bound to 127.0.0.1 for now; it must not be exposed beyond localhost. Token auth is a follow-up before any remote use.
-4. Pending confirmations: handled in the orchestrator during integration (see tandem/agent.py).
+4. Pending confirmations: handled in the orchestrator during integration (see tezdive/agent.py).
 5. Dexter frames: when the pointer model is used, the runner captures at full point resolution (max_width = screen width in points), not 1280 px. Wired during integration.
-6. `build_agent` now uses `build_pointer_from_env()` (reads TANDEM_DEXTER_KEY) and exposes a public `build_platform(name)`; an explicit `platform` argument beats `TANDEM_PLATFORM`.
+6. `build_agent` now uses `build_pointer_from_env()` (reads TEZDIVE_DEXTER_KEY) and exposes a public `build_platform(name)`; an explicit `platform` argument beats `TEZDIVE_PLATFORM`.

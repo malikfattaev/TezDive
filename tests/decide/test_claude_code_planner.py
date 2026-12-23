@@ -1,6 +1,6 @@
 """The Claude Code planner against a fake `claude` (tests/decide/fake_claude.py): streaming over
 one long-lived process, screenshots, usage, the process dying, cut-off answers, a missing program,
-and `tandem check-key claude-code`. Nothing here runs the real Claude Code."""
+and `tezdive check-key claude-code`. Nothing here runs the real Claude Code."""
 
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from tandem.core.interfaces import ChatMessage
-from tandem.decide.planners import make_planner
-from tandem.decide.planners.claude_code import (
+from tezdive.core.interfaces import ChatMessage
+from tezdive.decide.planners import make_planner
+from tezdive.decide.planners.claude_code import (
     LIMIT,
     NOT_INSTALLED,
     NOT_SIGNED_IN,
@@ -23,11 +23,11 @@ from tandem.decide.planners.claude_code import (
     ClaudeCodePlanner,
     find_claude,
 )
-from tandem.interface import check_key, cli
+from tezdive.interface import check_key, cli
 
 FAKE = Path(__file__).with_name("fake_claude.py")
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 16
-SYSTEM = ChatMessage("system", "You are Tandem.")
+SYSTEM = ChatMessage("system", "You are TezDive.")
 
 
 @pytest.fixture
@@ -40,7 +40,7 @@ def fake(tmp_path):
     logfile = tmp_path / "log.jsonl"
 
     def make(mode: str = "ok", **kw) -> ClaudeCodePlanner:
-        env = {"PATH": "/usr/bin:/bin", "TANDEM_CLAUDE_BIN": str(binary), "FAKE_CLAUDE_MODE": mode,
+        env = {"PATH": "/usr/bin:/bin", "TEZDIVE_CLAUDE_BIN": str(binary), "FAKE_CLAUDE_MODE": mode,
                "FAKE_CLAUDE_LOG": str(logfile), "FAKE_CLAUDE_STATE": str(tmp_path / "died"),
                "ANTHROPIC_API_KEY": "sk-ant-not-for-claude-code"}
         kw.setdefault("spare", False)
@@ -88,7 +88,7 @@ async def test_streams_turns_over_one_process_sending_only_what_is_new(fake):
     assert argv[argv.index("--tools") + 1] == "" and argv[argv.index("--setting-sources") + 1] == ""
     assert argv[argv.index("--effort") + 1] == "low"
     assert "--system-prompt-file" in argv  # the help text says the file form exists
-    assert not starts(log)[0]["has_api_key"]  # Claude Code uses its own sign-in, not Tandem's key
+    assert not starts(log)[0]["has_api_key"]  # Claude Code uses its own sign-in, not TezDive's key
     second = users(log)[1]["message"]["content"]
     assert [b["text"] for b in second] == ["now close it"]  # not the whole history again
     assert p.resolved_model == "claude-sonnet-5-5"
@@ -298,7 +298,7 @@ async def test_claude_code_errors_are_plain_sentences(fake, mode, message):
 
 
 async def test_missing_program(tmp_path):
-    env = {"PATH": str(tmp_path), "TANDEM_CLAUDE_BIN": str(tmp_path / "nope")}
+    env = {"PATH": str(tmp_path), "TEZDIVE_CLAUDE_BIN": str(tmp_path / "nope")}
     assert find_claude(env) is None
     p = ClaudeCodePlanner("sonnet", env=env, workdir=str(tmp_path))
     with pytest.raises(ClaudeCodeError) as e:
@@ -308,7 +308,7 @@ async def test_missing_program(tmp_path):
 
 def test_factory_specs():
     assert make_planner("claude-code", env={}).model == "sonnet"
-    p = make_planner("claude-code:opus", env={"TANDEM_EFFORT": "medium"})
+    p = make_planner("claude-code:opus", env={"TEZDIVE_EFFORT": "medium"})
     assert isinstance(p, ClaudeCodePlanner) and p.name == "claude-code:opus" and p.effort == "medium"
     assert make_planner("claude-code:claude-haiku-5-5", env={}).model == "claude-haiku-5-5"
 
@@ -317,7 +317,7 @@ def test_factory_specs():
 
 
 async def test_check_reports_the_model(fake):
-    env = {"TANDEM_CLAUDE_BIN": str(fake.binary), "FAKE_CLAUDE_MODE": "ok", "PATH": "/usr/bin:/bin"}
+    env = {"TEZDIVE_CLAUDE_BIN": str(fake.binary), "FAKE_CLAUDE_MODE": "ok", "PATH": "/usr/bin:/bin"}
     result = await check_key.check("claude-code", "", env=env)
     assert result == {"ok": True, "model": "claude-sonnet-5-5"}
     result = await check_key.check("claude-code:haiku", "", env=env)
@@ -325,16 +325,16 @@ async def test_check_reports_the_model(fake):
 
 
 async def test_check_not_signed_in_and_not_installed(fake, tmp_path):
-    env = {"TANDEM_CLAUDE_BIN": str(fake.binary), "FAKE_CLAUDE_MODE": "signed-out", "PATH": "/usr/bin:/bin"}
+    env = {"TEZDIVE_CLAUDE_BIN": str(fake.binary), "FAKE_CLAUDE_MODE": "signed-out", "PATH": "/usr/bin:/bin"}
     result = await check_key.check("claude-code", "", env=env)
     assert result == {"ok": False, "reason": "not-signed-in", "message": NOT_SIGNED_IN}
-    result = await check_key.check("claude-code", "", env={"TANDEM_CLAUDE_BIN": str(tmp_path / "x"),
+    result = await check_key.check("claude-code", "", env={"TEZDIVE_CLAUDE_BIN": str(tmp_path / "x"),
                                                             "PATH": str(tmp_path)})
     assert result == {"ok": False, "reason": "not-installed", "message": NOT_INSTALLED}
 
 
 def test_check_key_command_needs_no_key_on_stdin(monkeypatch, capsys, fake):
-    monkeypatch.setenv("TANDEM_CLAUDE_BIN", str(fake.binary))
+    monkeypatch.setenv("TEZDIVE_CLAUDE_BIN", str(fake.binary))
     monkeypatch.setenv("FAKE_CLAUDE_MODE", "ok")
     monkeypatch.setattr("sys.stdin.readline", lambda: pytest.fail("read stdin"), raising=False)
     monkeypatch.setattr("getpass.getpass", lambda *a: pytest.fail("asked for a key"))

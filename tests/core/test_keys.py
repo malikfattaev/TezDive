@@ -1,6 +1,6 @@
 import pytest
 
-from tandem.core.keys import KeyCombo, parse_combo
+from tezdive.core.keys import KeyCombo, parse_combo
 
 
 @pytest.mark.parametrize(

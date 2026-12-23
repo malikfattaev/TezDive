@@ -61,7 +61,7 @@ func seeThrough(black: [UInt8], white: [UInt8]) -> CGImage {
 }
 
 func write(_ big: CGImage) -> Never {
-    let set = FileManager.default.temporaryDirectory.appendingPathComponent("Tandem-\(getpid()).iconset")
+    let set = FileManager.default.temporaryDirectory.appendingPathComponent("TezDive-\(getpid()).iconset")
     try! FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
     for points in [16, 32, 128, 256, 512] {
         for scale in [1, 2] {

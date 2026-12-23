@@ -15,8 +15,8 @@ import time
 
 import pytest
 
-from tandem.core.protocol import parse_line
-from tandem.core.types import now_ms
+from tezdive.core.protocol import parse_line
+from tezdive.core.types import now_ms
 
 pytestmark = pytest.mark.macos
 
@@ -28,7 +28,7 @@ def osascript(script: str) -> str:
 
 @pytest.fixture
 async def mac():
-    from tandem.platforms.macos import MacPlatform
+    from tezdive.platforms.macos import MacPlatform
 
     p = MacPlatform()
     await p.start()
@@ -59,7 +59,7 @@ def test_constants_match_quartz():
     import ApplicationServices as hs
     import Quartz as Q
 
-    from tandem.platforms.macos import constants as C
+    from tezdive.platforms.macos import constants as C
 
     names = [n for n in dir(C) if n.startswith("kCG")]
     mismatched = {n: (getattr(C, n), getattr(Q, n)) for n in names
@@ -85,16 +85,16 @@ async def test_read_tree_type_and_verify(textedit):
     assert area is not None and area.bounds is not None
 
     t0 = now_ms()
-    r = await p.perform(parse_line(f'type "hello tandem" into #{area.id}'), snap)
+    r = await p.perform(parse_line(f'type "hello tezdive" into #{area.id}'), snap)
     print(f"type into: {now_ms() - t0:.1f} ms")
     assert r.ok, r.error
     deadline = time.monotonic() + 2
     while time.monotonic() < deadline:
         snap2 = await p.read_tree()
-        if "hello tandem" in (snap2.elements.get(area.id).value if area.id in snap2.elements else ""):
+        if "hello tezdive" in (snap2.elements.get(area.id).value if area.id in snap2.elements else ""):
             break
         await asyncio.sleep(0.02)
-    assert snap2.elements[area.id].value.startswith("hello tandem")  # same id across reads
+    assert snap2.elements[area.id].value.startswith("hello tezdive")  # same id across reads
 
     # key combos: select all + delete clears the document
     assert (await p.perform(parse_line("key cmd+a"), snap2)).ok
@@ -168,7 +168,7 @@ async def test_open_app_and_url(mac):
 async def test_frontmost_follows_app_switches(mac):
     # Regression (2026-12-15): NSWorkspace.frontmostApplication() is frozen at process start
     # in a process with no main run loop, so the tree kept naming the app that was in front
-    # when Tandem started. Switch twice inside one process to catch it.
+    # when TezDive started. Switch twice inside one process to catch it.
     for app in ("Finder", "TextEdit", "Finder"):
         r = await mac.perform(parse_line(f'open "{app}"'))
         assert r.ok, r.error

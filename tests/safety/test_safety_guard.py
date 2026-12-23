@@ -1,7 +1,7 @@
-from tandem.core.protocol import parse_line
-from tandem.core.types import AXSnapshot
-from tandem.platforms.fake import FakePlatform
-from tandem.safety.guard import GuardedPlatform, refusal
+from tezdive.core.protocol import parse_line
+from tezdive.core.types import AXSnapshot
+from tezdive.platforms.fake import FakePlatform
+from tezdive.safety.guard import GuardedPlatform, refusal
 
 
 def snap(app, window=""):

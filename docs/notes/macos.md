@@ -1,6 +1,6 @@
 # macOS backend (OS-04 input, OS-05 accessibility, OS-06 capture)
 
-Code: `tandem/platforms/macos/`. Tests: `tests/platforms/macos/`.
+Code: `tezdive/platforms/macos/`. Tests: `tests/platforms/macos/`.
 
 > **Honesty note.** This was written in a Linux sandbox where PyObjC can't be installed. All
 > the *decisions* (roles, flattening, stable ids, key codes, scroll signs, typing plans,
@@ -10,7 +10,7 @@ Code: `tandem/platforms/macos/`. Tests: `tests/platforms/macos/`.
 > careful first draft and run the checklist below on a Mac before relying on it.
 
 ```python
-from tandem.platforms.macos import MacPlatform
+from tezdive.platforms.macos import MacPlatform
 plat = MacPlatform()                 # options below
 await plat.start()                   # PermissionError naming what to enable, and where
 snap = await plat.read_tree(400)
@@ -149,7 +149,7 @@ raises `PermissionError` naming Input Monitoring.
 ## Tests
 
 `python -m pytest -q tests/platforms/macos` -> 152 passed, 8 skipped (the live tests).
-`ruff check tandem/platforms/macos tests/platforms/macos` -> clean.
+`ruff check tezdive/platforms/macos tests/platforms/macos` -> clean.
 
 - `test_macos_roles_keys.py`: role/subrole mapping, clickable groups, action names, every core
   named key has a key code, combo -> code + flags, modifier sequences, key code names.
@@ -168,7 +168,7 @@ raises `PermissionError` naming Input Monitoring.
   filtering through a thread, tap released after the last subscriber. Also checks that importing
   and constructing `MacPlatform` doesn't import PyObjC.
 - `test_live.py` (`@pytest.mark.macos`, skipped unless on macOS with `-m macos` or
-  `TANDEM_MACOS_LIVE=1`; see `tests/platforms/macos/conftest.py`).
+  `TEZDIVE_MACOS_LIVE=1`; see `tests/platforms/macos/conftest.py`).
 
 ## Manual test checklist (on a Mac)
 
@@ -212,12 +212,12 @@ Timings to record (p50/p95 over 20 runs, M-series and Intel if possible):
 
 ## Verified on a real Mac (2026-12-15, Apple silicon, 1512x982 pt display)
 
-- `TANDEM_MACOS_LIVE=1 pytest -m macos`: all 8 live tests pass (constants match Quartz,
+- `TEZDIVE_MACOS_LIVE=1 pytest -m macos`: all 8 live tests pass (constants match Quartz,
   permissions, tree read + type + verify in TextEdit, set_value mode, element_at + stable ids,
   capture, own events filtered, open app and URL). So risks 1-3, 5-6, 9-11 and 13 below held up.
-- `tandem doctor --platform macos`: platform and planner OK.
+- `tezdive doctor --platform macos`: platform and planner OK.
 - First real task with `anthropic:claude-sonnet-5-5`: "open TextEdit, make a new document and
-  type hello from tandem" succeeded in 41.5 s over 10 planner turns. Model time to first token
+  type hello from tezdive" succeeded in 41.5 s over 10 planner turns. Model time to first token
   (transport) was 74% of the time, p50 2.9 s per turn.
 - Fixed after reading a live Finder tree: Finder reports `AXFocused = true` on every sidebar
   cell, so `AXSource` now reads the app's `AXFocusedUIElement` once per snapshot and trusts it
@@ -300,7 +300,7 @@ Timings to record (p50/p95 over 20 runs, M-series and Intel if possible):
 ## Requests for the lead (files outside my folders)
 
 - `securetextfield` is a new normalised role value; please note it in the `UIElement.role`
-  comment in `tandem/core/types.py` and `docs/CONTRACT_CHANGES.md` (I changed nothing in core).
+  comment in `tezdive/core/types.py` and `docs/CONTRACT_CHANGES.md` (I changed nothing in core).
 - Nothing in the repo skips `@pytest.mark.macos` tests by default; I added
   `tests/platforms/macos/conftest.py` for mine. A root `tests/conftest.py` doing the same for
   `macos`/`xvfb`/`network` would cover every workstream.
@@ -328,7 +328,7 @@ Gmail tab: 85 elements and no `AXWebArea` by default; 5,742 elements with three 
 seconds after `AXEnhancedUserInterface = true` (the call returns -25208 "not implemented" and
 works anyway; `AXManualAccessibility` returns -25205 and does nothing in Chrome). `AXSource` now
 sets it for Chromium-family browsers, at start-up for those already running, because building
-the tree takes a few seconds. With it, `tandem observe` on Gmail lists Compose, Search mail,
+the tree takes a few seconds. With it, `tezdive observe` on Gmail lists Compose, Search mail,
 links and message rows. The window-manager side effect noted in decision 6 is accepted for
 browsers; `AXSource(enable_browser_ax=False)` turns it off.
 

@@ -3,7 +3,7 @@
 
     python tests/apps/x11_probe.py LOG.jsonl [--x 100 --y 100]
 
-Opens a 600x400 window titled "Tandem X11 Probe" (WM_CLASS x11_probe/X11Probe) with three
+Opens a 600x400 window titled "TezDive X11 Probe" (WM_CLASS x11_probe/X11Probe) with three
 named child windows drawn as filled rectangles:
 
     "OK" button      at window (20, 20)  120x40, blue  (toggles to green when clicked)
@@ -17,7 +17,7 @@ Each ButtonPress / ButtonRelease / KeyPress is appended to LOG as one JSON line,
     {"type": "key", "keycode": 38, "keysym": "0x61", "text": "a", "mods": ["ctrl"], "buffer": "..."}
 
 plus {"type": "ready"} once the window is mapped, focused and exposed. "t_ms" is
-CLOCK_MONOTONIC in ms (same clock as tandem.core.types.now_ms) for latency measurements.
+CLOCK_MONOTONIC in ms (same clock as tezdive.core.types.now_ms) for latency measurements.
 """
 # ruff: noqa: BLE001 - test harness: any failure to open X/fonts just means skip/fallback
 
@@ -74,7 +74,7 @@ def main() -> None:
         event_mask=(X.ExposureMask | X.ButtonPressMask | X.ButtonReleaseMask | X.KeyPressMask
                     | X.StructureNotifyMask),
     )
-    title = "Tandem X11 Probe"
+    title = "TezDive X11 Probe"
     win.set_wm_name(title)
     win.change_property(d.intern_atom("_NET_WM_NAME"), d.intern_atom("UTF8_STRING"), 8,
                         title.encode())

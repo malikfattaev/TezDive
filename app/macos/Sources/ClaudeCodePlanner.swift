@@ -2,9 +2,9 @@ import AppKit
 import SwiftUI
 
 /// "Claude, with Claude Code on this Mac": the Claude Code already signed in here is the planner
-/// (`--planner claude-code:sonnet`), on the user's Claude plan. Tandem never sees a Claude login: it
-/// runs the `claude` command, found here and given to the core as `TANDEM_CLAUDE_BIN`.
-/// Not the "Use Tandem from Claude Code" row (Claude Code driving Tandem over MCP), which stays below.
+/// (`--planner claude-code:sonnet`), on the user's Claude plan. TezDive never sees a Claude login: it
+/// runs the `claude` command, found here and given to the core as `TEZDIVE_CLAUDE_BIN`.
+/// Not the "Use TezDive from Claude Code" row (Claude Code driving TezDive over MCP), which stays below.
 enum ClaudeCLI {
     static let planner = "claude-code:sonnet"
     static let install = URL(string: "https://code.claude.com")!
@@ -66,7 +66,7 @@ enum ClaudeCLI {
     /// `claude` starts with `#!/usr/bin/env node`, and node sits beside it).
     static func environment(_ path: String, _ env: [String: String]) -> [String: String] {
         var env = env
-        env["TANDEM_CLAUDE_BIN"] = path
+        env["TEZDIVE_CLAUDE_BIN"] = path
         let dir = (path as NSString).deletingLastPathComponent
         env["PATH"] = dir + ":" + (env["PATH"] ?? "/usr/bin:/bin")
         return env
@@ -77,7 +77,7 @@ enum ClaudeCLI {
 struct ClaudeCodeService {
     var path: () -> String?
     var locate: (@escaping (String?) -> Void) -> Void
-    /// `tandem check-key claude-code` with that `claude`.
+    /// `tezdive check-key claude-code` with that `claude`.
     var check: (String, @escaping (KeyCheck) -> Void) -> Void
 
     static let live = ClaudeCodeService(
@@ -145,7 +145,7 @@ struct ClaudeCodeDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             if let path = choice.path {
-                ccNote("I’ll ask the Claude Code at \(abbreviated(path)). What it does counts against your Claude plan; nothing to pay Tandem.")
+                ccNote("I’ll ask the Claude Code at \(abbreviated(path)). What it does counts against your Claude plan; nothing to pay TezDive.")
                 HStack(spacing: 8) {
                     Button(choice.check == .checking ? "Checking…" : "Check", action: choice.runCheck)
                         .buttonStyle(PillButton())

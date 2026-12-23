@@ -97,7 +97,7 @@ struct SetupView: View {
 
 /// Where you are in setup: each step named, with done (a tick), now (filled) and next (an empty
 /// ring), joined by a line that fills as you go. A step already done can be opened again.
-/// System accent colour, not Coral: this is the Mac's window, not Tandem's own thing.
+/// System accent colour, not Coral: this is the Mac's window, not TezDive's own thing.
 struct Stepper: View {
     let step: SetupStep
     var revisit: (SetupStep) -> Void = { _ in }
@@ -187,7 +187,7 @@ private struct Heading: View {
     }
 }
 
-/// Tandem's own words in a step.
+/// TezDive's own words in a step.
 private struct Voice: View {
     let text: String
     var quiet = false
@@ -206,7 +206,7 @@ private struct Voice: View {
 private struct HelloStep: View {
     var body: some View {
         VStack(spacing: 18) {
-            Heading(title: "Hello, I’m Tandem.", icon: 112)
+            Heading(title: "Hello, I’m TezDive.", icon: 112)
             VStack(spacing: 10) {
                 Voice("Say what you want. I click and type in your own apps, and I start while you’re still talking.", centred: true)
                 Voice("Move the mouse and I stop. Before I send, pay or delete anything, I count down from 10: say “no” to stop me.", quiet: true, centred: true)
@@ -223,7 +223,7 @@ private struct AIStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Heading(title: "Who does the thinking?", subtitle: "Tandem needs an AI behind it. Pick one.")
+            Heading(title: "Who does the thinking?", subtitle: "TezDive needs an AI behind it. Pick one.")
             RowGroup {
                 ChatGPTRow(model: model).id("chatgpt")
                 ForEach(Provider.ais) { p in
@@ -273,7 +273,7 @@ private struct ChatGPTRow: View {
 
     var body: some View {
         let chosen = model.chatGPTSelected
-        ChoiceRow(title: "ChatGPT", subtitle: "Use your ChatGPT plan. No key, nothing to pay Tandem",
+        ChoiceRow(title: "ChatGPT", subtitle: "Use your ChatGPT plan. No key, nothing to pay TezDive",
                   chosen: chosen, small: !chosen, choose: model.chooseChatGPT,
                   side: {
                       if model.chatGPT == .signedIn { Tick().accessibilityHidden(false).accessibilityLabel("Signed in") } else if !chosen {
@@ -429,14 +429,14 @@ private struct PermissionsStep: View {
                     .accessibilityElement(children: .combine)
                 } else if reopen {
                     note("macOS wants me to close and open again for this one. We’ll come back to this page.")
-                    main("Reopen Tandem", model.onReopen)
+                    main("Reopen TezDive", model.onReopen)
                 } else if model.asked.contains(p) {
-                    note("macOS only asks once, so now it’s a switch in System Settings. Find Tandem in the list and turn it on. The tick here appears as soon as you do.")
+                    note("macOS only asks once, so now it’s a switch in System Settings. Find TezDive in the list and turn it on. The tick here appears as soon as you do.")
                     SwitchHint()
                     HStack(spacing: 8) {
                         main("Open System Settings") { model.services.openPermissionPage(p) }
                         if p == .screenRecording {  // macOS may not tell a running app that it was switched on
-                            Button("It’s on. Reopen Tandem", action: model.onReopen).buttonStyle(PillButton())
+                            Button("It’s on. Reopen TezDive", action: model.onReopen).buttonStyle(PillButton())
                         }
                     }
                 } else {
@@ -463,7 +463,7 @@ private struct SwitchHint: View {
             if let icon = Theme.appIcon {
                 Image(nsImage: icon).resizable().frame(width: 26, height: 26)
             }
-            Text("Tandem").font(.system(size: 13)).foregroundStyle(Theme.text)
+            Text("TezDive").font(.system(size: 13)).foregroundStyle(Theme.text)
             Spacer()
             SwitchPicture(on: true)
         }
@@ -539,7 +539,7 @@ private struct TryStep: View {
                 }
             case .noCore:
                 Heading(title: "Not quite")
-                Voice("I couldn’t get started. If trying again doesn’t help, open Tandem again from your Applications folder.",
+                Voice("I couldn’t get started. If trying again doesn’t help, open TezDive again from your Applications folder.",
                       centred: true)
                     .frame(width: 440)
                 HStack(spacing: 8) {
@@ -559,7 +559,7 @@ private struct TryStep: View {
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.group))
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     RoundedRectangle(cornerRadius: 1).fill(Theme.coral).frame(width: 2, height: 14).offset(y: 2)
-                        .accessibilityHidden(true)  // the caret, in Tandem's coral as on the screen
+                        .accessibilityHidden(true)  // the caret, in TezDive's coral as on the screen
                     Voice(progress, quiet: true)
                 }
                 .padding(.top, 4)
