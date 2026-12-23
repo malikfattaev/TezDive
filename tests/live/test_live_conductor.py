@@ -352,3 +352,18 @@ async def test_spoken_moves_press_keys_and_right_alone_needs_something_to_steer(
     await conductor.on_event(ActionStarted(Action(ActionKind.KEY, text="up")))
     assert await conductor.hear("left, down") == "move"
     assert agent.calls == [("stop",), ("steer", "left, down")]
+
+
+async def test_the_sound_does_not_wait_for_the_task_under_way():
+    from tezdive.decide.router import RuleRouter
+
+    c, agent, _gate, _said = make(running="write an email in Gmail")
+    agent.conversation, agent.router, done = True, RuleRouter("macos"), []
+
+    async def beside(actions):
+        done.extend(actions)
+
+    agent.beside = beside
+    assert await c.hear("сделай потише") == "did" and await c.hear("поставь на паузу") == "did"
+    assert [a.kind for a in done] == [ActionKind.VOLUME, ActionKind.PLAYBACK]
+    assert not c.queue and agent.calls == []  # the email goes on being written

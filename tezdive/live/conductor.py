@@ -37,7 +37,7 @@ from ..core.events import (
     TaskStatus,
 )
 from ..core.interfaces import ChatMessage, Planner
-from ..core.types import Action, ActionKind, now_ms
+from ..core.types import SOUND, Action, ActionKind, now_ms
 from ..decide.router import moves_in, names_known_to_rules
 from ..decide.runner import is_stop_phrase
 from ..overlay.bridge import describe
@@ -434,7 +434,7 @@ class Conductor:
         elif decision in ("next", "queue"):
             step.text = arg
             self._mark(step, "waiting")
-        elif decision in ("dismiss", "approve", "continue"):
+        elif decision in ("dismiss", "approve", "continue", "did"):
             self._mark(step, "done")
         elif was != "plain":
             self._mark(step, "plain")
@@ -630,7 +630,7 @@ class Conductor:
         finished: not typing (more words may follow), nor keys that send, delete or close, nor
         opening something not known to exist ("open the last", of "open the last message")."""
         actions = self._route(clause)
-        if actions and all(a.kind in (ActionKind.VOLUME, ActionKind.PLAYBACK) for a in actions):
+        if actions and all(a.kind in SOUND for a in actions):
             return True  # ("ещё потише" begins with no verb)
         if len(clause.split()) < 2 or not is_command(clause) and not moves_in(clause):
             return False
@@ -772,7 +772,12 @@ class Conductor:
             # One conversation: hand the words to the planner that is doing the work. It knows
             # what it is in the middle of, so it can tell a correction from a question from a
             # new request better than a second model guessing from outside, and a second.
-            if self._routable(text):
+            actions = self._route(text)
+            beside = getattr(self.agent, "beside", None)
+            if actions and beside is not None and all(a.kind in SOUND for a in actions):
+                await beside(actions)  # the sound is no part of the task: it need not wait for it
+                return "did", text
+            if actions:
                 self._enqueue(text)  # one key press: do it right after the current step
                 return "next", text
             if is_correction(text):

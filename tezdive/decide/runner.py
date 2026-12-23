@@ -78,6 +78,7 @@ from ..core.protocol import (
     without_typed,
 )
 from ..core.types import (
+    SOUND,
     Action,
     ActionKind,
     ActionResult,
@@ -1422,7 +1423,7 @@ class TaskRunner:
         result.action_id = result.action_id or aid
         self._publish(ActionFinished(action, result))
         self.steps += 1
-        if result.ok and k in (ActionKind.VOLUME, ActionKind.PLAYBACK):
+        if result.ok and k in SOUND:
             return _Exec(True, f"ok: {line}")  # nothing on the screen to wait for
         self._unchecked = self._unchecked or k in _BY_HAND
         # 5. settle: the next line is checked against the tree as it is now

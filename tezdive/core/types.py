@@ -173,6 +173,9 @@ class ActionKind(str, Enum):
     DONE = "done"  # task finished
 
 
+SOUND = frozenset({ActionKind.VOLUME, ActionKind.PLAYBACK})  # no window is touched, nothing to look at after
+
+
 @dataclass
 class Target:
     """Where an action lands. Exactly one of element / point / description is set."""

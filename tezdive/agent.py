@@ -38,7 +38,7 @@ from .core.interfaces import (
     TaskOutcome,
 )
 from .core.platform import Platform
-from .core.types import ActionKind, Risk, now_ms
+from .core.types import Action, ActionKind, Risk, now_ms
 
 log = logging.getLogger("tezdive.agent")
 
@@ -269,6 +269,12 @@ class Agent(AgentControl):
         if running is not None:
             runner = await self._runner_of(running)
             if runner is not None and hasattr(runner, "add") and await runner.add(text):
+    async def beside(self, actions: list[Action]) -> None:
+        """Do these at once, whatever else is running: for what touches no window (the sound)."""
+        for action in actions:
+            self.bus.publish(ActionStarted(action))
+            self.bus.publish(ActionFinished(action, await self.platform.perform(action, None)))
+
                 self._told(text)
                 return
         await self.steer(text)
