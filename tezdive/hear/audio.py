@@ -22,7 +22,7 @@ import math
 import sys
 import wave
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -335,13 +335,3 @@ class HelperMicSource(AudioSource):
                 proc.terminate()
                 with contextlib.suppress(Exception):
                     await asyncio.wait_for(proc.wait(), 2.0)
-
-
-def frames_from(chunks: Iterable[bytes], *, start_ms: float = 0.0, sample_rate: int = SAMPLE_RATE) -> list[AudioFrame]:
-    """Wrap raw PCM chunks as consecutive AudioFrames (handy in tests)."""
-    out, t = [], start_ms
-    for c in chunks:
-        f = AudioFrame(c, t, sample_rate)
-        out.append(f)
-        t = f.end_ms
-    return out

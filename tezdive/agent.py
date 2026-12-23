@@ -181,10 +181,6 @@ class Agent(AgentControl):
         request brings the last of it along, in case that refers to it."""
         self._overheard.append((now_ms(), text.strip()[:200]))
 
-    def new_session(self) -> None:
-        """Forget the conversation so far (the next request starts a new one)."""
-        self._session = None
-
     def _told(self, text: str) -> None:
         """The user's own words, which a recipient on a countdown must come from."""
         heard = getattr(self.safety, "heard_from_user", None)
@@ -269,15 +265,15 @@ class Agent(AgentControl):
         if running is not None:
             runner = await self._runner_of(running)
             if runner is not None and hasattr(runner, "add") and await runner.add(text):
+                self._told(text)
+                return
+        await self.steer(text)
+
     async def beside(self, actions: list[Action]) -> None:
         """Do these at once, whatever else is running: for what touches no window (the sound)."""
         for action in actions:
             self.bus.publish(ActionStarted(action))
             self.bus.publish(ActionFinished(action, await self.platform.perform(action, None)))
-
-                self._told(text)
-                return
-        await self.steer(text)
 
     async def draft(self, text: str, *, correction: bool = False) -> bool:
         """The words of a request that is still being spoken. Only what is harmless is done

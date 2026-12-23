@@ -47,18 +47,6 @@ def cg_resize(image: Any, w: int, h: int) -> Any:
     return Q.CGBitmapContextCreateImage(ctx)
 
 
-def cg_png(image: Any) -> bytes:
-    Q = _quartz()
-    from Foundation import NSMutableData
-
-    data = NSMutableData.data()
-    dest = Q.CGImageDestinationCreateWithData(data, "public.png", 1, None)
-    Q.CGImageDestinationAddImage(dest, image, None)
-    if not Q.CGImageDestinationFinalize(dest):
-        raise RuntimeError("PNG encoding failed")
-    return bytes(data)
-
-
 def cg_jpeg(image: Any, quality: float = 0.8) -> bytes:
     """What the planner gets: a fifth of the size of a PNG, so it is sent that much sooner."""
     Q = _quartz()

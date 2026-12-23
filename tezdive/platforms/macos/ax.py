@@ -412,7 +412,3 @@ class AXSource:
 
     def is_focused(self, node: Any) -> bool:
         return bool(self._copy(node, "AXFocused"))
-
-    def read_value(self, node: Any) -> str | None:
-        v = self._copy(node, "AXValue")
-        return str(v) if isinstance(v, str) else None

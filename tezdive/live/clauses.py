@@ -217,11 +217,6 @@ class ClauseCutter:
         self.given.append(step)
         self.spans.append(self._span(raw, self._done))
 
-    @property
-    def open_from(self) -> int:
-        """Where the words that have not been handed out begin."""
-        return self._done
-
     def _take(self, rest: str, upto: int) -> None:
         self._done += len(rest[:upto].split())
 
