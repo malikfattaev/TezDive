@@ -1,5 +1,4 @@
-"""What the strip says: each step as something being done, and trouble in plain words.
-In English; russian.py turns it into what is shown."""
+"""What the strip says: each step as something being done, and trouble in plain words."""
 
 from __future__ import annotations
 

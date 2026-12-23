@@ -36,7 +36,7 @@ import objc
 import Quartz
 from PyObjCTools import AppHelper
 
-from .. import russian, style
+from .. import style
 from ..place import blockers, choose_home, homes, label_place, over, ring, seat
 from ..style import Card
 from .draw import (
@@ -781,7 +781,7 @@ class Overlay:
         self._sit()
         self.flower.set_listening(self.on)
         self.flower.show()
-        text = russian.say(style.short_answer(msg, fits=self._answer_fits(msg)))
+        text = style.short_answer(msg, fits=self._answer_fits(msg))
         if not text:
             self.pill.hide(0.1 if self.still else 0.25)
             return
@@ -816,7 +816,7 @@ class Overlay:
     def _draw_card(self, same: bool) -> None:
         msg = self.msg
         fits = self._answer_fits(msg) if msg.get("state") == "answer" else True
-        spec = russian.card(style.card(msg, answer_fits=fits))
+        spec = style.card(msg, answer_fits=fits)
         key = (msg.get("state"), msg.get("ref"), msg.get("n"), msg.get("phase"))
         if spec is None or key == self._dismissed:
             self.card_spec = None
@@ -862,7 +862,7 @@ class Overlay:
                 sheet.text(ln, side, y + 10, 15, 600, c["text"])
                 y += 20
         if spec.body:
-            more = "… ещё"
+            more = "… more"
             lines = wrap(spec.body, inner, 15, 400, most=style.ANSWER_LINES, more=more)
             for i, ln in enumerate(lines):
                 if i == len(lines) - 1 and ln.endswith(more) and len(lines) == style.ANSWER_LINES:
@@ -880,7 +880,7 @@ class Overlay:
             y += 6
             label_w = max(width_of(a, 13, 400) for a, _b in spec.facts) + 12
             for label, value in spec.facts:
-                main = label in ("Кому", "Копия", "Скрытая копия", "Сумма")
+                main = label in ("To", "Cc", "Bcc", "Amount")
                 sheet.text(label, side, y + 9, 13, 400, c["text2"])
                 for ln in wrap(value, inner - label_w, 13, 600 if main else 400):
                     sheet.text(ln, side + label_w, y + 9, 13, 600 if main else 400, c["text"])
@@ -1164,7 +1164,7 @@ class Overlay:
 
     def _announce(self, msg: dict[str, Any]) -> None:
         """For VoiceOver (says nothing when it is off). Steps and their own words are not read."""
-        text = russian.say(style.announcement(msg))
+        text = style.announcement(msg)
         if not text or self.card.win is None:
             return
         AppKit.NSAccessibilityPostNotificationWithUserInfo(
@@ -1332,7 +1332,7 @@ class Overlay:
                 self.show_outline(x, y, w, h, hold=True)
         else:
             x, y, w, h = self.w / 2, self.menu_h + 200, 0.0, 0.0
-        tag, tw, th = self._glass_tag(text, above=f"Шаг {msg.get('step')}" if msg.get("step") else "",
+        tag, tw, th = self._glass_tag(text, above=f"Step {msg.get('step')}" if msg.get("step") else "",
                                       size=13, weight=500)
         left = min(max(8.0, x + w - tw + 4 if x > self.w / 2 else x - 4), self.w - tw - 8)
         below = y + h + 8 + 4 + th < self.h - 8

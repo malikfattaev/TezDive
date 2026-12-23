@@ -190,8 +190,8 @@ class Flower:
         b = _Hand.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, side, side))
         b.setTransparent_(True)
         b.setBordered_(False)
-        b.setTitle_("Слушать")
-        b.setAccessibilityLabel_("Слушать")
+        b.setTitle_("Listen")
+        b.setAccessibilityLabel_("Listen")
         b.on_press, b.on_hover = self._pressed, self._hover
         b.setTarget_(b)
         b.setAction_("pressed:")
@@ -269,7 +269,7 @@ class Flower:
             self.listening = on
             self._show_button()
         if self.win is not None:
-            self.button.setAccessibilityLabel_("Пауза" if on else "Слушать")
+            self.button.setAccessibilityLabel_("Pause" if on else "Listen")
 
     def set_mood(self, mood: str) -> None:
         self._token += 1
