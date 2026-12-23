@@ -61,22 +61,20 @@ class GigaamTranscriber(Transcriber):
     0.1 s, so it is decoded again and again while it is being said. English names come out as they
     sound ("Атакс"): core/russian.py finds the program, and the planner knows that names may be off."""
 
-    def __init__(self, threads: int = 4) -> None:
-        self.threads = threads  # more is barely faster, and the Mac has other things to do
+    def __init__(self, threads: int = 2) -> None:
+        self.threads = threads  # more is a little faster, and costs more in all
         self._model: Any = None
         self._lock = threading.Lock()
 
     def _load(self) -> Any:
         if self._model is None:
             import onnx_asr
-            from onnxruntime import SessionOptions
 
-            from .models import SPEECH, folder
+            from .models import SPEECH, folder, session_options
 
-            options = SessionOptions()
-            options.intra_op_num_threads = self.threads
             self._model = onnx_asr.load_model("gigaam-v3-e2e-rnnt", folder(SPEECH), quantization="int8",
-                                              sess_options=options, providers=["CPUExecutionProvider"])
+                                              sess_options=session_options(self.threads),
+                                              providers=["CPUExecutionProvider"])
         return self._model
 
     def transcribe(self, pcm: bytes, *, final: bool = True, prompt: str = "") -> str:

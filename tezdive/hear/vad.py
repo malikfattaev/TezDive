@@ -151,15 +151,13 @@ class SileroVad(SmoothedVad):
         self._context: Any = None
 
     def _load(self) -> Any:
-        from onnxruntime import InferenceSession, SessionOptions
+        from onnxruntime import InferenceSession
 
-        from .models import VOICE, folder
+        from .models import VOICE, folder, session_options
 
-        options = SessionOptions()
-        options.intra_op_num_threads = 1
         found = folder(VOICE)
         assert found is not None
-        return InferenceSession(str(found / "onnx/model.onnx"), options, providers=["CPUExecutionProvider"])
+        return InferenceSession(str(found / "onnx/model.onnx"), session_options(1), providers=["CPUExecutionProvider"])
 
     def warm(self) -> None:
         self._model = self._model or self._load()

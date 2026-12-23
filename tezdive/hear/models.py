@@ -5,6 +5,7 @@ revision, into the usual Hugging Face cache; after that no network is used."""
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 SPEECH = ("istupakov/gigaam-v3-onnx", "7f6d12bba540bd0b3bb1c198ad18d7e5b0f043c2",
           ("config.json", "v3_e2e_rnnt_*.int8.onnx", "v3_e2e_rnnt_vocab.txt"))
@@ -31,3 +32,15 @@ def folder(model: Model, *, download: bool = True) -> Path | None:
 
 def ready() -> bool:
     return all(folder(m, download=False) is not None for m in (SPEECH, VOICE))
+
+
+def session_options(threads: int) -> Any:
+    """For a model that runs a moment, many times a second: its threads sleep in between. By default
+    they wait for the next run in a busy loop, which costs as much processor time as the work."""
+    from onnxruntime import SessionOptions
+
+    options = SessionOptions()
+    options.intra_op_num_threads = threads
+    for pool in ("intra_op", "inter_op"):
+        options.add_session_config_entry(f"session.{pool}.allow_spinning", "0")
+    return options

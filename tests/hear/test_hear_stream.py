@@ -89,6 +89,14 @@ async def test_partial_cadence_follows_interval():
     assert all(390 <= s <= 450 for s in steps), steps
 
 
+async def test_partials_come_less_often_in_a_long_monologue():
+    tx = FakeTranscriber({440: TEXT}, words_per_second=4)
+    await run(S(300) + synth.tone(8000, 440) + S(800), tx, inline=True, partial_interval_ms=240, partial_share=0.15)
+    durs = [c.duration_ms for c in tx.calls if not c.final]
+    steps = [b - a for a, b in itertools.pairwise(durs)]
+    assert steps[0] <= 270 and steps[-1] >= 900
+
+
 async def test_speculative_final_is_reused_at_endpoint():
     tx = FakeTranscriber({440: TEXT})
     sp, evs = await run(S(300) + synth.tone(1500, 440) + S(800), tx, inline=True)

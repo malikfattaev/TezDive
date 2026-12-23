@@ -7,7 +7,8 @@ Per utterance:
   * Onset: the VAD switches on; `preroll_ms` of audio from before the onset is kept so
     the first phoneme isn't clipped. An utterance only counts once it has
     `min_speech_ms` of voiced audio (filters clicks and coughs).
-  * Partials: every `partial_interval_ms` of audio while speaking, if the transcriber is
+  * Partials: every `partial_interval_ms` of audio while speaking (less often in a long
+    monologue: a command is short, and each partial decodes it all again), if the transcriber is
     idle (latest-wins: never queue partials behind each other), the uncommitted audio
     is transcribed and SpeechPartial(text = whole utterance so far) is published if the
     text changed. Its `stable` part is what two decodes in a row agree on, or all of it once a
@@ -51,7 +52,8 @@ from .vad import EnergyVad, Vad
 @dataclass
 class SpeechConfig:
     endpoint_ms: float = 500.0  # silence that ends an utterance
-    partial_interval_ms: float = 400.0  # audio time between partial launches
+    partial_interval_ms: float = 400.0  # audio time between partial launches, at least
+    partial_share: float = 0.15  # and at least this part of the audio they decode again
     min_speech_ms: float = 150.0  # voiced audio before an utterance counts
     preroll_ms: float = 240.0  # audio kept from before the VAD onset
     tail_ms: float = 150.0  # audio kept after the speech end for the final decode
@@ -271,7 +273,7 @@ class StreamingSpeech(SpeechSource):
                 await self._launch_partial(utt, final_quality=True)
             return
         if (
-            now_audio - utt.last_launch_ms >= cfg.partial_interval_ms
+            now_audio - utt.last_launch_ms >= max(cfg.partial_interval_ms, cfg.partial_share * utt.uncommitted_ms())
             and utt.voiced_end_ms > utt.last_launch_voiced_end
         ):
             await self._launch_partial(utt, final_quality=False)
