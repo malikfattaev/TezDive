@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 import os
 import re
 import subprocess
@@ -16,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+log = logging.getLogger(__name__)
 _APP_FOLDERS = ("/Applications/", "/System/Applications/", str(Path.home() / "Applications") + "/")
 
 
@@ -203,10 +205,11 @@ def _stdin_lines() -> asyncio.Queue[str]:
 
 
 async def _control(rt: LiveRuntime, stop: asyncio.Event) -> None:
-    """Commands from the app that started us, one word per line on stdin: toggle, quit."""
+    """Commands from the app that started us, one word per line on stdin: toggle, check, quit."""
     from ..core.events import HotkeyPressed
 
     lines = _stdin_lines()
+    check: asyncio.Task[None] | None = None
     while True:
         raw = await lines.get()
         word = raw.strip().lower()
@@ -215,6 +218,25 @@ async def _control(rt: LiveRuntime, stop: asyncio.Event) -> None:
             return
         if word == "toggle":
             rt.agent.bus.publish(HotkeyPressed("toggle"))
+        if word == "check" and (check is None or check.done()):
+            check = asyncio.create_task(_check(rt))
+
+
+async def _check(rt: LiveRuntime) -> None:
+    """The check (see tezdive/bench), with listening off while it runs: it is not to hear the room."""
+    from ..bench import run
+    from ..core.events import AgentSaid
+
+    listening = rt.mode.on
+    await rt.mode.turn_off()
+    try:
+        report = await run(rt.agent, spend=os.environ.get("TEZDIVE_SPEND"))
+        rt.agent.bus.publish(AgentSaid(report.summary()))
+    except Exception:  # it is an extra: listening must come back whatever went wrong in it
+        log.exception("the check failed")
+    finally:
+        if listening:
+            await rt.mode.turn_on()
 
 
 async def _quit_button(rt: LiveRuntime, stop: asyncio.Event, *, control: bool) -> None:
