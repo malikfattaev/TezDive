@@ -37,7 +37,7 @@ _WORDS = {
     "I can't read who this goes to. Check it in the window.": "Не вижу, кому это уйдёт. Проверь в окне.",
     "I can't read the amount. Check it in the window.": "Не вижу сумму. Проверь в окне.",
     # trouble
-    "No AI is connected.": "Нет ключа API.", "Choose one in TezDive's settings.": "Добавь его: меню TezDive, «Ключ и разрешения».",
+    "No AI is connected.": "Нет ключа API.", "Choose one in TezDive's settings.": "Добавь его: значок TezDive, «Настройки».",
     "The AI stopped answering.": "Нет ответа от ИИ.", "It may be them, not you.": "Похоже, сбой у них, не у тебя.",
     "Want me to try again?": "Попробовать ещё раз?", "Try again": "Ещё раз", "I couldn't finish that.": "Не получилось.",
     "Tell me another way to do this, or try again.": "Скажи, как сделать иначе, или попробуй ещё раз.",
