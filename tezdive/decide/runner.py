@@ -201,7 +201,8 @@ _COMES_UP_MS = 500  # how long what it brings up may take to appear
 _MOST_LOOKS = 3  # at what one request led to
 _LOOK = ("You wrote done before seeing what your last command led to; this is the screen now. If something they asked for "
          "is not finished (a question waits for its button, a click missed, text went to the wrong place), finish it. If "
-         "it is, write done again and nothing else. Never repeat what may have worked: if the list does not tell, "
+         "it is, write done again and nothing else. Never repeat what may have worked (a page still loading keeps its "
+         "old title): if the list does not tell, "
          "ask for the screenshot first.")
 _ENTER_KEY = re.compile(r"(?:^|\+)(?:enter|return)$", re.IGNORECASE)
 _EARLY_FOR_MS = 4000.0  # after the last word heard, only what was said to its end is acted on
