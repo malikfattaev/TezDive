@@ -180,6 +180,19 @@ async def _control(rt: LiveRuntime, stop: asyncio.Event) -> None:
             rt.agent.bus.publish(HotkeyPressed("toggle"))
 
 
+async def _quit_button(rt: LiveRuntime, stop: asyncio.Event, *, control: bool) -> None:
+    """The stop in the flower on the screen ends TezDive, and the app that started us with it."""
+    from ..core.events import StripClicked
+
+    q = rt.agent.bus.subscribe(StripClicked)
+    while (await q.get()).do != "quit":
+        pass
+    if control:
+        sys.stdout.write(json.dumps({"t": "quit"}) + "\n")
+        sys.stdout.flush()
+    stop.set()
+
+
 async def _report(rt: LiveRuntime) -> None:
     """State for the app, one JSON object per line on stdout. "hearing" is sent while words come
     in; the state from before follows when they end. "timing", once for a request made while
@@ -278,7 +291,9 @@ async def run_live(*, start_on: bool = True, control: bool = False, **kwargs: An
     rt = await build_live(on_line=line, **kwargs)
     line("double-tap Right Option to turn listening on or off; Ctrl-C to quit")
     stop = asyncio.Event()
-    side = [asyncio.create_task(_control(rt, stop)), asyncio.create_task(_report(rt))] if control else []
+    side = [asyncio.create_task(_quit_button(rt, stop, control=control))]
+    if control:
+        side += [asyncio.create_task(_control(rt, stop)), asyncio.create_task(_report(rt))]
     main = asyncio.create_task(rt.mode.run(start_on=start_on))
     waiter = asyncio.create_task(stop.wait())
     problem: BaseException | None = None

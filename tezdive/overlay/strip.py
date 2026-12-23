@@ -6,7 +6,7 @@ way, a question, a request for a yes...) and `message()` picks what matters most
     a countdown  >  needs a yes  >  a question  >  a notice  >  the step
 
 What the user says is never shown: they know what they said. The last few answers are kept for
-the history that opens when the pointer rests on the capsule.
+the history that opens when the pointer rests on the flower.
 """
 
 from __future__ import annotations
@@ -254,6 +254,11 @@ class Strip:
                       hold=0.0 if t.get("buttons") else 10.0)
 
     # ------------------------------------------------------------ what to show
+    @property
+    def mood(self) -> str:
+        """The flower's colour. Their voice comes first: it shows that they are heard."""
+        return "hearing" if self.on and self.speaking else "working" if self.busy else "idle"
+
     def message(self) -> dict[str, Any]:
         """The strip as one message: everything it shows, so any message can be skipped."""
         out: dict[str, Any] = {"t": "strip", "on": self.on}

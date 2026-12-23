@@ -15,7 +15,6 @@ from tezdive.core.events import (
     NeedsConfirmation,
     SpeechFinal,
     SpeechPartial,
-    StopRequested,
     StripClicked,
     TaskStatus,
     Trouble,
@@ -451,19 +450,19 @@ def test_answers_are_kept_for_the_history():
     assert [m for m in sink.sent if m["t"] == "history"][-1]["items"] == []
 
 
-async def test_the_stop_button_stops_and_the_countdown_buttons_come_back_as_clicks():
+async def test_the_flowers_stop_and_the_countdown_buttons_come_back_as_clicks():
     import sys
 
     helper = ("import sys, json\n"
-              "print(json.dumps({'t':'click','do':'stop'}), flush=True)\n"
+              "print(json.dumps({'t':'click','do':'quit'}), flush=True)\n"
               "print(json.dumps({'t':'click','do':'go_now','ref':'t1'}), flush=True)\n"
               "for l in sys.stdin:\n    if json.loads(l)['t'] == 'quit': break\n")
     bus = EventBus()
-    clicks, stops = bus.subscribe(StripClicked), bus.subscribe(StopRequested)
+    clicks = bus.subscribe(StripClicked)
     proc = OverlayProcess(bus, argv=[sys.executable, "-c", helper])
     await proc.start()
     try:
-        assert (await asyncio.wait_for(stops.get(), 5)).reason == "overlay"
+        assert (await asyncio.wait_for(clicks.get(), 5)).do == "quit"
         ev = await asyncio.wait_for(clicks.get(), 5)
         assert (ev.do, ev.ref) == ("go_now", "t1")
     finally:
@@ -475,6 +474,26 @@ def test_looking_at_the_screen_shows_nothing_but_saving_one_is_said():
     from tezdive.overlay.wording import describe
     assert describe(Action(ActionKind.SCREENSHOT, text="")) == ""
     assert describe(Action(ActionKind.SCREENSHOT, text="desktop")) == "Saving a screenshot"
+
+
+# ---------------------------------------------------------------- the flower
+def test_the_flower_is_blue_while_it_hears_and_green_while_it_works():
+    sink = Sink()
+    bridge = OverlayBridge(EventBus(), sink)
+    moods = lambda: [m["mood"] for m in sink.sent if m["t"] == "mood"]
+    bridge.handle(LiveState("listening"))
+    assert moods() == []  # grey from the start
+    bridge.handle(SpeechPartial("открой", 1))
+    bridge.handle(SpeechPartial("открой заметки", 1))
+    assert moods() == ["hearing"]
+    bridge.handle(TaskStatus("t1", "running", "открой заметки"))
+    bridge.handle(SpeechFinal("открой заметки", 1))
+    assert moods() == ["hearing", "working"]
+    bridge.handle(SpeechPartial("и ещё", 2))  # it hears them while it works
+    bridge.handle(SpeechFinal("и ещё", 2))
+    assert moods()[-2:] == ["hearing", "working"]
+    bridge.handle(TaskStatus("t1", "done", ""))
+    assert moods()[-1] == "idle"
 
 
 # ---------------------------------------------------------------- the pointer

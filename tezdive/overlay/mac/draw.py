@@ -1,12 +1,10 @@
-"""Drawing pieces of the overlay: text, TezDive's two
-pointers, the orb, glass, buttons. Layers only; where they go is in window.py and place.py.
+"""Drawing pieces of the overlay: text, TezDive's pointer, glass, buttons. Layers only; where they go is in window.py and place.py.
 
 `Sheet` lays things out with y running down from the top (as the boards do) and turns that into
 layer frames once the height is known. macOS only; never imported by tests in-process."""
 
 from __future__ import annotations
 
-import math
 from functools import lru_cache
 from typing import Any
 
@@ -14,7 +12,7 @@ import AppKit
 import objc
 import Quartz
 
-from ..style import POINTER, REAR_FROM, REAR_SHIFT, SOFT_CORNER, SOFT_POINTER
+from ..style import SOFT_CORNER, SOFT_POINTER
 
 MARKER_FIELD, MARKER = 42, 0x54414E44  # kCGEventSourceUserData of the events TezDive itself makes
 DEAD_S = 0.4  # buttons do nothing for this long: a click meant for the app beneath
@@ -121,17 +119,19 @@ def settle() -> Any:
 
 
 class moving:
-    """Layer changes inside take this long (0: at once)."""
+    """Layer changes inside take this long (0: at once). `gently`: for light and colour, which look
+    like a flash when they start fast."""
 
-    def __init__(self, seconds: float) -> None:
-        self.s = seconds
+    def __init__(self, seconds: float, *, gently: bool = False) -> None:
+        self.s, self.gently = seconds, gently
 
     def __enter__(self) -> None:
         Quartz.CATransaction.begin()
         Quartz.CATransaction.setDisableActions_(self.s <= 0)
         if self.s > 0:
             Quartz.CATransaction.setAnimationDuration_(self.s)
-            Quartz.CATransaction.setAnimationTimingFunction_(settle())
+            Quartz.CATransaction.setAnimationTimingFunction_(
+                Quartz.CAMediaTimingFunction.functionWithName_("easeInEaseOut") if self.gently else settle())
 
     def __exit__(self, *exc: object) -> None:
         Quartz.CATransaction.commit()
@@ -180,18 +180,7 @@ class Sheet:
         return root
 
 
-# ------------------------------------------------------------ the two pointers
-def _pointer_path(scale: float, dx: float, dy: float, box: float) -> Any:
-    """The pointer on its 24 grid, drawn into a `box`-sized layer the way the boards' SVG does
-    (viewBox -2 -2 26 26), in layer coordinates (y up)."""
-    path = Quartz.CGPathCreateMutable()
-    for i, (x, y) in enumerate(POINTER):
-        put = Quartz.CGPathMoveToPoint if i == 0 else Quartz.CGPathAddLineToPoint
-        put(path, None, (x + dx + 2) * scale, box - (y + dy + 2) * scale)
-    Quartz.CGPathCloseSubpath(path)
-    return path
-
-
+# ------------------------------------------------------------ the pointer
 def _soft_path(scale: float, box: float) -> Any:
     """SOFT_POINTER on the same grid, its corners rounded; the tip stays a little sharper."""
     pts = [((x + 2) * scale, box - (y + 2) * scale) for x, y in SOFT_POINTER]
@@ -222,79 +211,6 @@ def screen_pointer(box: float, pose: str, c: dict[str, Colour]) -> Any:
     arrow.setShadowRadius_(3.0)
     arrow.setShadowOffset_(Quartz.CGSizeMake(0, -1.5))
     layer.addSublayer_(arrow)
-    return layer
-
-
-def pointer_layer(box: float, pose: str, c: dict[str, Colour], *, rear: bool | None = None) -> Any:
-    """TezDive's pointer in a `box`-square layer: accent, a 1.5 white edge and a soft shadow; your
-    pointer outlined behind it when the pointer is 18 or taller (`rear` forces it). Poses:
-    normal | hollow (you took over: outline only) | fallen (trouble: tipped over)."""
-    s = box / 26.0
-    layer = Quartz.CALayer.layer()
-    layer.setBounds_(Quartz.CGRectMake(0, 0, box, box))
-    if rear if rear is not None else box >= REAR_FROM:
-        back = Quartz.CAShapeLayer.layer()
-        back.setPath_(_pointer_path(s, *REAR_SHIFT, box))
-        back.setFillColor_(None)
-        back.setStrokeColor_(col(c["accent"], 0.6))
-        back.setLineWidth_(1.4 * s)
-        back.setLineJoin_("round")
-        layer.addSublayer_(back)
-    front = Quartz.CAShapeLayer.layer()
-    front.setPath_(_pointer_path(s, 0, 0, box))
-    front.setLineJoin_("round")
-    if pose == "hollow":
-        front.setFillColor_(col((1, 1, 1), 0.9))
-        front.setStrokeColor_(col(c["accent"]))
-        front.setLineWidth_(1.6 * s)
-    else:
-        front.setFillColor_(col(c["accent"]))
-        front.setStrokeColor_(col((1, 1, 1)))
-        front.setLineWidth_(1.5 * s)
-    front.setShadowColor_(col((0, 0, 0)))
-    front.setShadowOpacity_(0.3)
-    front.setShadowRadius_(1.5 * max(1.0, s) / 2)
-    front.setShadowOffset_(Quartz.CGSizeMake(0, -1))
-    layer.addSublayer_(front)
-    if pose == "fallen":
-        layer.setAffineTransform_(Quartz.CGAffineTransformMakeRotation(math.radians(38)))
-    return layer
-
-
-def orb(size: float, pose: str, c: dict[str, Colour]) -> Any:
-    """The round glass chip with TezDive's pointer in it (0.2)."""
-    layer = Quartz.CALayer.layer()
-    layer.setBounds_(Quartz.CGRectMake(0, 0, size, size))
-    chip = Quartz.CALayer.layer()
-    chip.setFrame_(Quartz.CGRectMake(0, 0, size, size))
-    chip.setCornerRadius_(size / 2)
-    chip.setBackgroundColor_(col(c["orb"]))
-    chip.setBorderColor_(col(c["orbEdge"]))
-    chip.setBorderWidth_(0.5)
-    chip.setShadowColor_(col((0, 0, 0)))
-    chip.setShadowOpacity_(0.14)
-    chip.setShadowRadius_(6.0)
-    chip.setShadowOffset_(Quartz.CGSizeMake(0, -4))
-    chip.setShadowPath_(Quartz.CGPathCreateWithEllipseInRect(Quartz.CGRectMake(0, 0, size, size), None))
-    layer.addSublayer_(chip)
-    inner = size * (12.0 / 23.0)
-    p = pointer_layer(inner, pose, c, rear=False)
-    p.setPosition_(Quartz.CGPointMake(size / 2 + inner * 0.08, size / 2 - inner * 0.04))
-    layer.addSublayer_(p)
-    return layer
-
-
-def stop_glyph(size: float, c: dict[str, Colour]) -> Any:
-    layer = Quartz.CALayer.layer()
-    layer.setBounds_(Quartz.CGRectMake(0, 0, size, size))
-    layer.setCornerRadius_(size / 2)
-    layer.setBackgroundColor_(col(c["stop"]))
-    sq = Quartz.CALayer.layer()
-    side = size * 0.36
-    sq.setFrame_(Quartz.CGRectMake((size - side) / 2, (size - side) / 2, side, side))
-    sq.setCornerRadius_(2.0 if size >= 18 else 1.5)
-    sq.setBackgroundColor_(col(c["stopSquare"]))
-    layer.addSublayer_(sq)
     return layer
 
 

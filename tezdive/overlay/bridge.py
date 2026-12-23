@@ -16,7 +16,8 @@ Messages (one JSON object per line to the helper):
         countdown: phase (counting | paused | done | cancelled), ref (the task), left, total,
                    what (in full), target [x, y, w, h] or null, hold (done, cancelled)
     {"t": "history", "items": [text]}                the last answers, oldest first
-    {"t": "level", "v": 0.4}                         how loud the voice is: the caret follows it
+    {"t": "level", "v": 0.4}                         how loud the voice is: the flower follows it
+    {"t": "mood", "mood": "hearing"}                 the flower's colour: idle | hearing | working
     {"t": "point", "x", "y", "press": true}          the second pointer goes there (screen points)
     {"t": "pose", "pose": "normal"}                  normal | hollow (you took over) | fallen
     {"t": "home"}                                    it goes back to its seat (TezDive is off)
@@ -36,7 +37,7 @@ Messages (one JSON object per line to the helper):
     {"t": "quit"}
 
 The helper sends back {"t": "hotkey"} when the live-mode hotkey is pressed, {"t": "click", "do",
-"value", "ref"} when a button of the strip is (do "stop": the capsule's stop button; "go_now",
+"value", "ref"} when a button of the strip is (do "quit": the flower's stop; "go_now",
 "cancel", "resume": a countdown's buttons, ref = its task), {"t": "hands_off", "n"} when the buttons are gone,
 {"t": "canvas", "event": "ok" | "error", "name", "message"} after canvas content has run, and
 {"t": "signal", "name", "data", "state", "widget"} when a canvas page calls TezDive.signal().
@@ -66,7 +67,6 @@ from ..core.events import (
     OverlayReport,
     SpeechFinal,
     SpeechPartial,
-    StopRequested,
     StripClicked,
     TaskStatus,
     Trouble,
@@ -103,6 +103,7 @@ class OverlayBridge:
         self.live = live
         self.strip = Strip(self._later, steps=captions, buttons=live)
         self._sent: dict[str, Any] = {}  # the last strip message
+        self._mood = "idle"  # the last one sent
         self._history: list[str] = []  # the last history sent
         self._pointed = ""  # the countdown the pointer was sent to
         self._stand_up: asyncio.TimerHandle | None = None
@@ -133,6 +134,9 @@ class OverlayBridge:
         if msg != self._sent:
             self._sent = msg
             self.sink.send(msg)
+        if self.strip.mood != self._mood:
+            self._mood = self.strip.mood
+            self.sink.send({"t": "mood", "mood": self._mood})
         if self.strip.history != self._history:
             self._history = self.strip.history
             self.sink.send({"t": "history", "items": list(self._history)})
@@ -320,8 +324,6 @@ class OverlayProcess:
                 self.on_message(msg)
             if msg.get("t") == "hotkey" and self.bus is not None:
                 self.bus.publish(HotkeyPressed(str(msg.get("name") or "toggle")))
-            elif msg.get("t") == "click" and msg.get("do") == "stop" and self.bus is not None:
-                self.bus.publish(StopRequested("overlay"))
             elif msg.get("t") == "click" and self.bus is not None:
                 self.bus.publish(StripClicked(str(msg.get("do") or ""), str(msg.get("value") or ""),
                                               str(msg.get("ref") or "")))

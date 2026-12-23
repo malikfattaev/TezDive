@@ -3,8 +3,7 @@ and nothing is read from it. `python -m tezdive.overlay.mac.pictures DIR [NAME .
 
 For each state and each of light and dark it writes `{light,dark}-{state}.png` (the whole
 screen, a stand-in desktop of a 14-inch MacBook Pro, 1 point = 1 pixel) and
-`{light,dark}-{state}-bar-2x.png` (the capsule, twice the size, as the boards'
-detail) and `{light,dark}-{state}-2x.png` (cards, the ring, drawings: twice the size).
+`{light,dark}-{state}-bar-2x.png` (the flower, twice the size) and `{light,dark}-{state}-2x.png` (cards, the ring, drawings: twice the size).
 Not in the pictures: the blur behind the glass (the tint is), motion, the canvas (a web view).
 """
 
@@ -18,6 +17,7 @@ import AppKit
 import Quartz
 
 from .draw import Sheet
+from .flower import ROOM
 from .window import Overlay
 
 SEND = (1235.0, 262.0, 28.0, 28.0)  # a round Send button
@@ -38,9 +38,10 @@ DELETE_WHAT = ("Delete 6 files for good\nInvoice 0911.pdf, Invoice 0912.pdf, Inv
 # name -> (messages, what else: a dict of options)
 STATES: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {
     "listening": ([{"state": "listening"}], {}),
+    "hearing": ([{"state": "listening"}, {"t": "mood", "mood": "hearing"}], {}),
     "hello": ([{"state": "hello", "text": "I'm listening. Just talk."}], {}),
     "getting-ready": ([{"state": "hello", "text": "Getting ready"}], {}),
-    "working": ([{"state": "step", "text": "Replying to Maya"},
+    "working": ([{"state": "step", "text": "Replying to Maya"}, {"t": "mood", "mood": "working"},
                  {"t": "outline", "x": 776.0, "y": 240.0, "w": 40.0, "h": 22.0},
                  {"t": "point", "x": 796.0, "y": 251.0}], {"window": "mail"}),
     "thinking": ([{"state": "step", "text": "Thinking"}], {}),
@@ -158,11 +159,12 @@ def render(o: Overlay, back: Any, path: Path, box: tuple[float, float, float, fl
     Quartz.CGContextTranslateCTM(ctx, -x, -(o.h - y - h))
     back.renderInContext_(ctx)
     o.paper_root.renderInContext_(ctx)
-    for piece in (o.pill, o.card, o.history_piece):
+    for piece in (o.flower, o.pill, o.card, o.history_piece):
         if piece.shown and piece.layer is not None:
             px, py, _pw, ph = piece.frame
             Quartz.CGContextSaveGState(ctx)
-            Quartz.CGContextTranslateCTM(ctx, px, o.h - py - ph)
+            room = ROOM if piece is o.flower else 0.0
+            Quartz.CGContextTranslateCTM(ctx, px - room, o.h - py - ph - room)
             piece.layer.renderInContext_(ctx)
             Quartz.CGContextRestoreGState(ctx)
     o.root.renderInContext_(ctx)
@@ -172,7 +174,7 @@ def render(o: Overlay, back: Any, path: Path, box: tuple[float, float, float, fl
 
 def detail(o: Overlay) -> tuple[float, float, float, float] | None:
     """The part worth seeing twice the size, apart from the menu bar: the card, the ring, the
-    pointer, drawings, tags. None: nothing but the capsule."""
+    pointer, drawings, tags. None: nothing but the flower."""
     boxes = [p.frame for p in (o.card, o.history_piece) if p.shown]
     if o._count.get("ring") is not None:
         boxes.append(o._count["ring"].box)
@@ -191,11 +193,10 @@ def detail(o: Overlay) -> tuple[float, float, float, float] | None:
 
 
 def bar_box(o: Overlay) -> tuple[float, float, float, float]:
-    """The capsule and the menu bar above it."""
-    shown = [p.frame for p in (o.pill,) if p.shown] or [((o.w - 400) / 2, 0.0, 400.0, o.menu_h)]
-    x0 = max(0.0, min(f[0] for f in shown) - 60)
-    x1 = min(o.w, max(f[0] + f[2] for f in shown) + 60)
-    return (x0, 0.0, x1 - x0, o.menu_h + 54)
+    """The flower, and the short answer over it."""
+    shown = [p.frame for p in (o.pill, o.flower) if p.shown] or [o.flower.frame]
+    x0, y0 = min(f[0] for f in shown) - 60, min(f[1] for f in shown) - 40
+    return (x0, y0, o.w - x0, o.h - y0)
 
 
 def main(folder: str, names: list[str]) -> int:

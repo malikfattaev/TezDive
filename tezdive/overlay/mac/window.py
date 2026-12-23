@@ -3,12 +3,12 @@ message per line on stdin (see bridge.py) and prints {"t": "hotkey"} on stdout w
 is tapped twice, and clicks on its buttons.
 
 What it draws, and where:
-- the capsule, in the middle at the top of the screen, just under the menu bar;
+- TezDive's flower at the bottom right, beside the Dock (see flower.py), and a short answer over it;
 - cards (answers, questions, a yes, trouble, the countdown's label) at a free home, off tab bars,
   faces, tags, canvas widgets, the pointer and TezDive's target; the home is kept for 30 s. A card
   without buttons goes see-through under the mouse and lets clicks through; Esc closes it;
-- the history, after the pointer rests 0.35 s on the capsule;
-- TezDive's pointer (two pointers riding together), the outline, the teaching tag and the
+- the history, after the pointer rests 0.35 s on the flower;
+- TezDive's pointer, the outline, the teaching tag and the
   countdown ring on the real button, in a window over everything;
 - drawings, name tags and the canvas, in a window of their own that recordings do capture (the
   rest is left out of captures unless TEZDIVE_OVERLAY_CAPTURABLE is set).
@@ -38,8 +38,8 @@ import Quartz
 from PyObjCTools import AppHelper
 
 from .. import russian, style
-from ..place import blockers, choose_home, homes, label_place, ring
-from ..style import Capsule, Card
+from ..place import blockers, choose_home, homes, label_place, over, ring, seat
+from ..style import Card
 from .draw import (
     DEAD_S,
     MARKER,
@@ -51,14 +51,13 @@ from .draw import (
     col,
     glass,
     moving,
-    orb,
     panel,
     screen_pointer,
-    stop_glyph,
     text_layer,
     width_of,
     wrap,
 )
+from .flower import Flower, sign
 from .room import Room, ScreenRoom
 
 RIGHT_OPTION_KEYCODE = 61
@@ -575,13 +574,13 @@ class Overlay:
 
         status = AppKit.NSStatusWindowLevel + 1  # over the menu bar, under open menus
         self.pill = Piece(self, status, "capsule")
+        self.flower = Flower(status, share=self.share, look=look)
+        self.flower.on_quit, self.flower.on_hover = self._quit_pressed, self._hovered
         self.card = Piece(self, AppKit.NSPopUpMenuWindowLevel - 1, "card")
         self.history_piece = Piece(self, AppKit.NSPopUpMenuWindowLevel - 1, "history")
         self.card.on_press = self._pressed
-        self.pill.on_press = self._pressed
 
         self.msg: dict[str, Any] = {"state": "none"}
-        self.cap = Capsule()
         self.card_spec: Card | None = None
         self.history: list[str] = []
         self.on = False
@@ -589,7 +588,6 @@ class Overlay:
         self._token = 0
         self._teach_token = 0
         self._flights = 0
-        self._was_at: tuple[float, float] | None = None  # when TezDive was turned off
         self._shown_at = 0.0  # when the card's buttons appeared (they are dead for DEAD_S)
         self._card_key: Any = None
         self._dismissed: Any = None
@@ -687,7 +685,9 @@ class Overlay:
             if self.history_piece.shown:
                 self._show_history()
         elif t == "level":
-            pass
+            self.flower.level(float(msg.get("v") or 0.0))
+        elif t == "mood":
+            self.flower.set_mood(str(msg.get("mood") or "idle"))
         elif t == "point":
             self.point(float(msg["x"]), float(msg["y"]), bool(msg.get("press")))
         elif t == "pose":
@@ -702,7 +702,7 @@ class Overlay:
             self.teach_off()
         elif t == "hands_off":
             self.card.hands_off()
-            self.pill.hands_off()
+            self.flower.hands_off()
             emit({"t": "hands_off", "n": msg.get("n")})
         elif t == "look":
             self._forced.update({k: v for k, v in msg.items() if k not in ("t", "screen", "room")})
@@ -746,12 +746,9 @@ class Overlay:
         self._token += 1
         if self.room is not None and state not in ("none", "listening"):
             self.room.poke()
-        # the strip says whether listening is on; its "Off" goodbye must not switch the capsule back on
+        # the strip says whether listening is on; its "Off" goodbye must not switch it back on
         self.on = bool(msg["on"]) if "on" in msg else state not in ("none",)
         self._draw_capsule()
-        if self.on and not self.out and not self.look:
-            self.come_out()  # it waits where it was, at first beside the capsule
-            self._fly(*(self._was_at or (self.pos[0] + style.CAPSULE_H, self.pos[1] + style.CAPSULE_H)))
         self._draw_ring(msg, same)  # first: the countdown's label is placed by its ring
         self._draw_card(same)
         if not same and not self.look:
@@ -759,9 +756,7 @@ class Overlay:
         hold = float(msg.get("hold") or 0.0)
         if hold > 0 and state != "countdown":
             AppHelper.callLater(hold, self._expire, self._token)
-        if not self._watching and not self.look and state not in ("none",):
-            self._watching = True
-            AppHelper.callLater(0.1, self._watch)
+        self._watch_on()
 
     def _expire(self, token: int) -> None:
         if token != self._token:
@@ -779,60 +774,58 @@ class Overlay:
         text = " ".join(str(msg.get("text") or "").split())
         return width_of(text, style.CAPSULE_TEXT, 500) + 28 <= style.CAPSULE_MOST
 
-    def _capsule_top(self) -> float:
-        room = self._room()
-        full = room.fullscreen is not None and self.notch is None  # (a camera keeps its strip free)
-        return (self.menu_h if room.menu_bar_shown and not full else 0.0) + style.CAPSULE_GAP
+    def _sit(self) -> None:
+        """The flower to its place: the Dock may have moved."""
+        if not self.look:
+            vf = AppKit.NSScreen.screens()[0].visibleFrame()
+            self.visible = (vf.origin.x, self.h - (vf.origin.y + vf.size.height), vf.size.width, vf.size.height)
+        at = seat(style.FLOWER, self.visible, (self.w, self.h))
+        if at != self.flower.frame[:2]:
+            self.flower.place(*at, self.h)
 
     def _draw_capsule(self) -> None:
+        """The flower while TezDive is on (or starting), and a short answer over it."""
         msg = self.msg
-        fits = self._answer_fits(msg) if msg.get("state") == "answer" else True
-        self.cap = cap = russian.capsule(style.capsule(msg, answer_fits=fits))
-        if cap.empty or not self.on and msg.get("state") == "none":
-            self.pill.hide(0.1 if self.still else 0.2)
+        self.flower.still = self.still
+        self._sit()
+        if self.on or msg.get("state") == "hello":
+            self.flower.show()
+        else:
+            self.flower.hide()
+        text = russian.say(style.short_answer(msg, fits=self._answer_fits(msg)))
+        if not text:
+            self.pill.hide(0.1 if self.still else 0.25)
             return
-        sheet = Sheet(self.scale)
-        w, h, stop = self._capsule_sheet(cap, sheet)
-        self._put_pill(sheet, w, h, (self.w - w) / 2, self._capsule_top(), self._stop_button(stop))
+        sheet, h = Sheet(self.scale), style.CAPSULE_H
+        w = 14 + sheet.text(text, 14, h / 2, style.CAPSULE_TEXT, 500, self.c["text"]) + 14
+        x, y, _w, _h = over(w, h, self.flower.frame, self.visible)
+        self._put_pill(sheet, w, h, x, y)
 
-    def _capsule_sheet(self, cap: Capsule, sheet: Sheet) -> tuple[float, float, tuple[float, float, float, float] | None]:
-        """The orb and the stop, or a short answer. Returns (width, height, stop button rect)."""
-        c, h, mid = self.c, style.CAPSULE_H, style.CAPSULE_H / 2
-        if not cap.glyph:
-            return 14 + sheet.text(cap.text, 14, mid, style.CAPSULE_TEXT, 500, c["text"]) + 14, h, None
-        size, stop = style.CAPSULE_ORB, style.CAPSULE_STOP
-        pad = (h - size) / 2
-        o = orb(size, cap.glyph, c)
-        if cap.breathe and not self.still:
-            breathe = Quartz.CAKeyframeAnimation.animationWithKeyPath_("opacity")
-            breathe.setValues_([1.0, 0.7, 1.0])
-            breathe.setDuration_(4.0)
-            breathe.setRepeatCount_(1e9)
-            o.addAnimation_forKey_(breathe, "breathe")
-        sheet.add(o, pad, pad)
-        if not cap.stop:
-            return h, h, None
-        x = pad + size + 6
-        sheet.add(stop_glyph(stop, c), x, mid - stop / 2)
-        return x + stop + 7, h, (x - 3, mid - stop / 2 - 3, stop + 6, stop + 6)
-
-    def _put_pill(self, sheet: Sheet, w: float, h: float, x: float, y: float, buttons: list[Any]) -> None:
+    def _put_pill(self, sheet: Sheet, w: float, h: float, x: float, y: float) -> None:
         piece, content = self.pill, Sheet(self.scale)
         content.add(glass(w, h, h / 2, self.c), 0, 0, w, h)
         layer = content.layer(w, h)
         inner = sheet.layer(w, h)
         inner.setFrame_(Quartz.CGRectMake(0, 0, w, h))
         layer.addSublayer_(inner)
-        was = piece.shown
-        moved = piece.frame[:2] != (x, y)
-        piece.set(layer, w, h, h / 2, buttons=buttons)
-        piece.place(x, y, 0.18 if was and moved else 0.0)
-        piece.show(1.0, 0.1 if self.still else 0.2)
+        piece.set(layer, w, h, h / 2)
+        piece.place(x, y)
+        piece.show(1.0, 0.1 if self.still else 0.25)
 
-    def _stop_button(self, rect: tuple[float, float, float, float] | None) -> list[Any]:
-        if rect is None or self.look:
-            return []
-        return [({"label": "Остановить", "do": "stop"}, rect)]
+    def _hovered(self, on: bool) -> None:
+        if on:
+            self._watch_on()
+
+    def _watch_on(self) -> None:
+        if not self._watching and not self.look:
+            self._watching = True
+            AppHelper.callLater(0.1, self._watch)
+
+    def _quit_pressed(self, spec: dict[str, Any]) -> None:
+        if self._own_click():
+            return
+        self.flower.hide()
+        AppHelper.callLater(0.3, emit, {"t": "click", "do": "quit", "value": "", "ref": ""})  # (once it is seen to go)
 
     # ------------------------------------------------------------ the card
     def _draw_card(self, same: bool) -> None:
@@ -869,7 +862,7 @@ class Overlay:
         w = spec.width
         inner = w - 2 * side
         y = top
-        sheet.add(orb(style.HEADER_ORB, spec.glyph, c), side, y)
+        sheet.add(sign(style.HEADER_ORB, "trouble" if spec.glyph == "fallen" else "hearing"), side, y)
         sheet.text("TezDive", side + style.HEADER_ORB + 7, y + style.HEADER_ORB / 2, 12, 600, c["text2"])
         y += style.HEADER_ORB + 8
         number_layer = None
@@ -990,7 +983,7 @@ class Overlay:
             return x, y
         if not new and self.card.shown:
             return self.card.frame[:2]
-        options = homes(w, h, self.visible, self._capsule_top() + style.CAPSULE_H, window=room.window, bars=room.bars)
+        options = homes(w, h, self.visible, self.flower.frame, window=room.window, bars=room.bars)
         mouse = self._mouse()
         block = blockers(things=self._things(avoid_also), faces=self._faces(), mouse=mouse,
                          fullscreen=room.fullscreen)
@@ -1001,7 +994,7 @@ class Overlay:
 
     def make_room(self, x: float, y: float, w: float, h: float) -> float:
         """TezDive is about to act or draw here: a card under it goes to the next free home, and
-        a capsule over it steps aside for a moment. Returns how long that takes."""
+        a flower or a capsule over it steps aside for a moment. Returns how long that takes."""
         took = 0.0
         target = (x, y, w, h)
         # (the countdown's label is placed by its ring, which is the target itself)
@@ -1018,9 +1011,10 @@ class Overlay:
                     self.card.show(1.0, 0.16)
                 AppHelper.callLater(0.12, back)
                 took = 0.12
-        if self.pill.contains(x + w / 2, y + h / 2, 12):
-            self.pill.step_aside(1.0)
-            took = max(took, 0.12)
+        for piece in (self.pill, self.flower):
+            if piece.contains(x + w / 2, y + h / 2, 12):
+                piece.step_aside(1.0)
+                took = max(took, 0.12)
         return took
 
     # ------------------------------------------------------------ hover, Esc, history
@@ -1030,17 +1024,17 @@ class Overlay:
 
     def _watch(self) -> None:
         """Ten times a second while anything is up: see-through cards under the mouse, the
-        history after a rest on the capsule."""
+        history after a rest on the flower."""
         now = time.monotonic()
-        busy = self.pill.shown or self.card.shown or self.history_piece.shown
+        busy = self.flower.hovered or self.card.shown or self.history_piece.shown
         if not busy:
             self._watching = False
             return
         spec = self.card_spec
         if self.card.shown and spec is not None and spec.light:
             self.card.set_alpha(0.12 if self._mouse_on(self.card) else 1.0, 0.12 if self._mouse_on(self.card) else 0.2)
-        on_capsule = self._mouse_on(self.pill)
-        if on_capsule:
+        on_flower = self.flower.hovered
+        if on_flower:
             if not self._rest_since:
                 self._rest_since = now
             if now - self._rest_since >= style.HISTORY_REST_S and not self.history_piece.shown and self.history:
@@ -1048,7 +1042,7 @@ class Overlay:
         else:
             self._rest_since = 0.0
         if self.history_piece.shown:
-            if on_capsule or self._mouse_on(self.history_piece):
+            if on_flower or self._mouse_on(self.history_piece):
                 self._left_hist = now
             elif now - self._left_hist > 0.6:
                 self.history_piece.hide(0.16)
@@ -1068,7 +1062,7 @@ class Overlay:
         w, side = style.WIDTHS["history"], 16.0
         inner = w - 2 * side
         y = 14.0
-        sheet.add(orb(style.HEADER_ORB, "normal", c), side, y)
+        sheet.add(sign(style.HEADER_ORB), side, y)
         sheet.text("Сегодня", side + style.HEADER_ORB + 7, y + style.HEADER_ORB / 2, 12, 600, c["text2"])
         y += style.HEADER_ORB + 6
         for i, item in enumerate(reversed(self.history)):  # newest first
@@ -1090,9 +1084,9 @@ class Overlay:
         inner_layer = sheet.layer(w, h)
         inner_layer.setFrame_(Quartz.CGRectMake(0, 0, w, h))
         layer.addSublayer_(inner_layer)
-        mid = self.w / 2
+        x, y, _w, _h = over(w, h, self.flower.frame, self.visible)
         self.history_piece.set(layer, w, h, style.CARD_RADIUS)
-        self.history_piece.place(mid - w / 2, self._capsule_top() + style.CAPSULE_H + 8.0)
+        self.history_piece.place(x, y)
         self.history_piece.show(1.0, 0.1 if self.still else 0.2)
         self._left_hist = time.monotonic()
 
@@ -1208,15 +1202,17 @@ class Overlay:
             self.ring.addSublayer_(badge)
 
     # ------------------------------------------------------------ buttons
-    def _pressed(self, spec: dict[str, Any]) -> None:
+    @staticmethod
+    def _own_click() -> bool:
+        """TezDive's own click must never answer TezDive's question, or quit it."""
         ev = AppKit.NSApp.currentEvent()
         cg = ev.CGEvent() if ev is not None and ev.type() in (1, 2) else None
-        if cg is not None and Quartz.CGEventGetIntegerValueField(cg, MARKER_FIELD) == MARKER:
-            return  # TezDive's own click must never answer TezDive's question
-        do, value = str(spec.get("do") or ""), str(spec.get("value") or "")
-        if do == "stop":
-            emit({"t": "click", "do": "stop", "value": "", "ref": ""})
+        return cg is not None and Quartz.CGEventGetIntegerValueField(cg, MARKER_FIELD) == MARKER
+
+    def _pressed(self, spec: dict[str, Any]) -> None:
+        if self._own_click():
             return
+        do, value = str(spec.get("do") or ""), str(spec.get("value") or "")
         if time.monotonic() - self._shown_at < DEAD_S or str(spec.get("ref") or "") != str(self.msg.get("ref") or ""):
             return
         if do == "open":
@@ -1242,11 +1238,9 @@ class Overlay:
 
     # ------------------------------------------------------------ the second pointer
     def _seat_at(self) -> tuple[float, float]:
-        """Where the pointer goes home: the orb in the capsule."""
-        if self.pill.shown:
-            x, y, _w, h = self.pill.frame
-            return x + h / 2, y + h / 2
-        return self.w / 2, self._capsule_top() + style.CAPSULE_H / 2
+        """Where the pointer comes from and goes home to: the middle of the flower."""
+        x, y, w, h = self.flower.frame
+        return x + w / 2, y + h / 2
 
     def _draw_buddy(self) -> None:
         with moving(0):
@@ -1305,7 +1299,7 @@ class Overlay:
             self.buddy.addAnimation_forKey_(down, "press")
 
     def come_out(self) -> None:
-        """From the capsule on to the screen, where it stays for as long as TezDive is on."""
+        """Out of the flower at the first thing it does; then it stays for as long as TezDive is on."""
         if not self.out:
             self.pos, self.out = self._seat_at(), True
 
@@ -1313,7 +1307,6 @@ class Overlay:
         self._target = None
         if not self.out:
             return
-        self._was_at = self.pos
         took = self._fly(*self._seat_at()) if not self.still else 0.0
         self.out = False
 

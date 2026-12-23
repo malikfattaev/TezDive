@@ -2,6 +2,7 @@ import AppKit
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private var shown: Glyph?  // the picture in the menu bar now
     private let core = Core()
     private let model = PanelModel()
     private var panel: Panel?
@@ -95,11 +96,25 @@ import AppKit
         }
     }
 
+    /// One picture melts into the next.
+    private func show(_ new: Glyph) {
+        guard let button = item.button, new != shown else { return }
+        if shown != nil {
+            let fade = CATransition()
+            fade.duration = 0.35
+            fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            button.wantsLayer = true
+            button.layer?.add(fade, forKey: "fade")
+        }
+        shown = new
+        button.image = new.image
+    }
+
     private func render() {
         model.isListening = isOn || state == "starting"
         model.isStarting = state == "starting"
         model.status = trouble != nil || step != "" && state != "listening" || ["starting", "confirm"].contains(state) ? status : ""
-        item.button?.image = glyph.image
+        show(glyph)
         item.button?.toolTip = "TezDive: \(status)"
         item.button?.setAccessibilityLabel("TezDive: \(status)")
     }
@@ -107,6 +122,7 @@ import AppKit
     // MARK: the core
 
     private func handle(_ m: Core.Message) {
+        if m.type == "quit" { return NSApp.terminate(nil) }  // the stop in the flower on the screen
         if m.type == "state" {
             hearing = m.state == "hearing"
             if !hearing { (state, step) = (m.state, m.text) }

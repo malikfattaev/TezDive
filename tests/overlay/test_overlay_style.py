@@ -6,10 +6,10 @@ from tezdive.overlay.style import (
     DARK,
     LIGHT,
     announcement,
-    capsule,
     card,
     colours,
     doing_text,
+    short_answer,
     travel_s,
 )
 
@@ -20,34 +20,18 @@ def test_frames_are_white_or_black_as_the_mac_is():
     assert colours(True, contrast=True)["text2"][3] == 0.8
 
 
-@pytest.mark.parametrize("msg, glyph, stop", [
-    ({"state": "listening"}, "normal", False),
-    ({"state": "hello", "text": "Getting ready"}, "normal", False),
-    ({"state": "step", "text": "Opening Mail"}, "normal", True),
-    ({"state": "answer", "text": "Your next meeting is Design review at 3:30 with Priya and Tom, in Room 4."}, "normal", False),
-    ({"state": "question", "text": "Which Sam?"}, "normal", False),
-    ({"state": "yes", "title": "Pay?"}, "normal", False),
-    ({"state": "took_over"}, "hollow", False),
-    ({"state": "trouble", "title": "Can't find Save", "text": "Point at it."}, "fallen", False),
-    ({"state": "stopped", "text": "Stopped. Nothing else will happen."}, "normal", False),
-    ({"state": "off", "text": "Off."}, "hollow", False),
-    ({"state": "countdown", "phase": "counting", "what": "Send to Maya Chen", "left": 6.2}, "normal", False),
-])
-def test_the_capsule_is_the_pointer_and_never_says_what_is_being_done(msg, glyph, stop):
-    c = capsule(msg)
-    assert (c.text, c.glyph, c.stop) == ("", glyph, stop)
+@pytest.mark.parametrize("state", ["listening", "hello", "step", "question", "yes", "took_over", "trouble", "stopped", "off",
+                                   "countdown", "none"])
+def test_nothing_is_written_over_the_flower_but_a_short_answer(state):
+    assert short_answer({"state": state, "text": "Opening Mail"}) == ""
 
 
-def test_listening_is_the_orb_alone_breathing_and_nothing_is_shown_when_off():
-    assert capsule({"state": "listening"}).breathe and not capsule({"state": "listening"}).text
-    assert capsule({"state": "none"}).empty
-
-
-def test_a_short_answer_stays_in_the_capsule_unless_it_does_not_fit_the_room():
+def test_a_short_answer_goes_over_the_flower_unless_it_does_not_fit():
     short = {"state": "answer", "text": "It's 18° and sunny", "hold": 4}
     assert card(short) is None
     assert card(short, answer_fits=False).body == "It's 18° and sunny"
-    assert capsule(short).text == "It's 18° and sunny" and not capsule(short, answer_fits=False).text
+    assert short_answer(short) == "It's 18° and sunny" and not short_answer(short, fits=False)
+    assert not short_answer({"state": "answer", "text": "x " * 60})
 
 
 def test_a_long_answer_is_a_card_without_buttons_that_goes_by_itself():

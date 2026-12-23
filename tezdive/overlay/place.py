@@ -12,6 +12,8 @@ from dataclasses import dataclass
 Box = tuple[float, float, float, float]  # x, y, w, h
 
 CLEAR = 24.0  # a card grown by this much on every side must touch nothing
+SEAT_GAP = 20.0  # between the flower and the edges
+OVER_FLOWER = 14.0  # between the flower and what it says
 STICKY_S = 30.0  # the next card goes to the last card's home within this long
 
 
@@ -29,22 +31,39 @@ def _overlap(a: Box, b: Box, grow: float) -> float:
     return max(0.0, w) * max(0.0, h)
 
 
-def homes(w: float, h: float, visible: Box, capsule_bottom: float, *, window: Box | None = None,
+def seat(size: float, visible: Box, screen: tuple[float, float]) -> tuple[float, float]:
+    """Where TezDive's flower sits: at the bottom right, beside the Dock when that is along the
+    bottom, so that it lies over nobody's window; else in the corner."""
+    vx, vy, vw, vh = visible
+    dock = screen[1] - (vy + vh)
+    if dock >= size + 8.0:
+        gap = (dock - size) / 2
+        return vx + vw - max(gap, SEAT_GAP) - size, vy + vh + gap
+    return vx + vw - SEAT_GAP - size, vy + vh - SEAT_GAP - size
+
+
+def homes(w: float, h: float, visible: Box, flower: Box, *, window: Box | None = None,
           bars: list[float] | None = None) -> list[tuple[str, Box]]:
-    """The homes in order: sill, top, bottom right, bottom left, top right, top left. `visible`:
+    """The homes in order: over the flower, sill, top, bottom left, top right, top left. `visible`:
     the screen without the menu bar and the Dock; `window` and `bars`: the front window and the
     bottom edges of its tab bars and toolbars (top uses them when the card lies across it)."""
     vx, vy, vw, vh = visible
     cx = vx + (vw - w) / 2
     bottom = vy + vh - 16.0 - h
-    top = capsule_bottom + 10.0
+    top = vy + 10.0
     if window is not None and bars and window[0] <= cx and cx + w <= window[0] + window[2]:
         near = [b for b in bars if window[1] <= b <= window[1] + 160.0]
         if near:
             top = max(top, max(near) + 10.0)
-    return [("sill", (cx, bottom, w, h)), ("top", (cx, top, w, h)),
-            ("bottom right", (vx + vw - 16.0 - w, bottom, w, h)), ("bottom left", (vx + 16.0, bottom, w, h)),
+    return [("flower", over(w, h, flower, visible)), ("sill", (cx, bottom, w, h)), ("top", (cx, top, w, h)),
+            ("bottom left", (vx + 16.0, bottom, w, h)),
             ("top right", (vx + vw - 16.0 - w, top, w, h)), ("top left", (vx + 16.0, top, w, h))]
+
+
+def over(w: float, h: float, flower: Box, visible: Box) -> Box:
+    """Just above the flower, their right edges in line."""
+    x, y, fw, _fh = flower
+    return (x + fw - w, min(y - OVER_FLOWER, visible[1] + visible[3] - 16.0) - h, w, h)
 
 
 def blockers(*, things: list[Box], faces: list[Box] = (), mouse: tuple[float, float] | None = None,

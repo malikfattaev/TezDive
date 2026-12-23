@@ -29,14 +29,10 @@ LIGHT: dict[str, tuple[float, float, float, float]] = {
     "edgeIn": _rgba(255, 255, 255, 0.80),
     "edgeOut": _rgba(0, 0, 0, 0.07),
     "shadow": _rgba(0, 0, 0, 0.13),
-    "orb": _rgba(255, 255, 255, 0.86),
-    "orbEdge": _rgba(255, 255, 255, 0.70),
     "text": _hex("1D1D1F"),
     "text2": _rgba(60, 60, 67, 0.66),
     "buttonOther": _rgba(0, 0, 0, 0.06),
     "buttonOtherText": _hex("1D1D1F"),
-    "stop": _hex("1D1D1F"),
-    "stopSquare": _hex("FFFFFF"),
     "halo": _rgba(255, 255, 255, 0.95),
     "track": _rgba(0, 0, 0, 0.16),
     "hairline": _rgba(0, 0, 0, 0.08),
@@ -51,14 +47,10 @@ DARK: dict[str, tuple[float, float, float, float]] = {
     "edgeIn": _rgba(255, 255, 255, 0.14),
     "edgeOut": _rgba(0, 0, 0, 0.0),
     "shadow": _rgba(0, 0, 0, 0.38),
-    "orb": _rgba(58, 58, 60, 0.86),
-    "orbEdge": _rgba(255, 255, 255, 0.70),
     "text": _hex("F5F5F7"),
     "text2": _rgba(235, 235, 245, 0.62),
     "buttonOther": _rgba(255, 255, 255, 0.12),
     "buttonOtherText": _hex("F5F5F7"),
-    "stop": _hex("F5F5F7"),
-    "stopSquare": _hex("1D1D1F"),
     "hairline": _rgba(255, 255, 255, 0.10),
     "badge": _rgba(255, 255, 255, 0.12),
 }
@@ -77,43 +69,26 @@ def colours(dark: bool, *, solid: bool = False, contrast: bool = False) -> dict[
 
 
 # ------------------------------------------------------------ sizes (points)
-POINTER = [(5, 3.2), (5, 19.2), (9.3, 15.2), (12.2, 21.4), (15, 20.1), (12.2, 14.1), (18.2, 14.1)]
 TIP = (5.0, 3.2)  # the tip of the pointer on its 24 grid
 SOFT_POINTER = [(5, 3.2), (9.2, 20.2), (12.3, 13.4), (19.4, 11.2)]  # the one on the screen: no tail, round corners
 SOFT_CORNER = 1.5
-REAR_SHIFT = (-3.2, -2.6)  # your pointer, outlined behind TezDive's
-REAR_FROM = 18.0  # the rear outline is drawn only for pointers this tall or taller
 SCREEN_POINTER = 30.0  # TezDive's pointer on the screen (its box, as the boards draw it)
 
-CAPSULE_H, CAPSULE_ORB, CAPSULE_STOP, CAPSULE_TEXT = 34.0, 26.0, 20.0, 14.0
+FLOWER = 46.0  # TezDive's sign at the bottom right
+SOFT_S = 0.55  # its colours and light change this gently
+CAPSULE_H, CAPSULE_TEXT = 34.0, 14.0  # a short answer, over the flower
 CAPSULE_MOST = 560.0  # its greatest width
-CAPSULE_GAP = 8.0  # under the menu bar, or the top edge when there is none
 CARD_RADIUS, HEADER_ORB = 18.0, 18.0
 WIDTHS = {"answer": 420.0, "question": 400.0, "yes": 380.0, "trouble": 380.0,
           "send": 340.0, "pay": 360.0, "delete": 380.0, "post": 340.0, "act": 340.0, "history": 440.0}
 ANSWER_IN_CAPSULE = 48  # an answer this short goes in the capsule, if it fits the room
 ANSWER_LINES = 4
-HISTORY_REST_S = 0.35  # the pointer rests this long on the capsule: the history opens
+HISTORY_REST_S = 0.35  # the pointer rests this long on the flower: the history opens
 
 
 def travel_s(far: float) -> float:
     """How long the pointer takes for `far` points: unhurried, but never far behind the click."""
     return min(0.56, 0.34 + far / 6000)
-
-
-# ------------------------------------------------------------ the capsule
-@dataclass
-class Capsule:
-    """What the menu-bar capsule shows. `glyph`: the orb's pointer pose ("" no orb)."""
-
-    glyph: str = ""
-    text: str = ""
-    stop: bool = False
-    breathe: bool = False
-
-    @property
-    def empty(self) -> bool:
-        return not (self.glyph or self.text)
 
 
 def clip(text: str, most: int) -> str:
@@ -166,18 +141,11 @@ def seconds(left: float) -> int:
     return max(0, math.ceil(left - 1e-6))
 
 
-def capsule(msg: dict[str, Any], *, answer_fits: bool = True) -> Capsule:
-    """The capsule for one overlay message (bridge.py): TezDive's pointer, with a stop button while
-    it works. It never says what is being done; the only words in it are a short answer
-    (`answer_fits`: measured, it fits)."""
-    state = msg.get("state") or "none"
-    if state == "none":
-        return Capsule()
-    if state == "answer":
-        text = " ".join(str(msg.get("text") or "").split())
-        return Capsule(text=text) if len(text) <= ANSWER_IN_CAPSULE and answer_fits else Capsule(glyph="normal")
-    glyph = {"took_over": "hollow", "off": "hollow", "trouble": "fallen"}.get(state, "normal")
-    return Capsule(glyph=glyph, stop=state == "step", breathe=state in ("listening", "hello"))
+def short_answer(msg: dict[str, Any], *, fits: bool = True) -> str:
+    """An answer short enough for the capsule over the flower (`fits`: measured), or "". Nothing else
+    is ever said there: what TezDive does shows in the flower's colour."""
+    text = " ".join(str(msg.get("text") or "").split())
+    return text if msg.get("state") == "answer" and len(text) <= ANSWER_IN_CAPSULE and fits else ""
 
 
 # ------------------------------------------------------------ cards
@@ -195,7 +163,7 @@ class Card:
     facts: list[tuple[str, str]] = field(default_factory=list)  # the yes card: (label, value) in full
     buttons: list[dict[str, Any]] = field(default_factory=list)
     number: str = ""  # the seconds left, at the right of the title
-    glyph: str = "normal"  # the header orb's pose
+    glyph: str = "normal"  # the header's sign: normal | fallen (trouble)
     padding: tuple[float, float, float] = (16.0, 18.0, 16.0)  # top, sides, bottom
     hold: float = 0.0  # seconds it stays by itself (0: until it is answered or replaced)
     ring: str = ""  # countdown: counting | paused | done | cancelled
@@ -223,7 +191,7 @@ def card(msg: dict[str, Any], *, answer_fits: bool = True) -> Card | None:
     ref = str(msg.get("ref") or "")
     typed = bool(msg.get("typed"))
     if state == "answer":
-        if len(text) <= ANSWER_IN_CAPSULE and answer_fits:
+        if short_answer(msg, fits=answer_fits):
             return None
         return Card("answer", body=text, hold=float(msg.get("hold") or 0.0))
     if state == "question":

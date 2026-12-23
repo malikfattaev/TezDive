@@ -7,7 +7,7 @@ import re
 from dataclasses import replace
 from typing import overload
 
-from .style import Capsule, Card
+from .style import Card
 
 _WORDS = {
     # the capsule
@@ -104,10 +104,6 @@ def say(text: str) -> str:
         if m := pattern.fullmatch(text):
             return (russian(m) if callable(russian) else m.expand(russian)).strip()  # type: ignore[arg-type]
     return text
-
-
-def capsule(cap: Capsule) -> Capsule:
-    return replace(cap, text=say(cap.text))
 
 
 @overload
