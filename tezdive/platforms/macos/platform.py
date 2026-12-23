@@ -55,11 +55,12 @@ _TITLES = {"mail.google.com": "gmail", "x.com": " / x"}  # pages whose title doe
 _NOT_A_NAME = {"www", "com", "org", "net", "gov", "edu", "co", "in", "uk", "io", "app", "dev", "ai"}
 
 
-def find_window(wins: list[dict[str, Any]], want: str) -> dict[str, Any] | None:
+def find_window(wins: list[dict[str, Any]], want: str, web: tuple[str, ...] | None = None) -> dict[str, Any] | None:
     """The window (front first) that shows `want`: an app's name, words of a title, or a page's
     address. A window only tells its title, so an address is looked for by the site's name:
-    "https://maps.google.com" is the browser window titled "Google Maps"."""
-    from .input import BROWSERS
+    "https://maps.google.com" is the browser window titled "Google Maps". `web`: the programs that
+    show pages (default: those macOS lists)."""
+    from .input import browsers
 
     q = want.strip().casefold()
     if not q:
@@ -76,7 +77,7 @@ def find_window(wins: list[dict[str, Any]], want: str) -> dict[str, Any] | None:
     if names == ["google"]:  # every page of theirs has the name: the first word of the path tells them apart
         names.append(address["path"] or "")
     for w in wins:
-        if w["app"] not in BROWSERS:
+        if w["app"] not in (browsers() if web is None else web):
             continue
         title = re.sub(rf"\s[-\u2013\u2014]\s{re.escape(w['app'])}.*$", "", w["title"]).casefold()
         if names == ["google", ""]:
@@ -477,10 +478,12 @@ class MacPlatform(Platform):
         A new window starts in its address bar, so the address is typed there. Handing the
         address to the browser instead left an empty tab beside every page, and starting the
         browser with --new-window took four seconds."""
-        from .input import BROWSERS
+        from .input import browsers
 
-        wins = self.source.list_windows()
-        app = next((w["app"] for w in wins if w["app"] in BROWSERS), "Google Chrome")
+        wins, web = self.source.list_windows(), browsers()
+        if not web:
+            return False, "no program on this Mac opens web pages"
+        app = next((w["app"] for w in wins if w["app"] in web), web[0])
         ok, msg = self.opener.open(classify_open(app), 3.0)
         if not ok:
             return False, msg

@@ -426,7 +426,7 @@ def test_a_window_is_found_by_the_page_it_shows():
     ]
 
     def found(want):
-        return (find_window(wins, want) or {}).get("number")
+        return (find_window(wins, want, ("Google Chrome", "Safari")) or {}).get("number")
 
     assert found("https://maps.google.com") == 4 and found("https://www.google.com/maps") == 4
     assert found("https://weather.com/today") == 5 and found("weather.com") == 5

@@ -9,6 +9,7 @@ source's user data and per event) so the input tap can drop our own events.
 
 from __future__ import annotations
 
+import functools
 import os
 import subprocess
 import time
@@ -155,10 +156,16 @@ class InputDriver:
                 time.sleep(self.type_chunk_delay_ms / 1000)
 
 
-BROWSERS = frozenset({
-    "Safari", "Google Chrome", "Chromium", "Arc", "Brave Browser", "Microsoft Edge", "Firefox",
-    "Vivaldi", "Opera", "Dia", "Orion", "Safari Technology Preview", "Google Chrome Canary",
-})
+@functools.cache
+def browsers() -> tuple[str, ...]:
+    """The programs on this Mac that open web addresses, the usual one first, as macOS itself lists them."""
+    from AppKit import NSWorkspace
+    from Foundation import NSURL
+
+    ws, page = NSWorkspace.sharedWorkspace(), NSURL.URLWithString_("https://example.com")
+    usual = ws.URLForApplicationToOpenURL_(page)
+    paths = ([usual] if usual is not None else []) + list(ws.URLsForApplicationsToOpenURL_(page) or [])
+    return tuple(dict.fromkeys(os.path.basename(str(p.path())).removesuffix(".app") for p in paths))
 
 
 def _names_of(app: Any) -> list[str]:
@@ -244,7 +251,7 @@ class AppOpener:
             # Open it in the browser the user is looking at, not whichever is the default
             # (asked to use Safari, a session opened the page in Chrome and reported it).
             front = self.frontmost_name()
-            if front in BROWSERS:
+            if front in browsers():
                 r = subprocess.run(["open", "-a", front, target.value], check=False, capture_output=True)
                 if r.returncode == 0:
                     return True, ""
