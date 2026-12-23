@@ -433,24 +433,6 @@ def test_a_countdown_goes_when_its_task_ends_and_when_tezdive_is_off():
     assert sink.strip["state"] in ("off", "none")
 
 
-def test_answers_are_kept_for_the_history():
-    bridge, sink = make()
-    bridge.handle(SpeechFinal("what's next on my calendar", 1))
-    bridge.handle(TaskStatus("t1", "running", "x"))
-    bridge.handle(ActionStarted(Action(ActionKind.OPEN, text="Calendar")))
-    assert not [m for m in sink.sent if m["t"] == "history"]  # what it does is not an answer
-    bridge.handle(TaskStatus("t1", "done", "Design review at 3:30 with Priya and Tom, in Room 4."))
-    history = [m for m in sink.sent if m["t"] == "history"][-1]["items"]
-    assert history == ["Design review at 3:30 with Priya and Tom, in Room 4."]
-    for i in range(14):
-        bridge.handle(SpeechFinal(f"thing {i}", 10 + i))
-        bridge.handle(AgentSaid(f"Done {i}", "t1"))
-    history = [m for m in sink.sent if m["t"] == "history"][-1]["items"]
-    assert len(history) == 10 and history[-1] == "Done 13"
-    bridge.handle(LiveState("off"))
-    assert [m for m in sink.sent if m["t"] == "history"][-1]["items"] == []
-
-
 async def test_the_flowers_stop_and_the_countdown_buttons_come_back_as_clicks():
     import sys
 

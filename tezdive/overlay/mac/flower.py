@@ -130,11 +130,10 @@ class Flower:
 
     def __init__(self, level: int, *, share: bool, look: bool = False) -> None:
         self.frame = (0.0, 0.0, FLOWER, FLOWER)
-        self.shown = self.hovered = False
+        self.shown = False
         self.still = False  # Reduce Motion
         self.mood = "idle"
         self.on_quit: Callable[[dict[str, Any]], None] = lambda _spec: None
-        self.on_hover: Callable[[bool], None] = lambda _on: None
         self._token = 0
         self._turning = False
         self.win: Any = None
@@ -155,7 +154,6 @@ class Flower:
         b.setTransparent_(True)
         b.setBordered_(False)
         b.setTitle_("Выйти из TezDive")
-        b.setToolTip_("Выйти из TezDive")
         b.setAccessibilityLabel_("Выйти из TezDive")
         b.spec, b.on_press, b.on_hover = {"do": "quit"}, self._pressed, self._hover
         b.setTarget_(b)
@@ -371,11 +369,9 @@ class Flower:
 
     # ------------------------------------------------------------ the mouse
     def _hover(self, on: bool) -> None:
-        self.hovered = on
         s = 1.16 if on and not self.still else 1.0
         with moving(0.25):
             self.square.setTransform_(Quartz.CATransform3DMakeScale(s, s, 1))
-        self.on_hover(on)
 
     def _pressed(self, b: Any) -> None:
         self.on_quit(b.spec)

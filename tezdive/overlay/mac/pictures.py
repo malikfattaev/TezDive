@@ -79,12 +79,6 @@ STATES: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {
                      {"window": "pay"}),
     "delete-counting": ([countdown("counting", DELETE_WHAT, DELETE, 8.0), {"t": "point", "x": 727.0, "y": 531.0}],
                         {"window": "delete"}),
-    "history": ([{"state": "step", "text": "Opening Calendar"},
-                 {"t": "history", "items": [
-                     "It's 18° and sunny",
-                     "Sent to Maya Chen",
-                     "Your next meeting is Design review at 3:30 with Priya and Tom, in Room 4."]}],
-                {"history": True}),
     "drawings": ([{"state": "step", "text": "Round 4 · show your hands"},
                   {"t": "draw", "id": "a", "shape": "label", "x": 420, "y": 470, "w": 110, "h": 110, "text": "Asha"},
                   {"t": "draw", "id": "b", "shape": "label", "x": 760, "y": 480, "w": 110, "h": 110, "text": "Sam"},
@@ -159,7 +153,7 @@ def render(o: Overlay, back: Any, path: Path, box: tuple[float, float, float, fl
     Quartz.CGContextTranslateCTM(ctx, -x, -(o.h - y - h))
     back.renderInContext_(ctx)
     o.paper_root.renderInContext_(ctx)
-    for piece in (o.flower, o.pill, o.card, o.history_piece):
+    for piece in (o.flower, o.pill, o.card):
         if piece.shown and piece.layer is not None:
             px, py, _pw, ph = piece.frame
             Quartz.CGContextSaveGState(ctx)
@@ -175,7 +169,7 @@ def render(o: Overlay, back: Any, path: Path, box: tuple[float, float, float, fl
 def detail(o: Overlay) -> tuple[float, float, float, float] | None:
     """The part worth seeing twice the size, apart from the menu bar: the card, the ring, the
     pointer, drawings, tags. None: nothing but the flower."""
-    boxes = [p.frame for p in (o.card, o.history_piece) if p.shown]
+    boxes = [o.card.frame] if o.card.shown else []
     if o._count.get("ring") is not None:
         boxes.append(o._count["ring"].box)
     boxes += [d["box"] for d in o.drawings.values()]
@@ -216,8 +210,6 @@ def main(folder: str, names: list[str]) -> int:
             o.handle(look)
             for m in msgs:
                 o.handle({"t": "strip", "on": True, **m} if "t" not in m else m)
-            if opts.get("history"):
-                o._show_history()
             back = desktop(o, dark, str(opts.get("window") or ""), menus)
             mode = "dark" if dark else "light"
             render(o, back, out / f"{mode}-{name}.png", None, 1.0)

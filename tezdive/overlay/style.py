@@ -81,10 +81,9 @@ CAPSULE_H, CAPSULE_TEXT = 34.0, 14.0  # a short answer, over the flower
 CAPSULE_MOST = 560.0  # its greatest width
 CARD_RADIUS, HEADER_ORB = 18.0, 18.0
 WIDTHS = {"answer": 420.0, "question": 400.0, "yes": 380.0, "trouble": 380.0,
-          "send": 340.0, "pay": 360.0, "delete": 380.0, "post": 340.0, "act": 340.0, "history": 440.0}
+          "send": 340.0, "pay": 360.0, "delete": 380.0, "post": 340.0, "act": 340.0}
 ANSWER_IN_CAPSULE = 48  # an answer this short goes in the capsule, if it fits the room
 ANSWER_LINES = 4
-HISTORY_REST_S = 0.35  # the pointer rests this long on the flower: the history opens
 
 
 def travel_s(far: float) -> float:

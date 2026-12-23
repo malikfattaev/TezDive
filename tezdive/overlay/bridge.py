@@ -15,7 +15,6 @@ Messages (one JSON object per line to the helper):
         trouble: title, text, buttons [{"label", "do", "value"}], hold (0: stays)
         countdown: phase (counting | paused | done | cancelled), ref (the task), left, total,
                    what (in full), target [x, y, w, h] or null, hold (done, cancelled)
-    {"t": "history", "items": [text]}                the last answers, oldest first
     {"t": "level", "v": 0.4}                         how loud the voice is: the flower follows it
     {"t": "mood", "mood": "hearing"}                 the flower's colour: idle | hearing | working
     {"t": "point", "x", "y", "press": true}          the second pointer goes there (screen points)
@@ -105,7 +104,6 @@ class OverlayBridge:
         self.strip = Strip(self._later, steps=captions, buttons=live)
         self._sent: dict[str, Any] = {}  # the last strip message
         self._mood = "idle"  # the last one sent
-        self._history: list[str] = []  # the last history sent
         self._pointed = ""  # the countdown the pointer was sent to
         self._stand_up: asyncio.TimerHandle | None = None
         self._pose = "normal"
@@ -138,9 +136,6 @@ class OverlayBridge:
         if self.strip.mood != self._mood:
             self._mood = self.strip.mood
             self.sink.send({"t": "mood", "mood": self._mood})
-        if self.strip.history != self._history:
-            self._history = self.strip.history
-            self.sink.send({"t": "history", "items": list(self._history)})
 
     def _later(self, seconds: float, what: Callable[[], None]) -> asyncio.TimerHandle | None:
         def then() -> None:

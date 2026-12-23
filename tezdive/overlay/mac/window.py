@@ -7,7 +7,6 @@ What it draws, and where:
 - cards (answers, questions, a yes, trouble, the countdown's label) at a free home, off tab bars,
   faces, tags, canvas widgets, the pointer and TezDive's target; the home is kept for 30 s. A card
   without buttons goes see-through under the mouse and lets clicks through; Esc closes it;
-- the history, after the pointer rests 0.35 s on the flower;
 - TezDive's pointer, the outline, the teaching tag and the
   countdown ring on the real button, in a window over everything;
 - drawings, name tags and the canvas, in a window of their own that recordings do capture (the
@@ -382,7 +381,7 @@ def _fade(layer: Any, to: float, seconds: float) -> None:
 
 
 class Piece:
-    """One small window of glass: a capsule, a card, the history. Its content is a layer laid
+    """One small window of glass: a capsule or a card. Its content is a layer laid
     out top-down; `frame` is where the glass is on the screen (top-left origin). On screen a
     blur sits behind the tint (the boards' backdrop-filter); pictures show the tint alone."""
 
@@ -575,14 +574,12 @@ class Overlay:
         status = AppKit.NSStatusWindowLevel + 1  # over the menu bar, under open menus
         self.pill = Piece(self, status, "capsule")
         self.flower = Flower(status, share=self.share, look=look)
-        self.flower.on_quit, self.flower.on_hover = self._quit_pressed, self._hovered
+        self.flower.on_quit = self._quit_pressed
         self.card = Piece(self, AppKit.NSPopUpMenuWindowLevel - 1, "card")
-        self.history_piece = Piece(self, AppKit.NSPopUpMenuWindowLevel - 1, "history")
         self.card.on_press = self._pressed
 
         self.msg: dict[str, Any] = {"state": "none"}
         self.card_spec: Card | None = None
-        self.history: list[str] = []
         self.on = False
         self.pose, self.out, self.pos = "normal", False, (self.w / 2, 12.0)
         self._token = 0
@@ -594,8 +591,6 @@ class Overlay:
         self._home, self._home_at = "", -1e9
         self._target: tuple[float, float, float, float] | None = None
         self._count: dict[str, Any] = {}
-        self._rest_since = 0.0
-        self._left_hist = 0.0
         self._watching = False
         self._held = 0.0  # seconds a light card's clock was stopped by the mouse
         self._number: Any = None
@@ -680,10 +675,6 @@ class Overlay:
         t = msg.get("t")
         if t == "strip":
             self.show_state(msg)
-        elif t == "history":
-            self.history = [str(h) for h in msg.get("items") or []]
-            if self.history_piece.shown:
-                self._show_history()
         elif t == "level":
             self.flower.level(float(msg.get("v") or 0.0))
         elif t == "mood":
@@ -811,10 +802,6 @@ class Overlay:
         piece.set(layer, w, h, h / 2)
         piece.place(x, y)
         piece.show(1.0, 0.1 if self.still else 0.25)
-
-    def _hovered(self, on: bool) -> None:
-        if on:
-            self._watch_on()
 
     def _watch_on(self) -> None:
         if not self._watching and not self.look:
@@ -1017,37 +1004,21 @@ class Overlay:
                 took = max(took, 0.12)
         return took
 
-    # ------------------------------------------------------------ hover, Esc, history
+    # ------------------------------------------------------------ hover, Esc
     def _mouse_on(self, piece: Piece, margin: float = 0.0) -> bool:
         m = self._mouse()
         return m is not None and piece.contains(m[0], m[1], margin)
 
     def _watch(self) -> None:
-        """Ten times a second while anything is up: see-through cards under the mouse, the
-        history after a rest on the flower."""
-        now = time.monotonic()
-        busy = self.flower.hovered or self.card.shown or self.history_piece.shown
-        if not busy:
+        """Ten times a second while a card is up: see-through under the mouse, its countdown."""
+        if not self.card.shown:
             self._watching = False
             return
         spec = self.card_spec
-        if self.card.shown and spec is not None and spec.light:
+        if spec is not None and spec.light:
             self.card.set_alpha(0.12 if self._mouse_on(self.card) else 1.0, 0.12 if self._mouse_on(self.card) else 0.2)
-        on_flower = self.flower.hovered
-        if on_flower:
-            if not self._rest_since:
-                self._rest_since = now
-            if now - self._rest_since >= style.HISTORY_REST_S and not self.history_piece.shown and self.history:
-                self._show_history()
-        else:
-            self._rest_since = 0.0
-        if self.history_piece.shown:
-            if on_flower or self._mouse_on(self.history_piece):
-                self._left_hist = now
-            elif now - self._left_hist > 0.6:
-                self.history_piece.hide(0.16)
         if self._count.get("phase") == "counting" and self.card_spec is not None and self.card_spec.ring == "counting":
-            left = max(0.0, self._count["left"] - (now - self._count["at"]))
+            left = max(0.0, self._count["left"] - (time.monotonic() - self._count["at"]))
             n = str(style.seconds(left))
             if n != self.card_spec.number:
                 self.card_spec.number = n
@@ -1056,39 +1027,6 @@ class Overlay:
                 self._draw_capsule()
                 self._badge(n)
         AppHelper.callLater(0.1, self._watch)
-
-    def _show_history(self) -> None:
-        c, sheet = self.c, Sheet(self.scale)
-        w, side = style.WIDTHS["history"], 16.0
-        inner = w - 2 * side
-        y = 14.0
-        sheet.add(sign(style.HEADER_ORB), side, y)
-        sheet.text("Сегодня", side + style.HEADER_ORB + 7, y + style.HEADER_ORB / 2, 12, 600, c["text2"])
-        y += style.HEADER_ORB + 6
-        for i, item in enumerate(reversed(self.history)):  # newest first
-            lines = wrap(russian.say(item), inner, 13, 400, most=4)
-            tall = 10 + 18 * len(lines) + 10
-            if y + tall > 420 - 10:
-                break
-            if i:
-                sheet.rect(side, y, inner, 0.5, c["hairline"])
-            y += 10
-            for ln in lines:
-                sheet.text(ln, side, y + 9, 13, 400, c["text"])
-                y += 18
-            y += 10
-        h = y + 6
-        content = Sheet(self.scale)
-        content.add(glass(w, h, style.CARD_RADIUS, c), 0, 0, w, h)
-        layer = content.layer(w, h)
-        inner_layer = sheet.layer(w, h)
-        inner_layer.setFrame_(Quartz.CGRectMake(0, 0, w, h))
-        layer.addSublayer_(inner_layer)
-        x, y, _w, _h = over(w, h, self.flower.frame, self.visible)
-        self.history_piece.set(layer, w, h, style.CARD_RADIUS)
-        self.history_piece.place(x, y)
-        self.history_piece.show(1.0, 0.1 if self.still else 0.2)
-        self._left_hist = time.monotonic()
 
     def on_key(self, event: Any) -> None:
         """Esc closes a card without buttons (the key still reaches the app in front)."""
@@ -1620,10 +1558,10 @@ def emit(msg: dict[str, Any]) -> None:
 
 
 class Inbox:
-    """Messages on their way to the main thread. Every `strip`, `level` and `history` message
-    says all there is to say, so only the newest of those waiting is drawn."""
+    """Messages on their way to the main thread. Every `strip` and `level` message says
+    all there is to say, so only the newest of those waiting is drawn."""
 
-    WHOLE = ("strip", "level", "history")
+    WHOLE = ("strip", "level")
 
     def __init__(self, overlay: Overlay) -> None:
         self.overlay, self.waiting = overlay, deque()

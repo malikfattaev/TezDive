@@ -5,8 +5,7 @@ way, a question, a request for a yes...) and `message()` picks what matters most
 
     a countdown  >  needs a yes  >  a question  >  a notice  >  the step
 
-What the user says is never shown: they know what they said. The last few answers are kept for
-the history that opens when the pointer rests on the flower.
+What the user says is never shown: they know what they said.
 """
 
 from __future__ import annotations
@@ -33,7 +32,6 @@ from .wording import choices_in, describe, trouble_for
 THINKING_S = 1.2  # nothing to show for this long: say "Thinking"
 ANSWER_WAITS_S = 0.4  # an answer that came while they spoke is shown this long after
 STEP_STAYS_S = 1.0  # after the work is done
-HISTORY = 10  # answers kept for the history panel
 COUNTDOWN_ENDS_S = {"done": 2.0, "cancelled": 3.0}  # how long the end of a countdown is said
 TO_ITSELF = (ActionKind.SAY, ActionKind.ASK, ActionKind.DONE, ActionKind.IGNORE, ActionKind.SHOW)
 
@@ -61,8 +59,6 @@ class Strip:
         self._ended: tuple[str, str, str] | None = None
         self._timers: dict[str, Any] = {}
         self.countdown: dict[str, Any] | None = None
-        self.history: list[str] = []  # answers, oldest first
-        self._new_request = True  # the next reply is to something new
 
     # ------------------------------------------------------------ timers
     def _after(self, name: str, seconds: float, what: Callable[[], None]) -> None:
@@ -86,10 +82,6 @@ class Strip:
         self._n += 1
         self.notice = {"state": state, "n": self._n, **more}
 
-    def _reply(self, text: str) -> None:
-        kept = self.history if self._new_request else self.history[:-1]
-        self.history, self._new_request = [*kept, text][-HISTORY:], False
-
     def _count(self, ev: Countdown) -> None:
         """A risky action that goes by itself when the count runs out: drawn on its button."""
         self._cancel("countdown")
@@ -109,7 +101,6 @@ class Strip:
         text = text.strip()
         if not text:
             return
-        self._reply(text)
         # long enough to read: about 14 characters a second
         self._say("answer", text=text, hold=round(min(15.0, 3.0 + len(text) / 14), 1))
         if self.speaking:  # they would not read it now
@@ -121,7 +112,6 @@ class Strip:
         if self.notice is not None and self.notice["state"] != "took_over":
             self.notice = None
         if final:
-            self._new_request = True
             self._after("held", ANSWER_WAITS_S, self._show_held)
         else:
             self._after("quiet", 7.0, self._gone_quiet)  # a lost connection: the end never came
@@ -181,7 +171,6 @@ class Strip:
             for name in list(self._timers):
                 self._cancel(name)
             self.confirm = self.question = self.notice = self._held = self.countdown = None
-            self.history = []
             self.speaking = self.voice = self.busy = False
             self._set_step("")
             if was_on:
