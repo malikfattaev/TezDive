@@ -1,71 +1,203 @@
-// tezdive-mic: the microphone as raw 16 kHz mono 16-bit PCM on stdout, with macOS voice
-// processing turned on. Voice processing is what calls apps use: it subtracts whatever this Mac
-// is playing through its speakers (music, a video) from what the microphone hears, so TezDive
-// does not take a song for the user's commands. `--raw` turns it off (for comparison).
+// tezdive-mic: the microphone as raw 16 kHz mono 16-bit PCM on stdout.
+//
+// While another program plays sound, macOS voice processing is on. It is what calls apps use: it
+// subtracts what this Mac plays through its speakers (music, a video) from what the microphone
+// hears, so TezDive does not take a song for the user's commands. It runs a neural network all the
+// time it is on (a fifth of a processor core), so in silence, and with headphones, whose sound the
+// microphone does not hear, the plain microphone is used instead.
+// `--raw` never turns it on, `--voice` always has it on (for comparison).
+import AudioToolbox
 import AVFoundation
 
-let raw = CommandLine.arguments.contains("--raw")
-let engine = AVAudioEngine()
-let input = engine.inputNode
+func say(_ text: String) {
+    FileHandle.standardError.write("tezdive-mic: \(text)\n".data(using: .utf8)!)
+}
 
-if !raw {
-    do {
+/// Whether the microphone can hear a program other than this one play sound.
+enum Playing {
+    private static func number(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+                               _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> UInt32 {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr ? value : 0
+    }
+
+    @available(macOS 14.4, *)
+    private static var programs: [AudioObjectID] {
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
+        var found = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &found) == noErr else { return [] }
+        return Array(found.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
+    }
+
+    /// A headset (its microphone is the one in use), or headphones in the Mac's own socket.
+    private static func isHeadphones(_ speakers: AudioObjectID) -> Bool {
+        let microphone = number(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice)
+        return number(microphone, kAudioDevicePropertyTransportType) == kAudioDeviceTransportTypeBluetooth
+            || number(speakers, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput) == 0x6864_706E  // 'hdpn'
+    }
+
+    static var now: Bool {
+        let speakers = number(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice)
+        guard !isHeadphones(speakers) else { return false }
+        guard #available(macOS 14.4, *) else { return true }  // cannot be told there
+        guard number(speakers, kAudioDevicePropertyDeviceIsRunningSomewhere) != 0 else { return false }
+        return programs.contains {
+            number($0, kAudioProcessPropertyIsRunningOutput) != 0 && number($0, kAudioProcessPropertyPID) != UInt32(getpid())
+        }
+    }
+}
+
+let written = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true)!
+
+/// The microphone as it is. The queue converts to our format and follows the chosen device by itself.
+final class PlainMicrophone {
+    private var queue: AudioQueueRef?
+
+    init(heard: @escaping (Data) -> Void) throws {
+        var status = AudioQueueNewInputWithDispatchQueue(
+            &queue, written.streamDescription, 0, DispatchQueue(label: "microphone")) { queue, buffer, _, _, _ in
+            if buffer.pointee.mAudioDataByteSize > 0 {
+                heard(Data(bytes: buffer.pointee.mAudioData, count: Int(buffer.pointee.mAudioDataByteSize)))
+            }
+            AudioQueueEnqueueBuffer(queue, buffer, 0, nil)
+        }
+        guard status == noErr, let queue else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+        for _ in 0..<4 {
+            var buffer: AudioQueueBufferRef?
+            AudioQueueAllocateBuffer(queue, 960, &buffer)  // 30 ms
+            if let buffer { AudioQueueEnqueueBuffer(queue, buffer, 0, nil) }
+        }
+        status = AudioQueueStart(queue, nil)
+        guard status == noErr else {
+            AudioQueueDispose(queue, true)
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+    }
+
+    func stop() {
+        if let queue { AudioQueueDispose(queue, true) }
+        queue = nil
+    }
+}
+
+/// The microphone without what this Mac plays.
+final class EchoCancellingMicrophone {
+    private let engine = AVAudioEngine()
+
+    init(heard: @escaping (Data) -> Void) throws {
+        let input = engine.inputNode
         try input.setVoiceProcessingEnabled(true)
-        if #available(macOS 14.0, *) {
-            // Do not turn other apps down more than the minimum while we listen.
-            input.voiceProcessingOtherAudioDuckingConfiguration =
-                AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
+        // Do not turn other apps down more than the minimum while we listen.
+        input.voiceProcessingOtherAudioDuckingConfiguration =
+            AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0,
+              let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate, channels: 1, interleaved: false),
+              let converter = AVAudioConverter(from: mono, to: written)
+        else { throw NSError(domain: "no input device", code: 2) }
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            if let data = Self.convert(buffer, as: mono, through: converter) { heard(data) }
         }
-    } catch {
-        FileHandle.standardError.write("tezdive-mic: voice processing unavailable: \(error)\n".data(using: .utf8)!)
+        try engine.start()
+    }
+
+    func stop() {
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+    }
+
+    private static func convert(_ buffer: AVAudioPCMBuffer, as format: AVAudioFormat, through converter: AVAudioConverter) -> Data? {
+        guard let channels = buffer.floatChannelData, buffer.frameLength > 0,
+              let mono = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: buffer.frameLength) else { return nil }
+        mono.frameLength = buffer.frameLength
+        // there are several channels; the first one is the processed voice
+        memcpy(mono.floatChannelData![0], channels[0], Int(buffer.frameLength) * MemoryLayout<Float>.size)
+
+        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * written.sampleRate / format.sampleRate) + 32
+        guard let converted = AVAudioPCMBuffer(pcmFormat: written, frameCapacity: capacity) else { return nil }
+        var fed = false
+        var error: NSError?
+        converter.convert(to: converted, error: &error) { _, status in
+            if fed {
+                status.pointee = .noDataNow
+                return nil
+            }
+            fed = true
+            status.pointee = .haveData
+            return mono
+        }
+        guard error == nil, converted.frameLength > 0, let data = converted.int16ChannelData else { return nil }
+        return Data(bytes: data[0], count: Int(converted.frameLength) * 2)
     }
 }
 
-let inFormat = input.outputFormat(forBus: 0)
-guard inFormat.sampleRate > 0, inFormat.channelCount > 0 else {
-    FileHandle.standardError.write("tezdive-mic: no input device\n".data(using: .utf8)!)
-    exit(2)
+/// Listens with one of the two, and again when no sound comes any more (another device was
+/// plugged in or chosen).
+final class Listener {
+    private static let patience = 1.5  // seconds
+
+    private var stopNow: (() -> Void)?
+    private(set) var cancelsEcho = false
+    private let lock = NSLock()
+    private var lastHeard = Date.distantPast
+
+    var isOn: Bool { stopNow != nil && lock.withLock { Date().timeIntervalSince(lastHeard) < Self.patience } }
+
+    func start(cancelsEcho wanted: Bool) throws {
+        stopNow?()
+        stopNow = nil
+        lock.withLock { lastHeard = Date() }
+        let heard: (Data) -> Void = { [unowned self] data in
+            lock.withLock { lastHeard = Date() }
+            FileHandle.standardOutput.write(data)
+        }
+        cancelsEcho = wanted
+        if wanted, let microphone = try? EchoCancellingMicrophone(heard: heard) {
+            stopNow = microphone.stop
+        } else {
+            stopNow = try PlainMicrophone(heard: heard).stop
+        }
+        lock.withLock { lastHeard = Date() + 2 }  // it may take a while to begin
+        say(wanted ? "started, echo cancelled" : "started")
+    }
 }
-let monoFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: inFormat.sampleRate,
-                               channels: 1, interleaved: false)!
-let outFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true)!
-guard let converter = AVAudioConverter(from: monoFormat, to: outFormat) else {
-    FileHandle.standardError.write("tezdive-mic: cannot convert from \(inFormat)\n".data(using: .utf8)!)
-    exit(2)
-}
-let out = FileHandle.standardOutput
+
 signal(SIGPIPE, SIG_DFL)  // the reader went away: just exit
+let always: Bool? = CommandLine.arguments.contains("--raw") ? false : CommandLine.arguments.contains("--voice") ? true : nil
+let microphone = Listener()
+var quietSince = Date.distantPast
+var failures = 0
 
-input.installTap(onBus: 0, bufferSize: 1024, format: inFormat) { buffer, _ in
-    guard let channels = buffer.floatChannelData, buffer.frameLength > 0,
-          let mono = AVAudioPCMBuffer(pcmFormat: monoFormat, frameCapacity: buffer.frameLength) else { return }
-    mono.frameLength = buffer.frameLength
-    // voice-processed input can have several channels; the first one is the processed voice
-    memcpy(mono.floatChannelData![0], channels[0], Int(buffer.frameLength) * MemoryLayout<Float>.size)
-
-    let capacity = AVAudioFrameCount(Double(buffer.frameLength) * 16000.0 / inFormat.sampleRate) + 32
-    guard let converted = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: capacity) else { return }
-    var fed = false
-    var error: NSError?
-    converter.convert(to: converted, error: &error) { _, status in
-        if fed {
-            status.pointee = .noDataNow
-            return nil
-        }
-        fed = true
-        status.pointee = .haveData
-        return mono
+/// Turns echo cancelling on as soon as something plays, and off after a few seconds of silence, so
+/// that a pause between two songs or the next sound of a chat does not switch it back and forth.
+func look() {
+    var wanted = always ?? Playing.now
+    if always == nil, microphone.isOn, microphone.cancelsEcho {
+        if wanted { quietSince = .distantFuture } else if quietSince == .distantFuture { quietSince = Date() }
+        wanted = Date().timeIntervalSince(quietSince) < 5
+    } else if wanted {
+        quietSince = .distantFuture
     }
-    if error == nil, converted.frameLength > 0, let data = converted.int16ChannelData {
-        out.write(Data(bytes: data[0], count: Int(converted.frameLength) * 2))
+    guard !microphone.isOn || microphone.cancelsEcho != wanted else { return }
+    do {
+        try microphone.start(cancelsEcho: wanted)
+        failures = 0
+    } catch {
+        failures += 1
+        say("could not start: \(error)")
+        if failures == 10 { exit(1) }  // (a device that is just being changed is back in a moment)
     }
 }
 
-do {
-    try engine.start()
-} catch {
-    FileHandle.standardError.write("tezdive-mic: could not start: \(error)\n".data(using: .utf8)!)
-    exit(1)
-}
-FileHandle.standardError.write("tezdive-mic: started (\(raw ? "raw" : "voice processing"), input \(inFormat.sampleRate) Hz, \(inFormat.channelCount) ch)\n".data(using: .utf8)!)
+look()
+let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in look() }
+timer.tolerance = 0.1
 RunLoop.main.run()
