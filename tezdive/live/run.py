@@ -227,16 +227,17 @@ async def _check(rt: LiveRuntime) -> None:
     from ..bench import run
     from ..core.events import AgentSaid
 
-    listening = rt.mode.on
+    listening, summary = rt.mode.on, ""
     await rt.mode.turn_off()
     try:
-        report = await run(rt.agent, spend=os.environ.get("TEZDIVE_SPEND"))
-        rt.agent.bus.publish(AgentSaid(report.summary()))
+        summary = (await run(rt.agent, spend=os.environ.get("TEZDIVE_SPEND"))).summary()
     except Exception:  # it is an extra: listening must come back whatever went wrong in it
         log.exception("the check failed")
     finally:
         if listening:
             await rt.mode.turn_on()
+        if summary:  # last: turning listening on clears what is shown
+            rt.agent.bus.publish(AgentSaid(summary))
 
 
 async def _quit_button(rt: LiveRuntime, stop: asyncio.Event, *, control: bool) -> None:

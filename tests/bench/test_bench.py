@@ -1,5 +1,6 @@
 """The check runs general tasks and counts how many came out right. Fakes only: no model, Mac or browser."""
 
+import asyncio
 import json
 
 from tezdive.agent import Agent
@@ -47,3 +48,41 @@ def test_the_summary_is_shown_in_russian():
     from tezdive.overlay.russian import say
 
     assert say("Check: 9 of 10, 6 s and 1.3 cents a task") == "Проверка: 9 из 10. В среднем 6 с и 1.3 цента на задачу"
+
+
+class Tabs(FakePlatform):
+    """A browser that closes a tab a moment after it is asked to: whichever is then in front."""
+
+    def __init__(self):
+        super().__init__()
+        self.tabs = []
+
+    async def read_tree(self, max_elements=400):
+        snap = await super().read_tree(max_elements)
+        snap.window = self.tabs[-1] if self.tabs else ""
+        return snap
+
+    async def perform(self, action, snapshot=None):
+        if action.text.endswith(".html"):
+            self.tabs.append(f"TZB:{action.text.rsplit('/', 1)[1][:-5]}:ok")
+        elif action.text == "cmd+w":
+            asyncio.get_running_loop().call_later(0.3, lambda: self.tabs.pop())
+        return await super().perform(action, snapshot)
+
+
+async def test_a_page_is_gone_before_the_next_one_opens(tmp_path):
+    plat, planner = Tabs(), FakePlanner(["done", "done"])
+    agent = Agent(plat, planner, router=RuleRouter(platform_name="fake"), bus=EventBus())
+    report = await run(agent, tasks=[t for t in TASKS if t.name in ("pr", "scroll")], results=tmp_path)
+    assert [(r.task, r.state) for r in report.results] == [("pr", "done"), ("scroll", "done")]
+    assert plat.tabs == []
+    await agent.close()
+
+
+async def test_nothing_is_asked_when_the_page_did_not_open(tmp_path, monkeypatch):
+    monkeypatch.setattr("tezdive.bench._LOADS_S", 0.1)
+    planner = FakePlanner(["done"])
+    agent = Agent(FakePlatform(), planner, router=RuleRouter(platform_name="fake"), bus=EventBus())
+    report = await run(agent, tasks=[t for t in TASKS if t.name == "pr"], results=tmp_path)
+    assert report.results[0].state == "not_started" and planner.calls == []
+    await agent.close()

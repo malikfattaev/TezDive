@@ -51,9 +51,9 @@ class Place:
         snap = await self.platform.read_tree(1)
         return [snap.window, *(w.title for w in snap.windows)]
 
-    async def shows(self, text: str, within_s: float = _LOADS_S) -> bool:
+    async def shows(self, text: str, within_s: float | None = None) -> bool:
         """A window with this in its title is on the screen."""
-        end = now_ms() + within_s * 1000
+        end = now_ms() + (_LOADS_S if within_s is None else within_s) * 1000
         while not any(text in title for title in await self.titles()):
             if now_ms() > end:
                 return False
@@ -61,10 +61,15 @@ class Place:
         return True
 
     async def close_front(self, text: str) -> None:
-        """Close the window in front, only if it is the check's own."""
+        """Close the window or tab in front, only if it is the check's own, and wait until it is gone:
+        the next page opened meanwhile would be the one that is closed."""
         snap = await self.platform.read_tree(1)
-        if text in snap.window:
-            await self.platform.perform(Action(ActionKind.KEY, text="cmd+w"), snap)
+        if text not in snap.window:
+            return
+        await self.platform.perform(Action(ActionKind.KEY, text="cmd+w"), snap)
+        end = now_ms() + _LOADS_S * 1000
+        while text in (await self.platform.read_tree(1)).window and now_ms() < end:
+            await asyncio.sleep(0.1)
 
 
 @dataclass
@@ -178,7 +183,8 @@ async def _one(agent: Any, task: TaskCheck, place: Place, spend: str | None) -> 
     if task.page:
         (place.folder / f"{task.name}.html").write_text(page(task.name), "utf-8")
         await place.open(str(place.folder / f"{task.name}.html"))
-        await place.shows(mark)
+        if not await place.shows(mark):  # the check's own trouble: nothing is asked of the planner
+            return Result(task.name, False, "not_started", 0.0, 0, 0.0)
     elif task.before is not None:
         await task.before(place)
     agent.new_session()  # each task on its own, as the first thing they ask for
