@@ -1,46 +1,46 @@
 import AppKit
 
-/// The menu-bar picture: TezDive's pointer. Outlined when off, solid when it listens, with a mark
-/// at its side for what is going on. Drawn by the system in the bar's own colour.
+/// The menu-bar picture: TezDive's flower. Outlined when off, solid when it listens (in the bar's own
+/// colour), blue while it hears somebody and green while it works, as the one on the screen.
 enum Glyph: String {
     case off, listening, hearing, working, needsYou, stuck
 
+    private var colour: NSColor? {
+        switch self {
+        case .hearing: return NSColor(srgbRed: 0.18, green: 0.56, blue: 1, alpha: 1)
+        case .working: return NSColor(srgbRed: 0.16, green: 0.80, blue: 0.45, alpha: 1)
+        default: return nil
+        }
+    }
+
     var image: NSImage {
-        let image = NSImage(size: NSSize(width: 20, height: 18), flipped: true) { _ in
-            self.draw()
+        let image = NSImage(size: NSSize(width: 19, height: 18), flipped: false) { rect in
+            if let ctx = NSGraphicsContext.current?.cgContext { self.draw(ctx, CGPoint(x: rect.midX, y: rect.midY)) }
             return true
         }
-        image.isTemplate = true
+        image.isTemplate = colour == nil
         image.accessibilityDescription = "TezDive"
         return image
     }
 
-    private func draw() {
-        NSColor.black.set()
-        let arrow = NSBezierPath()
-        let points: [(CGFloat, CGFloat)] = [(3, 1.8), (3, 14.8), (6.5, 11.6), (8.8, 16.6), (11.1, 15.5), (8.8, 10.6), (13.4, 10.6)]
-        arrow.move(to: NSPoint(x: points[0].0, y: points[0].1))
-        for p in points.dropFirst() { arrow.line(to: NSPoint(x: p.0, y: p.1)) }
-        arrow.close()
-        arrow.lineJoinStyle = .round
-        arrow.lineWidth = 1.3
-        arrow.stroke()
-        if self != .off { arrow.fill() }
-        switch self {
-        case .hearing:  // two waves of sound
-            for radius in [3.2, 6.0] as [CGFloat] {
-                let wave = NSBezierPath()
-                wave.appendArc(withCenter: NSPoint(x: 11.6, y: 5.2), radius: radius, startAngle: -45, endAngle: 45)
-                wave.lineWidth = 1.4
-                wave.lineCapStyle = .round
-                wave.stroke()
-            }
-        case .working:
-            NSBezierPath(ovalIn: NSRect(x: 13.4, y: 1.6, width: 5, height: 5)).fill()
-        case .needsYou, .stuck:
-            let mark = "!" as NSString
-            mark.draw(at: NSPoint(x: 14, y: -1.5), withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .heavy)])
-        default: break
+    private func draw(_ ctx: CGContext, _ middle: CGPoint) {
+        let radius: CGFloat = 8.5
+        (colour ?? .black).set()
+        if self == .off {
+            ctx.addPath(Flower.outline(middle, radius - 0.65))
+            ctx.setLineWidth(1.3)
+            ctx.strokePath()
+            ctx.addPath(Flower.square(middle, radius))
+            ctx.fillPath()
+            return
         }
+        ctx.addPath(Flower.outline(middle, radius))
+        if self == .needsYou || self == .stuck {  // an exclamation mark in place of the stop
+            ctx.addRect(CGRect(x: middle.x - 0.9, y: middle.y - 1, width: 1.8, height: 5.2))
+            ctx.addRect(CGRect(x: middle.x - 0.9, y: middle.y - 4.2, width: 1.8, height: 1.9))
+        } else {
+            ctx.addPath(Flower.square(middle, radius))
+        }
+        ctx.fillPath(using: .evenOdd)
     }
 }

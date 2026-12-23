@@ -1,29 +1,67 @@
-// Draws Resources/AppIcon.icns: TezDive's pointer on black. Run it again only when the drawing changes:
-//   swift app/Scripts/icons.swift        (from the repo root)
-import AppKit
+// Draws Resources/AppIcon.icns: TezDive's flower on a light plate. Run it again only when the drawing changes
+// (from the repo root; the shape itself is the app's own):
+//   cat app/Sources/App/Flower.swift app/Scripts/icons.swift > /tmp/icons.swift && swift /tmp/icons.swift
+// Apple's grid for a Mac icon: a plate of 824 in the middle of 1024. The Dock draws every icon this way, so
+// a plate of another size looks smaller or larger than its neighbours.
+
+let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
+
+func colour(_ hex: Int, _ alpha: CGFloat = 1) -> CGColor {
+    CGColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: alpha)
+}
 
 func png(_ side: Int) -> Data {
-    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
-                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-    let unit = CGFloat(side) / 1024
-    let plate = NSBezierPath(roundedRect: NSRect(x: 100 * unit, y: 100 * unit, width: 824 * unit, height: 824 * unit),
-                             xRadius: 186 * unit, yRadius: 186 * unit)
-    NSGradient(starting: NSColor(white: 0.17, alpha: 1), ending: NSColor(white: 0.03, alpha: 1))!.draw(in: plate, angle: -90)
-    let grid: [(CGFloat, CGFloat)] = [(5, 3.2), (5, 19.2), (9.3, 15.2), (12.2, 21.4), (15, 20.1), (12.2, 14.1), (18.2, 14.1)]
-    let scale = 24.5 * unit
-    let arrow = NSBezierPath()
-    for (i, p) in grid.enumerated() {
-        let point = NSPoint(x: 512 * unit + (p.0 - 11.2) * scale, y: 512 * unit - (p.1 - 12.3) * scale)
-        i == 0 ? arrow.move(to: point) : arrow.line(to: point)
+    let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: srgb,
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.scaleBy(x: CGFloat(side) / 1024, y: CGFloat(side) / 1024)
+    let shadows = CGFloat(side) / 1024  // (a shadow is not scaled with the rest)
+    let middle = CGPoint(x: 512, y: 512), radius: CGFloat = side <= 32 ? 372 : 336
+
+    func paint(_ path: CGPath, _ colours: [CGColor], from: CGPoint, to: CGPoint) {
+        ctx.saveGState()
+        ctx.addPath(path)
+        ctx.clip()
+        ctx.drawLinearGradient(CGGradient(colorsSpace: srgb, colors: colours as CFArray, locations: nil)!, start: from, end: to,
+                               options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        ctx.restoreGState()
     }
-    arrow.close()
-    arrow.lineJoinStyle = .round
-    arrow.lineWidth = 34 * unit
-    NSColor(srgbRed: 0.04, green: 0.52, blue: 1, alpha: 1).set()
-    arrow.fill()
-    arrow.stroke()
-    return rep.representation(using: .png, properties: [:])!
+    func light(_ path: CGPath, _ c: CGColor, at: CGPoint, _ reach: CGFloat) {
+        ctx.saveGState()
+        ctx.addPath(path)
+        ctx.clip()
+        ctx.drawRadialGradient(CGGradient(colorsSpace: srgb, colors: [c, c.copy(alpha: 0)!] as CFArray, locations: nil)!,
+                               startCenter: at, startRadius: 0, endCenter: at, endRadius: reach, options: [])
+        ctx.restoreGState()
+    }
+
+    let plate = CGPath(roundedRect: CGRect(x: 100, y: 100, width: 824, height: 824), cornerWidth: 186, cornerHeight: 186, transform: nil)
+    paint(plate, [colour(0xFFFFFF), colour(0xE3ECF8)], from: CGPoint(x: 512, y: 924), to: CGPoint(x: 512, y: 100))
+
+    let flower = Flower.outline(middle, radius)
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -16 * shadows), blur: 48 * shadows, color: colour(0x1B55E0, 0.5))
+    ctx.addPath(flower)
+    ctx.setFillColor(colour(0x2A80FF))
+    ctx.fillPath()
+    ctx.restoreGState()
+    paint(flower, [colour(0x63D0FF), colour(0x2389FF), colour(0x3A47EE)],
+          from: CGPoint(x: 512 - radius * 0.35, y: 512 + radius), to: CGPoint(x: 512 + radius * 0.35, y: 512 - radius))
+    light(flower, colour(0xC9F3FF, 0.75), at: CGPoint(x: 512 - radius * 0.42, y: 512 + radius * 0.72), radius * 0.95)
+    light(flower, colour(0x8E5CFF, 0.55), at: CGPoint(x: 512 + radius * 0.55, y: 512 - radius * 0.75), radius * 0.9)
+    ctx.saveGState()  // a rim of light, inside the edge
+    ctx.addPath(flower)
+    ctx.clip()
+    ctx.addPath(flower)
+    ctx.setLineWidth(14)
+    ctx.setStrokeColor(colour(0xFFFFFF, 0.38))
+    ctx.strokePath()
+    ctx.restoreGState()
+
+    ctx.setShadow(offset: CGSize(width: 0, height: -8 * shadows), blur: 26 * shadows, color: colour(0x0A2A9A, 0.35))
+    ctx.addPath(Flower.square(middle, radius))
+    ctx.setFillColor(colour(0xFFFFFF))
+    ctx.fillPath()
+    return NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])!
 }
 
 let set = FileManager.default.temporaryDirectory.appendingPathComponent("TezDive-\(getpid()).iconset")
