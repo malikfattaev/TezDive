@@ -1,0 +1,22 @@
+# Contract changes
+
+- `UIElement.role` gains `securetextfield` (password fields: the safety gate treats typing into them as CONFIRM) and `radio` (radio buttons, previously folded into checkbox). Additive.
+- `events.AgentSaid(text, task_id, is_question)`: published by the runner for `say`/`ask`, for the overlay, transcript and voice output. Additive.
+- `ActionStarted.point`, `ActionStarted.label` (optional): where the action lands and the target's name, so the overlay can point at it.
+- New events `LiveNote`, `LiveState`, `HotkeyPressed` for live mode and the overlay.
+- `Platform.capture_for(consumer, ...)` (non-abstract): frame capture with change detection per reader.
+- `build_turn_text(live_notes=...)`: notes from the live screen watcher shown to the planner.
+- `UserInputEvent.action`, `.x`, `.y` (optional): what the mouse did and where, so a small drift of the pointer is not taken as the user taking over.
+- `SpeechPartial.stable` (optional): the part of the partial text that is final, so a request can be acted on clause by clause while the user is still talking.
+- `ActionKind.FIND` and the `find "<text>"` line; `Platform.find_text()` (non-abstract) and `search_snapshot()`: search all the text in the window, for reading values off long pages.
+- `ActionKind.SHOW` and the `show <target> "<text>"` line (teaching: outline a control, the user acts); `ActionStarted.bounds`.
+- `build_turn_text(speaking=...)`: words of a request that is still being spoken, shown to the planner as unfinished.
+- `TaskRunner.draft()`, `.close_draft()`, `.user_speaking` and the same on `Agent` (`draft`, `close_draft`, `set_speaking`): acting on a request while it is spoken.
+- `StepHeard`, `CaughtUp`, `Trouble`, `StripClicked`, `VoiceLevel` events: which words a step came from and how it is going, when the planner has done all it was shown, trouble in plain words, clicks on the strip, loudness for its caret.
+- `NeedsConfirmation.id`, `.must_approve`, `.card`: a click answers only the request it was shown for; what the card says is read from the window (`tandem/safety/card.py`). `AgentSaid.choices` (optional).
+- `Agent.clear_strip()`: the strip's buttons are gone when it returns.
+- `Countdown` event (task_id, state, seconds_left, total, what, target, heard): a risky action in live mode now happens by itself after a 10 s count the user can pause or cancel; the overlay draws it. `StripClicked.do` gains "go_now", "cancel", "resume" for it.
+- `ActionKind.SCREENSHOT` and the `screenshot ["<path>"]` line; `Platform.save_screenshot(path)` (non-abstract, raises by default): the screen kept in a file (Desktop, named by the time) that the planner can attach.
+- The `profile "<name>"` line, parsed as `open "chrome-profile:<name>"` (`protocol.CHROME_PROFILE`): Chrome opened as one of the user's profiles.
+- `events.CanvasSignal(name, data, state, widget)`: a canvas page called `Tandem.signal(name, data)`; the conductor turns it into a turn of the running task (`Agent.signal`, `TaskRunner.signal`), with a screenshot taken when it came. `build_turn_text(signals=, faces=)` (optional). Additive.
+- `draw clear all` (protocol): `draw clear` alone now keeps name tags on faces unless the user just asked to clear; `all` takes them too. Additive.

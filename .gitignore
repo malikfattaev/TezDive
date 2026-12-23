@@ -1,0 +1,29 @@
+.venv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+models/
+*.egg-info/
+
+# Local test output (may contain screen contents)
+macos-live.txt
+doctor.txt
+observe.txt
+latency.jsonl
+trace.jsonl
+*.trace.jsonl
+eval-*.jsonl
+eval-traces/
+live-bench*.jsonl
+app/macos/build/
+session-traces/
+sessions*.jsonl
+
+# Generated launch videos and other local output
+brag-output-*/
+*.jsonl
+*.log
+*.mov
+.DS_Store

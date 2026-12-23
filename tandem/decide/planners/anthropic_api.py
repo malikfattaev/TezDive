@@ -1,0 +1,194 @@
+"""Anthropic Messages API planner (ticket OS-10).
+
+Streams with `client.messages.stream(...)`. Images go as base64 image blocks. The system
+prompt carries `cache_control: ephemeral`, and by default the newest user message does too,
+so each turn reuses the cached prefix (system + earlier turns) and time-to-first-token drops.
+Anthropic allows 4 cache breakpoints; this uses at most 2. Prefixes shorter than the model's
+minimum cacheable length are simply not cached (no error).
+
+The `anthropic` SDK is imported lazily (the `llm` extra).
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import AsyncIterator
+from typing import Any
+
+from ...core.interfaces import ChatMessage, Planner
+from .base import image_media_type, png_b64, split_headers, system_text
+
+_EPHEMERAL = {"type": "ephemeral"}
+
+log = logging.getLogger(__name__)
+
+
+def to_anthropic(
+    messages: list[ChatMessage], *, cache_system: bool = True, cache_last_user: bool = True
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Returns (system_blocks, messages). Merges consecutive same-role messages (the API
+    needs alternating roles) and makes sure the conversation starts with a user turn."""
+    sys = system_text(messages)
+    system: list[dict[str, Any]] = []
+    if sys:
+        block: dict[str, Any] = {"type": "text", "text": sys}
+        if cache_system:
+            block["cache_control"] = dict(_EPHEMERAL)
+        system.append(block)
+
+    out: list[dict[str, Any]] = []
+    for m in messages:
+        if m.role == "system":
+            continue
+        blocks: list[dict[str, Any]] = []
+        if m.text:
+            blocks.append({"type": "text", "text": m.text})
+        for img in m.images if m.role == "user" else []:
+            blocks.append(
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": image_media_type(img), "data": png_b64(img)},
+                }
+            )
+        if not blocks:
+            blocks.append({"type": "text", "text": "(empty)"})
+        if out and out[-1]["role"] == m.role:
+            out[-1]["content"].extend(blocks)
+        else:
+            out.append({"role": m.role, "content": blocks})
+    if not out or out[0]["role"] != "user":
+        out.insert(0, {"role": "user", "content": [{"type": "text", "text": "(start)"}]})
+    if cache_last_user:
+        for msg in reversed(out):
+            if msg["role"] == "user":
+                # On the last TEXT block, before any screenshot: the runner drops a screenshot
+                # once it is old, so a prefix that included it would never be read again.
+                texts = [b for b in msg["content"] if b["type"] == "text"]
+                (texts or msg["content"])[-1]["cache_control"] = dict(_EPHEMERAL)
+                break
+    return system, out
+
+
+def speed_settings(model: str, effort: str = "", fast: bool = False) -> dict[str, Any]:
+    """Request settings for the quickest answer. Current models think silently before they
+    write, at "high" unless told otherwise: in a real session one click cost 258 hidden tokens
+    and the median wait for the first word was 2.2 s. A planner step needs little of that, and
+    the next turn sees the result anyway."""
+    kw: dict[str, Any] = {}
+    if model.startswith("claude-sonnet-5-5"):
+        # Replaying 32 turns of that session: 80 s as it was, 30 s with no hidden thinking. Effort
+        # made no difference to speed then, and "high" was less ready to call a task done early.
+        effort = effort if effort in ("low", "medium", "high") else "high"
+        kw["thinking"] = {"type": "between_tools"}  # this model's name for "no thinking"
+    current = re.match(r"claude-(?:opus|sonnet|haiku|fable|mythos)-5", model)
+    if current:
+        kw["output_config"] = {"effort": effort or "low"}
+    if fast:
+        kw["speed"] = "fast"
+    return kw
+
+
+class AnthropicPlanner(Planner):
+    """Example: `AnthropicPlanner("claude-sonnet-5-5")` (key from ANTHROPIC_API_KEY)."""
+
+    def __init__(
+        self,
+        model: str,
+        *,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        name: str | None = None,
+        temperature: float | None = None,
+        cache_conversation: bool = True,
+        extra: dict[str, Any] | None = None,
+        timeout_s: float = 60.0,
+        client: Any = None,
+        headers: dict[str, str | None] | None = None,
+        http_client: Any = None,
+    ) -> None:
+        """`headers`: extra HTTP headers on every request; a None value leaves out one the SDK
+        would send itself. `http_client`: an `httpx`-style client for the SDK (tests)."""
+        self.model = model
+        self.api_key = api_key
+        self.base_url = base_url
+        self.name = name or f"anthropic:{model}"
+        self.temperature = temperature
+        self.cache_conversation = cache_conversation
+        self.extra = dict(extra or {})
+        self.timeout_s = timeout_s
+        self._client = client
+        self.headers, self._omit_headers = split_headers(headers)
+        self.http_client = http_client
+
+    def _get_client(self) -> Any:
+        if self._client is None:
+            import anthropic  # lazy: optional `llm` extra
+
+            kw: dict[str, Any] = {"api_key": self.api_key, "timeout": self.timeout_s, "max_retries": 1}
+            if self.base_url:
+                kw["base_url"] = self.base_url
+            if self.headers:
+                kw["default_headers"] = self.headers
+            if self.http_client is not None:
+                kw["http_client"] = self.http_client
+            self._client = anthropic.AsyncAnthropic(**kw)
+        return self._client
+
+    def _omitted(self) -> dict[str, Any]:
+        """`extra_headers` that leave out the headers set to None (the SDK's own marker)."""
+        if not self._omit_headers:
+            return {}
+        import anthropic
+
+        return {"extra_headers": {name: anthropic.Omit() for name in self._omit_headers}}
+
+    def request_kwargs(self, messages: list[ChatMessage], max_tokens: int) -> dict[str, Any]:
+        system, msgs = to_anthropic(messages, cache_last_user=self.cache_conversation)
+        kw: dict[str, Any] = {"model": self.model, "max_tokens": max_tokens, "messages": msgs}
+        if system:
+            kw["system"] = system
+        if self.temperature is not None:
+            kw["temperature"] = self.temperature
+        kw.update(self.extra)
+        return kw
+
+    async def stream(self, messages: list[ChatMessage], *, max_tokens: int = 800) -> AsyncIterator[str]:
+        client = self._get_client()
+        # Leaving the `async with` (normal end, aclose() or task.cancel()) closes the HTTP stream.
+        self.last_usage = None
+        kw = {**self.request_kwargs(messages, max_tokens), **self._omitted()}
+        async with client.messages.stream(**kw) as s:
+            try:
+                async for text in s.text_stream:
+                    if text:
+                        yield text
+            finally:  # also on cancel: a cut-off stream is still billed for what it read
+                self.last_usage = _usage(getattr(s, "current_message_snapshot", None))
+
+    last_usage: dict[str, int] | None = None  # tokens of the newest stream() call
+
+    async def warm(self) -> None:
+        """Build the client and open the pooled HTTPS connection with a cheap GET /v1/models
+        (limit 1). Best effort: errors are ignored. It does not warm the prompt cache; the
+        first real turn writes it."""
+        client = self._get_client()
+        try:
+            await client.models.list(limit=1, **self._omitted())
+        except Exception as e:  # noqa: BLE001 - best effort
+            log.debug("anthropic warm-up failed: %s", e)
+
+
+def _usage(message: Any) -> dict[str, int] | None:
+    """Token counts from a (possibly partial) streamed message, or None."""
+    u = getattr(message, "usage", None)
+    if u is None:
+        return None
+    def n(name: str) -> int:
+        return int(getattr(u, name, 0) or 0)
+    return {
+        "input": n("input_tokens"),
+        "cache_read": n("cache_read_input_tokens"),
+        "cache_write": n("cache_creation_input_tokens"),
+        "output": n("output_tokens"),
+    }

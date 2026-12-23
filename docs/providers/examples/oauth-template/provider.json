@@ -1,0 +1,27 @@
+{
+  "_comment": "Template for a provider you sign in to with OAuth. Replace every YOUR-... value, rename the folder and id to match, then check it with `tandem providers`.",
+  "id": "oauth-template",
+  "title": "YOUR PROVIDER NAME",
+  "subtitle": "Sign in with your YOUR PROVIDER account",
+  "experimental": true,
+  "auth": {
+    "kind": "oauth",
+    "authorize_url": "https://YOUR-PROVIDER.example/oauth/authorize",
+    "token_url": "https://YOUR-PROVIDER.example/oauth/token",
+    "client_id": "YOUR-CLIENT-ID",
+    "scopes": ["YOUR-SCOPE", "offline_access"],
+    "redirect_port": 53682,
+    "redirect_path": "/callback",
+    "redirect_host": "127.0.0.1",
+    "pkce": true,
+    "extra_authorize_params": {},
+    "token_style": "form"
+  },
+  "planner": {
+    "format": "openai-responses",
+    "base_url": "https://api.YOUR-PROVIDER.example/v1",
+    "model": "YOUR-MODEL-ID",
+    "auth_header": "Authorization: Bearer {token}",
+    "headers": {}
+  }
+}

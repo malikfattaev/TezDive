@@ -1,0 +1,73 @@
+[project]
+name = "tandem-agent"
+version = "0.1.0"
+description = "An open computer-use agent that any model or coding agent can drive, with published speed numbers."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.6",
+    "httpx>=0.27",
+    "websockets>=12",
+]
+
+[project.optional-dependencies]
+macos = [
+    "pyobjc-core>=10.3",
+    "pyobjc-framework-Quartz>=10.3",
+    "pyobjc-framework-ApplicationServices>=10.3",
+    "pyobjc-framework-Cocoa>=10.3",
+    "pyobjc-framework-ScreenCaptureKit>=10.3",
+]
+linux = [
+    "python-xlib>=0.33",
+    "mss>=9.0",
+    "pillow>=10.0",
+]
+llm = [
+    "openai>=1.40",
+    "anthropic>=0.40",
+]
+hear = [
+    "numpy>=1.26",
+    "sounddevice>=0.4",
+    "pywhispercpp>=1.2",
+]
+live = [  # tandem live: voice in (hear) plus the MiniCPM-o client for eyes and voice
+    "numpy>=1.26",
+    "sounddevice>=0.4",
+    "pywhispercpp>=1.2",
+    "websockets>=13",
+]
+mcp = [
+    "mcp>=1.2",
+]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+tandem = "tandem.interface.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["tandem"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = [
+    "macos: needs a real macOS session (skipped elsewhere)",
+    "xvfb: needs an X server (Xvfb) to run",
+    "network: needs network or API keys",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

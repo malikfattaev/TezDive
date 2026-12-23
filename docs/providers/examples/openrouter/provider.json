@@ -1,0 +1,27 @@
+{
+  "_comment": "Example key plugin. Copy this folder to ~/Library/Application Support/Tandem/providers/openrouter and use --planner plugin:openrouter (or plugin:openrouter:<model id>).",
+  "id": "openrouter",
+  "title": "OpenRouter",
+  "subtitle": "Hundreds of models with one key",
+  "experimental": false,
+  "auth": {
+    "kind": "key",
+    "key_label": "OpenRouter API key",
+    "key_url": "https://openrouter.ai/settings/keys",
+    "key_env": "OPENROUTER_API_KEY"
+  },
+  "planner": {
+    "format": "openai-chat",
+    "base_url": "https://openrouter.ai/api/v1",
+    "model": "openrouter/auto",
+    "_model_comment": "Pick a model that reads screenshots; openrouter/auto lets OpenRouter choose.",
+    "auth_header": "Authorization: Bearer {token}",
+    "headers": {
+      "HTTP-Referer": "https://github.com/Piyusinha/open-skydive-alternative",
+      "X-Title": "Tandem"
+    },
+    "params": {
+      "provider": {"sort": "latency"}
+    }
+  }
+}
