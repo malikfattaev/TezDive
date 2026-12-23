@@ -11,14 +11,14 @@ import pytest
 
 # in its own process: other tests check that nothing has imported the Mac's drawing code
 DRAW = """
-from tezdive.overlay.mac_app import Overlay
-from tezdive.overlay import mac_draw
+from tezdive.overlay.mac.window import Overlay
+from tezdive.overlay.mac import draw
 wrote = []
-real = mac_draw.Sheet.text
+real = draw.Sheet.text
 def text(self, t, *a, **k):
     wrote.append(t)
     return real(self, t, *a, **k)
-mac_draw.Sheet.text = text
+draw.Sheet.text = text
 o = Overlay(look=True)
 long = "priya.raghunathan-venkatasubramanian.accounts@a-very-long-subdomain.example-company.co.in"
 o.handle({"t": "strip", "on": True, "state": "question", "ref": "t1", "text": "Which one?",
@@ -43,7 +43,7 @@ def test_long_addresses_and_file_lists_are_shown_whole():
 
 
 OFF = """
-from tezdive.overlay.mac_app import Overlay
+from tezdive.overlay.mac.window import Overlay
 o = Overlay(look=True)
 o.handle({"t": "strip", "on": True, "state": "listening"})
 assert o.on

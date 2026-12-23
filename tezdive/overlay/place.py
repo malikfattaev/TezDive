@@ -1,5 +1,4 @@
-"""Where the overlay's pieces go. Plain sums, top-left origin, points (docs/design/overlay-v2.md
-sections 1, 2 and 2b, with the sizes of overlay-v3.md section 0).
+"""Where the overlay's pieces go. Plain sums, top-left origin, points.
 
 - `menu_bar`: the capsule inside the menu-bar height beside the camera, never over an app menu
   or a status item; one piece when only one side has room; the drop when neither has.

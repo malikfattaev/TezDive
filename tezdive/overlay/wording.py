@@ -1,5 +1,5 @@
 """What the strip says: each step as something being done, and trouble in plain words.
-The wording is the design's (docs/design/spec.md, "Words on the strip")."""
+In English; russian.py turns it into what is shown."""
 
 from __future__ import annotations
 

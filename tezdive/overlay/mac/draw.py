@@ -1,5 +1,5 @@
-"""Drawing pieces of the accent overlay (docs/design/overlay-v3.md section 0): text, TezDive's two
-pointers, the orb, glass, buttons. Layers only; where they go is in mac_app.py and place.py.
+"""Drawing pieces of the overlay: text, TezDive's two
+pointers, the orb, glass, buttons. Layers only; where they go is in window.py and place.py.
 
 `Sheet` lays things out with y running down from the top (as the boards do) and turns that into
 layer frames once the height is known. macOS only; never imported by tests in-process."""
@@ -14,7 +14,7 @@ import AppKit
 import objc
 import Quartz
 
-from .style import POINTER, REAR_FROM, REAR_SHIFT
+from ..style import POINTER, REAR_FROM, REAR_SHIFT
 
 MARKER_FIELD, MARKER = 42, 0x54414E44  # kCGEventSourceUserData of the events TezDive itself makes
 DEAD_S = 0.4  # buttons do nothing for this long: a click meant for the app beneath

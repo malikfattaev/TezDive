@@ -1,5 +1,5 @@
 """What the overlay needs to know about the screen, read in the background and kept, so that
-nothing it draws ever waits for another app (docs/design/overlay-v2.md section 1, Window):
+nothing it draws ever waits for another app:
 
 - the right end of the front app's menus (its `AXMenuBar`), read when the front app changes;
 - the left end of the status items: every running app's `AXExtrasMenuBar`, each read with a
@@ -8,7 +8,7 @@ nothing it draws ever waits for another app (docs/design/overlay-v2.md section 1
 - the front window, the bottom edges of its tab bars and toolbars, whether it is full screen;
 - whether anything but the desktop lies under the camera.
 
-`snapshot()` never blocks: it returns what was last read. macOS only; see mac_app.py."""
+`snapshot()` never blocks: it returns what was last read. macOS only; see window.py."""
 
 from __future__ import annotations
 
@@ -208,6 +208,6 @@ class MenuRoom:
             full = window if window is not None and window[2] >= self.w - 1 and window[3] >= self.h - 1 else None
             self._set(window=window, bars=bars, fullscreen=full)
         if self.camera is not None:
-            from .place import desktop_only
+            from ..place import desktop_only
 
             self._set(desktop_under_camera=desktop_only(self.camera, windows_on_screen(self._me)))

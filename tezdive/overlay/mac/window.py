@@ -1,5 +1,4 @@
-"""The overlay helper for macOS, in accent (docs/design/overlay-v3.md section 0; behaviour from
-overlay-v2.md). Run as its own process (`python -m tezdive.overlay.mac_app`); it reads one JSON
+"""The overlay helper for macOS. Run as its own process (`python -m tezdive.overlay.mac.window`); it reads one JSON
 message per line on stdin (see bridge.py) and prints {"t": "hotkey"} on stdout when Right Option
 is tapped twice, and clicks on its buttons.
 
@@ -17,7 +16,7 @@ What it draws, and where:
 
 A separate process because AppKit needs the main thread's run loop, which the agent's asyncio
 loop occupies. Never imported by tests: everything here talks to the window server. To look at
-it: `python -m tezdive.overlay.mac_look DIR` draws every state off screen into pictures.
+it: `python -m tezdive.overlay.mac.pictures DIR` draws every state off screen into pictures.
 
 Coordinates in messages are screen points with the origin at the top left of the main display
 (the same as the accessibility tree); layers use a bottom-left origin, so y is flipped here.
@@ -39,8 +38,10 @@ import objc
 import Quartz
 from PyObjCTools import AppHelper
 
-from . import russian, style
-from .mac_draw import (
+from .. import russian, style
+from ..place import Bar, blockers, choose_home, homes, label_place, menu_bar, newest_lines, ring
+from ..style import Capsule, Card
+from .draw import (
     DEAD_S,
     MARKER,
     MARKER_FIELD,
@@ -60,9 +61,7 @@ from .mac_draw import (
     width_of,
     wrap,
 )
-from .mac_room import MenuRoom, Room
-from .place import Bar, blockers, choose_home, homes, label_place, menu_bar, newest_lines, ring
-from .style import Capsule, Card
+from .room import MenuRoom, Room
 
 RIGHT_OPTION_KEYCODE = 61
 ESC_KEYCODE = 53

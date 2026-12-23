@@ -1,5 +1,5 @@
 """Every state of the accent overlay as pictures, drawn off screen: nothing appears on the screen
-and nothing is read from it. `python -m tezdive.overlay.mac_look DIR [NAME ...]`.
+and nothing is read from it. `python -m tezdive.overlay.mac.pictures DIR [NAME ...]`.
 
 For each state and each of light and dark it writes `{light,dark}-{state}.png` (the whole
 screen, a stand-in desktop of a 14-inch MacBook Pro, 1 point = 1 pixel) and
@@ -17,10 +17,10 @@ from typing import Any
 import AppKit
 import Quartz
 
-from .mac_app import Overlay
-from .mac_draw import Sheet
+from .draw import Sheet
+from .window import Overlay
 
-HEARD = "reply to Maya that Friday at ten works for me"
+HEARD = "открой почту и ответь Маше"
 SEND = (1235.0, 262.0, 28.0, 28.0)  # a round Send button
 ORDER = (604.0, 259.0, 150.0, 26.0)  # a wide Place order button
 DELETE = (698.0, 520.0, 58.0, 22.0)
@@ -46,31 +46,31 @@ STATES: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {
     "hello": ([{"state": "hello", "text": "I'm listening. Just talk."}], {}),
     "getting-ready": ([{"state": "hello", "text": "Getting ready"}], {}),
     "hearing": ([{"state": "words", "text": HEARD, "speaking": True, "step": "Opening Mail",
-                  "marks": marks(HEARD, ("reply to", "done"), ("Maya that Friday at ten", "now"))}], {}),
+                  "marks": marks(HEARD, ("открой почту", "done"), ("ответь Маше", "now"))}], {}),
     "hearing-one-piece": ([{"state": "words", "text": HEARD, "speaking": True, "step": "Opening Mail",
-                            "marks": marks(HEARD, ("reply to", "done"), ("Maya that Friday at ten", "now"))}],
+                            "marks": marks(HEARD, ("открой почту", "done"), ("ответь Маше", "now"))}],
                           {"menus": "mail"}),
     "working": ([{"state": "step", "text": "Replying to Maya"},
                  {"t": "outline", "x": 776.0, "y": 240.0, "w": 40.0, "h": 22.0},
                  {"t": "point", "x": 796.0, "y": 251.0}], {"window": "mail"}),
     "thinking": ([{"state": "step", "text": "Thinking"}], {}),
-    "answer-short": ([{"state": "answer", "text": "It's 18° and sunny", "hold": 4}], {}),
+    "answer-short": ([{"state": "answer", "text": "Сейчас 18° и солнечно", "hold": 4}], {}),
     "answer-long": ([{"state": "answer", "hold": 9, "text": "Your next meeting is Design review at 3:30 with Priya "
                       "and Tom, in Room 4. The agenda is in the invite."}], {}),
     "answer-more": ([{"state": "answer", "hold": 12, "text": "The 8:14 gets you to Brighton at 9:32. It's direct, "
                       "and it leaves from platform 12. The next one is the 8:44, which changes at Gatwick and gets "
                       "in at 10:05. Both take a railcard. Tickets are cheaper if you buy them before 8, and the "
                       "8:14 is usually quiet in the front carriages."}], {}),
-    "question": ([{"state": "question", "text": "Which Sam?", "ref": "t1",
-                   "choices": ["Sam Okafor, +1 415 555 0199", "Sam Lee, sam.lee@example.com"]}], {}),
-    "yes": ([{"state": "yes", "ref": "1", "title": "Send this email?", "yes": "Send", "no": "Don't Send",
-              "rows": [["To", "maya.chen-wetherington.the.third+rides@mail.department.of.very.long.names.example.com"],
-                       ["About", "Thursday's ride"]]}], {}),
+    "question": ([{"state": "question", "text": "Какой Саша?", "ref": "t1",
+                   "choices": ["Саша Ким, Telegram", "Саша Ли, sasha.li@example.com"]}], {}),
+    "yes": ([{"state": "yes", "ref": "1", "title": "Send this email?", "yes": "Send it", "no": "Don't send",
+              "rows": [["To", "masha@example.com"],
+                       ["About", "Встреча в пятницу"]]}], {}),
     "took-over": ([{"state": "took_over"}, {"t": "pose", "pose": "hollow"}, {"t": "point", "x": 700.0, "y": 400.0}],
                   {}),
     "trouble": ([{"state": "trouble", "title": "Can't find Save", "hold": 10,
                   "text": "I couldn't find a Save button here. Point at it, or tell me another way."}], {}),
-    "fix": ([{"state": "trouble", "title": "Claude stopped answering.",
+    "fix": ([{"state": "trouble", "title": "The model stopped answering.",
               "text": "Your plan's limit resets at 3:00. I can use another AI until then.",
               "buttons": [{"label": "Wait", "do": "say"}, {"label": "Choose Another AI", "do": "say"}]}], {}),
     "stopped": ([{"state": "stopped", "text": "Stopped. Nothing else will happen.", "hold": 2}], {}),
@@ -106,10 +106,10 @@ STATES: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {
                   {"t": "teach", "x": 600, "y": 300, "w": 66, "h": 30, "text": "Click Share. I'll wait.", "step": 2}],
                  {"window": "mail"}),
     "float": ([{"state": "step", "text": "Opening Mail"}], {"room": {"desktop_under_camera": True}}),
-    "drop": ([{"state": "question", "text": "Which Sam?", "ref": "t1", "choices": ["Sam Okafor, work", "Sam Lee"]}],
+    "drop": ([{"state": "question", "text": "Какой Саша?", "ref": "t1", "choices": ["Саша Ким, работа", "Саша Ли"]}],
              {"room": {"menus_right": 650.0, "status_left": 900.0}}),
     "no-notch": ([{"state": "words", "text": HEARD, "speaking": True, "step": "Opening Mail",
-                   "marks": marks(HEARD, ("reply to", "done"), ("Maya that Friday at ten", "now"))}],
+                   "marks": marks(HEARD, ("открой почту", "done"), ("ответь Маше", "now"))}],
                  {"screen": "plain", "room": {"status_left": 1198.0}}),
     "no-notch-full-screen": ([{"state": "step", "text": "Pressing →"}],
                              {"screen": "plain", "room": {"status_left": 1198.0, "menu_bar_shown": False}}),
@@ -121,7 +121,7 @@ MAIL = ["Mail", "File", "Edit", "View", "Mailbox", "Message", "Format", "Window"
 
 
 def menus_end(menus: list[str]) -> float:
-    from .mac_draw import width_of
+    from .draw import width_of
 
     return 22.0 + sum(width_of(w, 13.5, 700 if i == 0 else 400) + 19 for i, w in enumerate(menus)) - 19
 

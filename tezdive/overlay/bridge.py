@@ -1,5 +1,5 @@
 """Turns TezDive's events into overlay messages. Pure Python: the drawing lives in a separate
-helper process (`mac_app.py`) and this module only decides what to show.
+helper process (`mac/window.py`) and this module only decides what to show.
 
 Messages (one JSON object per line to the helper):
 
@@ -277,7 +277,7 @@ class OverlayProcess:
     def __init__(self, bus: EventBus | None = None, *, argv: list[str] | None = None,
                  on_message: Callable[[dict[str, Any]], None] | None = None) -> None:
         self.bus = bus
-        self.argv = argv or [sys.executable, "-m", "tezdive.overlay.mac_app"]
+        self.argv = argv or [sys.executable, "-m", "tezdive.overlay.mac.window"]
         self.on_message = on_message
         self.proc: asyncio.subprocess.Process | None = None
         self._reader: asyncio.Task[None] | None = None

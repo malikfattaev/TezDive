@@ -1,6 +1,7 @@
 """TezDive's look: plain black or white frames (as the Mac is dark or light) and one accent, the
 blue of its own pointer. Pure Python: the colours, sizes and words the Mac drawing code uses, worked
-out from the overlay messages, so they can be tested without a Mac. Colours are (r, g, b, a) with every part from 0 to 1."""
+out from the overlay messages, so they can be tested without a Mac. Colours are (r, g, b, a) with
+every part from 0 to 1."""
 
 from __future__ import annotations
 
