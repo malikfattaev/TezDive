@@ -19,7 +19,8 @@ extension View {
     @ViewBuilder func glass(radius: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         if #available(macOS 26.0, *) {
-            glassEffect(.regular, in: shape)
+            // Tinted: by itself a small piece of glass turns white over a white page, and its white words vanish.
+            glassEffect(.regular.tint(.black.opacity(0.3)), in: shape)
         } else {
             background(shape.fill(.regularMaterial).shadow(color: .black.opacity(0.3), radius: 12, y: 6))
                 .overlay(shape.strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
