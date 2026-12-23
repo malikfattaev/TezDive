@@ -173,20 +173,22 @@ final class Listener {
 signal(SIGPIPE, SIG_DFL)  // the reader went away: just exit
 let always: Bool? = CommandLine.arguments.contains("--raw") ? false : CommandLine.arguments.contains("--voice") ? true : nil
 let microphone = Listener()
-var quietSince = Date.distantPast
+var changedAt: Date?  // since when the other kind of microphone has been wanted
 var failures = 0
 
-/// Turns echo cancelling on as soon as something plays, and off after a few seconds of silence, so
-/// that a pause between two songs or the next sound of a chat does not switch it back and forth.
+/// Turns echo cancelling on when something plays for a second (the change itself loses half a second
+/// of what is said: not for the sound of a message), and off after some seconds of silence.
 func look() {
     var wanted = always ?? Playing.now
-    if always == nil, microphone.isOn, microphone.cancelsEcho {
-        if wanted { quietSince = .distantFuture } else if quietSince == .distantFuture { quietSince = Date() }
-        wanted = Date().timeIntervalSince(quietSince) < 5
-    } else if wanted {
-        quietSince = .distantFuture
+    if microphone.isOn, wanted != microphone.cancelsEcho {
+        let since = changedAt ?? Date()
+        changedAt = since
+        if Date().timeIntervalSince(since) < (wanted ? 1 : 5) { wanted.toggle() }
+    } else {
+        changedAt = nil
     }
     guard !microphone.isOn || microphone.cancelsEcho != wanted else { return }
+    changedAt = nil
     do {
         try microphone.start(cancelsEcho: wanted)
         failures = 0
