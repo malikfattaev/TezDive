@@ -222,6 +222,12 @@ class AppOpener:
                 return False
             time.sleep(self.poll_ms / 1000)
 
+    def _wait_window(self, pid: int, timeout_s: float) -> None:
+        """Until its window is back on the screen; some programs have none to show."""
+        deadline = time.monotonic() + timeout_s
+        while not _has_window(pid) and time.monotonic() < deadline:
+            time.sleep(self.poll_ms / 1000)
+
     def quit(self, name: str = "", timeout_s: float = 2.0) -> tuple[bool, str]:
         """End an app the way "Quit" in the Dock does: it may still ask about unsaved work. Pressing
         cmd+q is not enough: Telegram did nothing with it three times (23 Dec)."""
@@ -262,14 +268,16 @@ class AppOpener:
             return (True, "") if ok else (False, f"could not open {path}")
 
         name = target.value
-        if app_name_matches(name, self.frontmost_name()):
-            return True, ""
         app, how = _running(name), ["-a", name]
+        # A program whose only window was minimised is still the front one: that is not open yet (24 Dec).
+        unseen = app is not None and not _has_window(int(app.processIdentifier()))
+        if not unseen and app_name_matches(name, self.frontmost_name()):
+            return True, ""
         if app is not None:
             name = str(app.localizedName())
             how = [str(app.bundleURL().path())] if app.bundleURL() is not None else ["-a", name]
             # 1 = NSApplicationActivateAllWindows, 2 = ...IgnoringOtherApps (ignored on 14+)
-            activated = _has_window(int(app.processIdentifier())) and bool(app.activateWithOptions_(1 | 2))
+            activated = not unseen and bool(app.activateWithOptions_(1 | 2))
         else:
             activated = bool(ws.launchApplication_(name))
         if activated and self._wait_front(name, min(1.0, timeout_s)):
@@ -281,5 +289,7 @@ class AppOpener:
         if r.returncode != 0:
             return False, (r.stderr.strip() or f"no app named {name!r}")
         if self._wait_front(name, timeout_s):
+            if unseen:
+                self._wait_window(int(app.processIdentifier()), min(1.0, timeout_s))
             return True, ""
         return False, f"{name} did not come to the front within {timeout_s:g}s"

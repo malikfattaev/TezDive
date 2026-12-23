@@ -458,3 +458,36 @@ def test_a_browser_is_asked_for_its_page_whatever_it_is_called():
     assert asks_first(Running("Keynote.app", "com.apple.iWork.Keynote"), web)
     assert not asks_first(Running("Notes.app", "com.apple.Notes"), web)
     assert not asks_first(Running("", None), web)
+
+
+def test_a_minimised_program_is_brought_back_although_it_is_the_front_one(monkeypatch):
+    from types import SimpleNamespace
+
+    from tezdive.platforms.macos import input as mac_input
+    from tezdive.platforms.macos.actions import classify_open
+
+    seen, ran = [False], []
+
+    class Running:
+        def processIdentifier(self):
+            return 7
+
+        def localizedName(self):
+            return "Notes"
+
+        def bundleURL(self):
+            return SimpleNamespace(path=lambda: "/Applications/Notes.app")
+
+    def run(args, **_kw):
+        ran.append(args)
+        seen[0] = True
+        return SimpleNamespace(returncode=0, stderr="")
+
+    workspace = SimpleNamespace(sharedWorkspace=lambda: None)
+    monkeypatch.setitem(sys.modules, "AppKit", SimpleNamespace(NSURL=None, NSWorkspace=workspace))
+    monkeypatch.setattr(mac_input, "_running", lambda _name: Running())
+    monkeypatch.setattr(mac_input, "_has_window", lambda _pid: seen[0])
+    monkeypatch.setattr(mac_input.subprocess, "run", run)
+    opener = mac_input.AppOpener(lambda: "Notes")
+    assert opener.open(classify_open("Notes"))[0] and ran == [["open", "/Applications/Notes.app"]]
+    assert opener.open(classify_open("Notes"))[0] and len(ran) == 1  # it is on the screen now: nothing to do
