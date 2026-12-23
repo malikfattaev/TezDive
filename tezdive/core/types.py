@@ -44,6 +44,11 @@ class Rect:
         w, h = min(self.x + self.w, other.x + other.w) - x, min(self.y + self.h, other.y + other.h) - y
         return Rect(x, y, w, h) if w > 0 and h > 0 else None
 
+    @property
+    def sliver(self) -> bool:
+        """Chromium's way of saying "scrolled out of view": the edge it went past, one point thick."""
+        return 0 < self.w <= 1 or 0 < self.h <= 1
+
 
 # ---------------------------------------------------------------- perception
 

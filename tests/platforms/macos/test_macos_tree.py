@@ -223,6 +223,24 @@ def test_offscreen_elements_rank_lower_and_are_flagged():
     assert by_key(reg, res)["far"].extra["offscreen"] is True
 
 
+def test_what_is_scrolled_out_of_view_is_read_last_but_listed_in_its_place():
+    """23 Dec: the old links of a long chat used the time up, and its message box was not read."""
+    old = [node("AXGroup", f"m{i}", title=f"Message {i}", pos=(10, 10), size=(80, 1), children=[
+        node("AXLink", f"l{i}", title=f"Link {i}", pos=(10, 10), size=(20, 1), actions=["AXPress"])]) for i in range(20)]
+    tree = node("AXWindow", "w", pos=(0, 0), size=(100, 100), children=[
+        *old, node("AXTextArea", "box", description="Message", pos=(10, 80), size=(80, 15))])
+    reg = ElementRegistry()
+    reg.begin_read(1)
+    res = flatten([tree], DictAdapter(), reg, max_visit=25)
+    assert res.truncated and "box" in by_key(reg, res)
+    res = flatten([tree], DictAdapter(), reg)
+    keys = [reg.node_for(e) for e in res.elements]
+    assert keys[:3] == ["w", "m0", "l0"] and keys[-2:] == ["l19", "box"]
+    assert res.elements[reg.peek("l0")].parent == reg.peek("m0")
+    res = flatten([tree], DictAdapter(), reg, max_elements=2)
+    assert set(by_key(reg, res)) == {"w", "box"}
+
+
 def test_dropped_parent_relinks_to_kept_ancestor():
     tree = node("AXWindow", "w", children=[
         node("AXList", "list", description="L", children=[

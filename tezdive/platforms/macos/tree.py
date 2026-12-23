@@ -286,7 +286,7 @@ def element_priority(
 
 @dataclass
 class _Rec:
-    order: int
+    path: tuple[int, ...]  # sorts in reading order
     raw: RawNode
     role: str
     name: str
@@ -331,23 +331,29 @@ def flatten(
       control (they supply its name if it has none) instead of being listed.
     - If more than max_elements remain, roots, focused and interactive elements win, then
       named ones, then the rest; off-window elements rank lower. Output stays in reading order.
+    - What lies in something scrolled out of view is read last, so that when the time runs out it
+      is that which is missing. (A long chat's old links used it up, and the message box below
+      them was not read: 23 Dec.)
     - Stops early (truncated=True) at max_visit nodes or when clock() passes deadline_ms.
     """
     recs: list[_Rec] = []
     seen: set[Hashable] = set()
     visited = 0
     truncated = False
-    # stack entries: (node, parent_rec, depth, in_web_area, fold_into_rec, clip_rect, is_root)
-    stack: list[tuple[Any, int | None, int, bool, int | None, Rect | None, bool]] = [
-        (r, None, 0, False, None, None, True) for r in reversed(roots)
+    # stack entries: (node, parent_rec, path, in_web_area, fold_into_rec, clip_rect, is_root)
+    stack: list[tuple[Any, int | None, tuple[int, ...], bool, int | None, Rect | None, bool]] = [
+        (r, None, (i,), False, None, None, True) for i, r in reversed(list(enumerate(roots)))
     ]
-    while stack:
+    later: list[tuple[Any, int | None, tuple[int, ...], bool, int | None, Rect | None, bool]] = []
+    while stack or later:
+        if not stack:
+            stack, later = later[::-1], []
         if (max_visit is not None and visited >= max_visit) or (
             deadline_ms is not None and clock() > deadline_ms
         ):
             truncated = True
             break
-        node, parent, depth, in_web, fold_into, clip, is_root = stack.pop()
+        node, parent, path, in_web, fold_into, clip, is_root = stack.pop()
         raw = adapter.read(node)
         visited += 1
         if not raw.valid:
@@ -362,7 +368,7 @@ def flatten(
         name, value, vtrunc = name_and_value(raw, role, max_name=max_name, max_value=max_value)
         rect = _rect(raw)
         child_in_web = in_web or raw.role == "AXWebArea"
-        children = list(raw.children) if depth < max_depth else []
+        children = [(c, (*path, i)) for i, c in enumerate(raw.children)] if len(path) <= max_depth else []
 
         interactive = role in INTERACTIVE_ROLES or "press" in actions
         if fold_into is not None and not interactive and not raw.focused:
@@ -370,8 +376,8 @@ def flatten(
             text = name or value
             if text and target.name_from_children and len(target.name) < max_name:
                 target.name = (target.name + " " + text).strip()[:max_name]
-            for c in reversed(children):
-                stack.append((c, parent, depth + 1, child_in_web, fold_into, clip, False))
+            for c, at in reversed(children):
+                stack.append((c, parent, at, child_in_web, fold_into, clip, False))
             continue
 
         zero_area = rect is not None and (rect.w <= 0 or rect.h <= 0)
@@ -381,13 +387,13 @@ def flatten(
             or zero_area
         )
         if transparent:
-            for c in reversed(children):
-                stack.append((c, parent, depth + 1, child_in_web, None, clip, False))
+            for c, at in reversed(children):
+                stack.append((c, parent, at, child_in_web, None, clip, False))
             continue
 
-        offscreen = bool(not is_root and rect and clip and not _intersects(rect, clip))
+        offscreen = bool(not is_root and rect and (rect.sliver or clip and not _intersects(rect, clip)))
         rec = _Rec(
-            order=len(recs), raw=raw, role=role, name=name, value=value, value_truncated=vtrunc,
+            path=path, raw=raw, role=role, name=name, value=value, value_truncated=vtrunc,
             actions=actions, rect=rect, parent=parent, is_root=is_root, offscreen=offscreen,
             name_from_children=not name,
         )
@@ -395,9 +401,12 @@ def flatten(
         recs.append(rec)
         next_clip = rect if is_root else clip
         next_fold = idx if role in FOLDING_ROLES else None
-        for c in reversed(children):
-            stack.append((c, idx, depth + 1, child_in_web, next_fold, next_clip, False))
-    if stack:
+        below = [(c, idx, at, child_in_web, next_fold, next_clip, False) for c, at in children]
+        if offscreen:
+            later.extend(below)
+        else:
+            stack.extend(reversed(below))
+    if stack or later:
         truncated = True
 
     for r in recs:
@@ -406,10 +415,10 @@ def flatten(
             is_root=r.is_root,
         )
     if len(recs) > max_elements:
-        chosen = sorted(range(len(recs)), key=lambda i: (recs[i].priority, i))[: max(0, max_elements)]
-        keep = sorted(chosen)
+        keep = sorted(range(len(recs)), key=lambda i: (recs[i].priority, recs[i].path))[: max(0, max_elements)]
     else:
         keep = list(range(len(recs)))
+    keep.sort(key=lambda i: recs[i].path)
     kept = set(keep)
 
     elements: dict[str, UIElement] = {}
