@@ -18,31 +18,37 @@ struct PanelView: View {
                 .padding(.horizontal, Style.inset).padding(.vertical, 12)
                 Line()
                 VStack(spacing: 0) {
-                    Text("Спрашивать перед").frame(height: 28)
+                    Caption(text: "Спрашивать перед")
                     ForEach(Ask.allCases, id: \.self) { SwitchRow(title: $0.title, isOn: model.ask($0)) }
                 }
                 .padding(.horizontal, Style.inset).padding(.vertical, 12)
                 Line()
                 VStack(spacing: 0) {
-                    Text("Расход").frame(height: 28)
+                    Caption(text: "Расход")
                     AmountRow(title: "Сегодня", dollars: model.spend.today)
                     AmountRow(title: "За месяц", dollars: model.spend.month)
                 }
                 .padding(.horizontal, Style.inset).padding(.vertical, 12)
                 if model.showsKey {
-                    Line()
-                    keyPart
+                    VStack(spacing: 0) {
+                        Line()
+                        keyPart
+                    }
+                    .transition(.opacity)
                 }
                 if let next {
-                    Line()
-                    Button(next.title, action: next.action).buttonStyle(WideButton()).disabled(model.keyState == .checking)
-                        .padding(Style.inset)
+                    VStack(spacing: 0) {
+                        Line()
+                        Button(next.title, action: next.action).buttonStyle(WideButton()).disabled(model.keyState == .checking)
+                            .padding(Style.inset)
+                    }
+                    .transition(.opacity)
                 }
             }
             .glass(radius: 30)
 
             HStack {
-                Button("Настройки") { model.showsSettings.toggle() }
+                Button("Настройки") { withAnimation(reduceMotion ? nil : Style.unfolding) { model.showsSettings.toggle() } }
                 Spacer()
                 Button("Выйти") { NSApp.terminate(nil) }
             }
@@ -61,6 +67,7 @@ struct PanelView: View {
         .environment(\.colorScheme, .dark)
         .scaleEffect(model.isOpen || reduceMotion ? 1 : 0.8, anchor: model.icon)
         .animation(model.isOpen ? Style.opening : Style.closing, value: model.isOpen)
+        .frame(maxHeight: .infinity, alignment: .top)  // while it folds, the window is still the taller one
     }
 
     private var permissions: some View {

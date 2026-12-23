@@ -22,7 +22,7 @@ import SwiftUI
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         appearance = NSAppearance(named: .darkAqua)
         isReleasedWhenClosed = false
-        let host = NSHostingView(rootView: PanelView(model: model) { [weak self] size in self?.place(size) })
+        let host = NSHostingView(rootView: PanelView(model: model) { [weak self] size in self?.fit(size) })
         host.sizingOptions = []
         contentView = host
         model.onLook = { [weak self] in self.map { $0.place($0.frame.size) } }  // the icon moves when others come and go
@@ -92,6 +92,15 @@ import SwiftUI
     static func isPlaced(_ button: NSStatusBarButton) -> Bool {
         guard let icon = button.window, let screen = icon.screen else { return false }
         return icon.frame.height > 0 && icon.frame.maxY >= screen.frame.maxY - 1
+    }
+
+    /// Grows at once, so that what unfolds has room; shrinks when what folds has gone.
+    private func fit(_ size: CGSize) {
+        guard isOpen, isVisible, size.height < frame.height else { return place(size) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Style.unfold) { [weak self] in
+            guard let self, let now = self.contentView?.fittingSize else { return }
+            self.place(now)
+        }
     }
 
     /// Centred under the icon, a little below the menu bar, never past the edge of the screen.

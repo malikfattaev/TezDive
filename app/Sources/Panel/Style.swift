@@ -10,6 +10,8 @@ enum Style {
     static let opening = Animation.spring(response: 0.3, dampingFraction: 0.8)
     static let closing = Animation.easeIn(duration: fade)
     static let fade = 0.14
+    static let unfolding = Animation.spring(response: unfold, dampingFraction: 0.9)  // the settings, in the open panel
+    static let unfold = 0.3
     static let blue = Color(red: 0, green: 0.48, blue: 1)
     static let green = Color(red: 0.37, green: 1, blue: 0.53)
     static let line = Color.white.opacity(0.13)
@@ -63,6 +65,17 @@ struct Ring: View {
             }
         }
         .frame(width: 66)
+    }
+}
+
+/// What the rows under it are about: small and quiet, so that the rows are what is read.
+struct Caption: View {
+    let text: String
+
+    var body: some View {
+        Text(text).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+            .frame(maxWidth: .infinity, alignment: .leading).frame(height: 22)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
