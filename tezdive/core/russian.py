@@ -371,6 +371,10 @@ _ASKS_TO_WRITE = re.compile(
     r"адрес|запрос|шутк|поздравлени|план|что-нибудь|что-то|пару|несколько)\w*|\b(?:в|во|на)\s+(?:пол|строк|чат|окн|поиск|форм)\w*"
     r"|\bпро\s", re.IGNORECASE)
 
+# "напечатай здесь «...» и сохрани": where to, or what else to do, is not part of the text
+_MORE_THAN_TEXT = re.compile(rf"^(?:здесь|тут|сюда|туда)\b|\bи\s+(?:потом\s+|затем\s+)?(?:{COMMAND}|сохран\w+)\b", re.IGNORECASE)
+_ALL_QUOTED = re.compile(r"^[«“\"](?P<text>[^«»“”\"]+)[»”\"]$")
+
 
 def clean(text: str) -> str:
     """The command without what is said around it ("ну давай открой, пожалуйста" -> "открой")."""
@@ -483,7 +487,11 @@ def to_english(text: str, apps: AppNames | None = None) -> str | None:
         return f"press {combo}"
     if m := _TYPE.match(said):
         body = m.group("text").strip()
-        return None if _ASKS_TO_WRITE.search(body) else f"type {body}"
+        if quoted := _ALL_QUOTED.match(body):
+            return f"type {quoted.group('text')}"
+        if _ASKS_TO_WRITE.search(body) or _MORE_THAN_TEXT.search(body) or re.search(r"[«»“”\"]", body):
+            return None
+        return f"type {body}"
     if m := _CLICK.match(said.replace("ё", "е")):
         verb = m.group("verb").lower()
         if verb.startswith("наж") and (combo := _combo(m.group("name").lower())) is not None and m.group("role") is None:

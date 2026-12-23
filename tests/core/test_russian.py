@@ -81,11 +81,15 @@ def test_a_program_with_a_window_is_ended_at_once(said, ends):
 def test_typing_keeps_the_words_as_they_were_said():
     action, = router().route("напечатай Привет, как дела", None).actions
     assert (action.kind, action.text) == (ActionKind.TYPE, "Привет, как дела")
+    action, = router().route("напечатай «Привет, как дела»", None).actions
+    assert action.text == "Привет, как дела"
+    assert [a.raw for a in router().route("напечатай купить молоко и сохрани", None).actions][1:] == ["key cmd+s"]
 
 
 @pytest.mark.parametrize("said", [
     "открой последнее сообщение от Саши", "напиши ему что я приду", "листай до комментариев", "напечатай ответ на письмо",
     "объясни этот баг", "зайди в чат с Мишей", "открой дверь", "введи имя в поле поиска", "посмотри эту переписку",
+    "напечатай здесь «Купить молоко» и сохрани", "введи Иван и нажми войти",
 ])
 def test_the_rest_goes_to_the_planner(said):
     assert router().route(said, None).actions == []
