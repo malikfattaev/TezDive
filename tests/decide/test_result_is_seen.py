@@ -186,3 +186,28 @@ async def test_the_first_picture_is_kept_for_their_finished_words():
     runner.user_speaking = False
     await asyncio.wait_for(task, 5)
     assert [bool(c.messages[-1].images) for c in planner.calls] == [False, True]
+
+
+class Fades(FakePlatform):
+    """A chosen menu item counts only once its menu has faded away."""
+
+    chosen = saved_with = None
+
+    async def perform(self, action, snapshot=None):
+        r = await super().perform(action, snapshot)
+        if action.raw == "click #e90":
+            asyncio.get_running_loop().call_later(0.3, self.close)
+        elif action.raw == "click #e3":
+            self.saved_with = self.chosen
+        return r
+
+    def close(self):
+        self.chosen = self.elements.pop("e90").name
+
+
+async def test_the_next_click_waits_until_a_chosen_menu_item_counts():
+    platform = Fades()
+    platform.elements["e90"] = UIElement("e90", "menuitem", "Pro", bounds=Rect(300, 300, 90, 30))
+    _planner, runner = runner_for(platform, "click #e90\nclick #e3\ndone\n", "done\n")
+    await asyncio.wait_for(runner.run("choose Pro and save", "t1"), 10)
+    assert platform.saved_with == "Pro"

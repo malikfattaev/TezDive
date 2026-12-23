@@ -197,6 +197,7 @@ _HOLD_SEND_MS = 30_000  # the longest a message waits for somebody who goes on s
 # What is done by hand may miss, or bring up a question ("Empty the Trash?"): it is looked at before done counts.
 _BY_HAND = {ActionKind.CLICK, ActionKind.DOUBLE_CLICK, ActionKind.RIGHT_CLICK, ActionKind.DRAG, ActionKind.TYPE,
             ActionKind.KEY}
+_MENU_CLOSES_MS = 1200  # at most, for a chosen menu item to go away
 _COMES_UP_MS = 500  # how long what it brings up may take to appear
 _MOST_LOOKS = 3  # at what one request led to
 _LOOK = ("You wrote done before seeing what your last command led to; this is the screen now. If something they asked for "
@@ -1438,6 +1439,8 @@ class TaskRunner:
             try:
                 st = await self.settler.settle(self.platform, snap)
                 self._latest = freeze(st.snapshot)
+                if k == ActionKind.CLICK and result.ok:
+                    await self._menu_closed(snap, (action.target and action.target.element) or next(iter(hits), ""))
             except Exception:  # noqa: BLE001 - fall back to a fresh read next turn
                 self._latest = None
         self.timings[aid]["feedback"] = now_ms() - t1
@@ -1454,6 +1457,19 @@ class TaskRunner:
             self._want_frame = True  # the tree does not show what it brought: look
             where += " (no element moved: the end is reached, or something else has to be scrolled)"
         return _Exec(True, f"ok: {line}{where}")
+
+    async def _menu_closed(self, before: AXSnapshot | None, hit: str) -> None:
+        """A chosen menu item blinks and fades before the choice counts: a click on the next thing
+        meanwhile takes the choice back (a form was saved with the old one, 24 Dec)."""
+        def items(snap: AXSnapshot) -> set[str]:
+            return {i for i, el in snap.elements.items() if el.role == "menuitem"}
+
+        if before is None or hit not in (there := items(before)):
+            return
+        until = now_ms() + _MENU_CLOSES_MS
+        while self._latest is not None and hit in (now := items(self._latest)) and now <= there and now_ms() < until:
+            await asyncio.sleep(0.04)  # (new items: it opened a menu, instead of being chosen from one)
+            await self._read()
 
     def _can_type(self, snap: AXSnapshot | None) -> bool:
         """False when something that takes no text has the focus. Some programs draw their own
