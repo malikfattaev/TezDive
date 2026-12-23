@@ -484,15 +484,16 @@ def test_the_flower_is_blue_while_it_hears_and_green_while_it_works():
 # ---------------------------------------------------------------- the pointer
 
 
-def test_the_pointer_stays_where_it_finished_until_tezdive_is_off():
+def test_the_pointer_stays_where_it_finished_on_pause_too():
     bridge, sink = make()
     bridge.handle(TaskStatus("t1", "running", "x"))
     bridge.handle(ActionStarted(Action(ActionKind.CLICK), Point(300, 200), "Save"))
     bridge.handle(TaskStatus("t1", "done", ""))
     bridge.clock.pass_(60)
-    assert not [m for m in sink.sent if m["t"] == "home"]
+    bridge.handle(LiveState("listening"))
+    sent = len(sink.sent)
     bridge.handle(LiveState("off"))
-    assert [m for m in sink.sent if m["t"] == "home"]
+    assert {m["t"] for m in sink.sent[sent:]} <= {"strip", "draw_clear"}  # nothing that moves it
 
 
 def test_after_a_failure_the_pointer_gets_up_again():

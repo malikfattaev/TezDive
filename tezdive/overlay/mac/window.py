@@ -683,8 +683,6 @@ class Overlay:
             self.point(float(msg["x"]), float(msg["y"]), bool(msg.get("press")))
         elif t == "pose":
             self.set_pose(str(msg.get("pose") or "normal"))
-        elif t == "home":
-            self.go_home()
         elif t == "outline":
             self.show_outline(*(float(msg[k]) for k in "xywh"), hold=False)
         elif t == "teach":
@@ -1174,7 +1172,7 @@ class Overlay:
 
     # ------------------------------------------------------------ the second pointer
     def _seat_at(self) -> tuple[float, float]:
-        """Where the pointer comes from and goes home to: the middle of the flower."""
+        """Where the pointer comes from: the middle of the flower."""
         x, y, w, h = self.flower.frame
         return x + w / 2, y + h / 2
 
@@ -1235,21 +1233,9 @@ class Overlay:
             self.buddy.addAnimation_forKey_(down, "press")
 
     def come_out(self) -> None:
-        """Out of the flower at the first thing it does; then it stays for as long as TezDive is on."""
+        """Out of the flower at the first thing it does; then it stays, on pause too."""
         if not self.out:
             self.pos, self.out = self._seat_at(), True
-
-    def go_home(self) -> None:
-        self._target = None
-        if not self.out:
-            return
-        took = self._fly(*self._seat_at()) if not self.still else 0.0
-        self.out = False
-
-        def landed() -> None:
-            if not self.out:
-                _fade(self.buddy, 0.0, 0.2)
-        AppHelper.callLater(took * 0.7, landed)
 
     def set_pose(self, pose: str) -> None:
         self.pose = pose

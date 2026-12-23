@@ -19,7 +19,6 @@ Messages (one JSON object per line to the helper):
     {"t": "mood", "mood": "hearing"}                 the flower's colour: idle | hearing | working
     {"t": "point", "x", "y", "press": true}          the second pointer goes there (screen points)
     {"t": "pose", "pose": "normal"}                  normal | hollow (you took over) | fallen
-    {"t": "home"}                                    it goes back to its seat (TezDive is off)
     {"t": "outline", "x","y","w","h"}                a brief line round what is being acted on
     {"t": "teach", "x","y","w","h", "text", "step"}  outline a control, say what to do, and wait
     {"t": "teach_off"}
@@ -160,9 +159,8 @@ class OverlayBridge:
         if isinstance(ev, LiveState):
             if ev.state == "off":
                 self._teach_off()
-                send({"t": "draw_clear"})  # nothing stays on screen when TezDive is off
+                send({"t": "draw_clear"})  # on pause only the pointer stays on the screen
                 self._set_pose("normal")
-                send({"t": "home"})
         elif isinstance(ev, ActionStarted):
             self._acting(ev)
         elif isinstance(ev, Countdown):
