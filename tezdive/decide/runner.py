@@ -680,6 +680,7 @@ class TaskRunner:
         self._ignored_at = 0  # how many of its words the planner had seen when it said "ignore"
         self.heard_ms = now_ms()  # when words last came in
         self._ignores = 0  # answers in a row that were only "ignore"
+        self._ended: tuple[str, str] | None = None  # how the last answer ended the task, when more was said meanwhile
         self._shown = ""  # the unfinished words its last answer was about
         self._released = False  # those turned out to be all of the step
         self._cut_short = False  # they correct what is being done: stop that answer
@@ -866,6 +867,7 @@ class TaskRunner:
                 again = again + 1 if tr.again and (self.steps > ran_before or self._want_frame) else 0
                 if self._planner_failures < _MAX_PLANNER_FAILURES:
                     continue
+            self._ended = tr.final
             if tr.final is not None:
                 if self._later_notes or self._steer_notes:
                     # It is finished, or has a question, but the user has said more meanwhile.
@@ -1100,8 +1102,8 @@ class TaskRunner:
                     return tr
                 if action.kind == ActionKind.IGNORE and tr.actions == 1 and not self._teaching:
                     self._ignores += 1
-                    if not self.steps or self._ignores > 1:  # it was not for us, and nothing else is left
-                        tr.final = ("done", "")
+                    if self._ended or not self.steps or self._ignores > 1:  # it was not for us, and nothing else is left
+                        tr.final = self._ended or ("done", "")
                         return tr
                 elif action.kind != ActionKind.IGNORE:
                     self._ignores = 0
