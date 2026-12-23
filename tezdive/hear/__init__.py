@@ -1,12 +1,11 @@
-"""OS-08: streaming VAD + speech-to-text.
+"""Hearing: voice detection and speech-to-text, streamed.
 
-Pipeline: AudioSource (MicSource / ArraySource / WavFileSource) -> Vad (EnergyVad default)
+Pipeline: AudioSource (MicSource / ArraySource / WavFileSource) -> Vad (SileroVad live, EnergyVad in tests)
 -> StreamingSpeech (endpointing, partial scheduling, windowing) -> Transcriber
-(WhisperCppTranscriber default, FasterWhisperTranscriber, FakeTranscriber for tests)
--> SpeechPartial / SpeechFinal on the EventBus.
+(GigaamTranscriber; FakeTranscriber for tests) -> SpeechPartial / SpeechFinal on the EventBus.
 
-Importing this package needs no optional dependency: numpy, sounddevice, pywhispercpp,
-faster-whisper, webrtcvad and silero-vad are imported only when used.
+Importing this package needs no optional dependency: numpy, sounddevice and onnxruntime are
+imported only when used.
 """
 
 from .audio import (
@@ -23,12 +22,11 @@ from .audio import (
 from .stream import SpeechConfig, StreamingSpeech, UtteranceStats
 from .transcribe import (
     FakeTranscriber,
-    FasterWhisperTranscriber,
+    GigaamTranscriber,
     Transcriber,
-    WhisperCppTranscriber,
     clean_text,
 )
-from .vad import EnergyVad, SileroVad, SmoothedVad, Vad, WebRtcVad
+from .vad import EnergyVad, SileroVad, SmoothedVad, Vad
 
 __all__ = [
     "ArraySource",
@@ -36,7 +34,7 @@ __all__ = [
     "AudioSource",
     "EnergyVad",
     "FakeTranscriber",
-    "FasterWhisperTranscriber",
+    "GigaamTranscriber",
     "MicSource",
     "SileroVad",
     "SmoothedVad",
@@ -46,8 +44,6 @@ __all__ = [
     "UtteranceStats",
     "Vad",
     "WavFileSource",
-    "WebRtcVad",
-    "WhisperCppTranscriber",
     "clean_text",
     "read_wav",
     "rms_dbfs",

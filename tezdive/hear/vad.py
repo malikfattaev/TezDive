@@ -1,15 +1,14 @@
 """Voice activity detection: per-frame speech / not-speech.
 
-  EnergyVad  dependency-free default. Frame RMS in dBFS against an adaptive noise floor,
+  EnergyVad  needs no model. Frame RMS in dBFS against an adaptive noise floor,
              with hysteresis (higher threshold to start, lower to stay), an onset
              requirement (N consecutive loud frames) and a hangover (stay "speech" for
              `hangover_ms` after the level drops, to bridge gaps between words).
-  WebRtcVad  wrapper over `webrtcvad` (lazy import; 10/20/30 ms frames). Untested here.
-  SileroVad  wrapper over Silero VAD (`silero-vad` package, ONNX; lazy import). Untested here.
+  SileroVad  a small model that knows a voice from other sounds; what live mode uses.
 
 All VADs share the onset/hangover smoothing in `SmoothedVad` and report
 `last_voiced_end_ms`: the end of the last frame that really had voice (before hangover),
-which the streamer uses as the speech-end time for the Gate 1 measurement.
+which the streamer uses as the speech-end time.
 """
 
 from __future__ import annotations
@@ -132,58 +131,58 @@ class EnergyVad(SmoothedVad):
         self._calibrated_ms = 0.0
 
 
-class WebRtcVad(SmoothedVad):
-    """Google WebRTC VAD (`pip install webrtcvad-wheels`). Frames must be 10, 20 or 30 ms
-    at 8/16/32/48 kHz. aggressiveness 0 (lenient) .. 3 (strict). UNTESTED HERE."""
-
-    def __init__(self, aggressiveness: int = 2, *, onset_frames: int = 2, hangover_ms: float = 120.0) -> None:
-        super().__init__(onset_frames=onset_frames, hangover_ms=hangover_ms)
-        self.aggressiveness = aggressiveness
-        self._vad: Any = None
-
-    def _voiced(self, frame: AudioFrame) -> bool:
-        if self._vad is None:
-            import webrtcvad
-
-            self._vad = webrtcvad.Vad(self.aggressiveness)
-        if round(frame.duration_ms) not in (10, 20, 30):
-            raise ValueError(f"webrtcvad needs 10/20/30 ms frames, got {frame.duration_ms:.1f} ms")
-        return bool(self._vad.is_speech(frame.pcm, frame.sample_rate))
-
-
 class SileroVad(SmoothedVad):
-    """Silero VAD v5 via the `silero-vad` package (ONNX runtime; `pip install silero-vad
-    onnxruntime`). The model takes 512-sample windows at 16 kHz (32 ms), so frames are
-    buffered and the latest window probability is used for each frame. More robust to
-    noise and music than energy; costs ~0.1-0.5 ms per window on CPU. UNTESTED HERE."""
+    """Silero VAD v5 on ONNX Runtime: tells a voice from typing, music and fans, which loudness
+    cannot. It takes windows of 512 samples (32 ms at 16 kHz) with the last 64 of the window before,
+    so frames are buffered and each uses the newest probability. About 0.1 ms per window."""
 
-    WINDOW = 512
+    WINDOW, CONTEXT = 512, 64
 
     def __init__(self, threshold: float = 0.5, *, onset_frames: int = 1, hangover_ms: float = 120.0) -> None:
         super().__init__(onset_frames=onset_frames, hangover_ms=hangover_ms)
         self.threshold = threshold
         self._model: Any = None
+        self._forget()
+
+    def _forget(self) -> None:
         self._buf: list[int] = []
         self._prob = 0.0
+        self._state: Any = None
+        self._context: Any = None
+
+    def _load(self) -> Any:
+        from onnxruntime import InferenceSession, SessionOptions
+
+        from .models import VOICE, folder
+
+        options = SessionOptions()
+        options.intra_op_num_threads = 1
+        found = folder(VOICE)
+        assert found is not None
+        return InferenceSession(str(found / "onnx/model.onnx"), options, providers=["CPUExecutionProvider"])
+
+    def warm(self) -> None:
+        self._model = self._model or self._load()
 
     def _voiced(self, frame: AudioFrame) -> bool:
-        if self._model is None:
-            from silero_vad import load_silero_vad
-
-            self._model = load_silero_vad(onnx=True)
         import numpy as np
-        import torch
 
+        if self._model is None:
+            self._model = self._load()
+        if self._state is None:
+            self._state = np.zeros((2, 1, 128), dtype=np.float32)
+            self._context = np.zeros((1, self.CONTEXT), dtype=np.float32)
         self._buf.extend(pcm_samples(frame.pcm))
         while len(self._buf) >= self.WINDOW:
-            chunk = np.asarray(self._buf[: self.WINDOW], dtype=np.float32) / 32768.0
+            window = np.asarray([self._buf[: self.WINDOW]], dtype=np.float32) / 32768.0
             del self._buf[: self.WINDOW]
-            self._prob = float(self._model(torch.from_numpy(chunk), frame.sample_rate).item())
+            heard, self._state = self._model.run(["output", "stateN"], {
+                "input": np.concatenate((self._context, window), axis=1), "state": self._state,
+                "sr": np.array(frame.sample_rate, dtype=np.int64)})
+            self._context = window[:, -self.CONTEXT:]
+            self._prob = float(heard.reshape(-1)[0])
         return self._prob >= self.threshold
 
     def reset(self) -> None:
         super().reset()
-        self._buf.clear()
-        self._prob = 0.0
-        if self._model is not None and hasattr(self._model, "reset_states"):
-            self._model.reset_states()
+        self._forget()

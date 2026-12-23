@@ -1,2 +1,1 @@
-"""Live mode: a streaming model that hears the microphone and watches the screen (see
-docs/notes/live.md)."""
+"""Live mode: hears the microphone, starts work while you still speak, and can be corrected."""

@@ -1,7 +1,7 @@
 """Live mode: TezDive listens while it is on, acts, and can be talked to while it works.
 
     hotkey ──► on / off
-    microphone ──► Whisper (streaming) ──► SpeechPartial / SpeechFinal
+    microphone ──► StreamingSpeech ──► SpeechPartial / SpeechFinal
     SpeechFinal ──► Conductor ──► start / change / stop / queue / answer / continue
 
 Off means the microphone is closed and nothing runs. The overlay shows which it is.
@@ -82,7 +82,7 @@ class LiveMode:
             asyncio.create_task(self._keep_going("conductor", self.conductor.watch)),
             asyncio.create_task(self._keep_going("listening", partial(self._listen, heard))),
             asyncio.create_task(self._log(log_q)),
-            # end of speech -> first action, the number Gate 1 is judged on
+            # end of speech -> first action
             asyncio.create_task(self.agent._time_speech_to_action(timing)),
         ]
         try:

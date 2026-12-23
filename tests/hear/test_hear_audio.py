@@ -1,12 +1,14 @@
 import asyncio
 import contextlib
 import math
+import os
 import subprocess
 import sys
 import textwrap
 import wave
 
 import pytest
+import synth
 
 from tezdive.core.types import now_ms
 from tezdive.hear import (
@@ -16,7 +18,6 @@ from tezdive.hear import (
     WavFileSource,
     read_wav,
     rms_dbfs,
-    synth,
     to_pcm16,
     write_wav,
 )
@@ -177,9 +178,10 @@ def test_import_without_numpy_and_full_pipeline():
         import sys
         sys.modules["numpy"] = None  # any `import numpy` now raises ImportError
         import asyncio
+        import synth
         import tezdive.hear
         from tezdive.core.events import EventBus, SpeechFinal
-        from tezdive.hear import ArraySource, FakeTranscriber, StreamingSpeech, synth
+        from tezdive.hear import ArraySource, FakeTranscriber, StreamingSpeech
 
         async def main():
             bus = EventBus()
@@ -193,6 +195,7 @@ def test_import_without_numpy_and_full_pipeline():
         """
     )
     out = subprocess.run(
-        [sys.executable, "-c", code], check=False, capture_output=True, text=True, timeout=60)
+        [sys.executable, "-c", code], check=False, capture_output=True, text=True, timeout=60,
+        env={**os.environ, "PYTHONPATH": os.path.dirname(__file__)})
     assert out.returncode == 0, out.stderr
     assert out.stdout.strip() == "hello there"

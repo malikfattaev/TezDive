@@ -2,12 +2,11 @@
 
 The pipeline's unit is an `AudioFrame`: 16-bit little-endian mono PCM (16 kHz by default)
 plus the monotonic time (`now_ms()` scale) at which its first sample was captured, so
-speech-end times can be compared with action times for the Gate 1 latency.
+speech-end times can be compared with action times to measure the latency.
 
 Sources:
-  MicSource      live microphone via `sounddevice` (lazy import). NOT exercised against a
-                 real microphone in the sandbox: the tests drive it with a fake
-                 `sounddevice` module. On macOS the terminal/app needs Microphone permission.
+  MicSource      live microphone via `sounddevice` (lazy import). The app or the
+                 terminal it runs in needs the Microphone permission.
   ArraySource    numpy arrays, bytes or lists, cut into frames; optional real-time pacing
   WavFileSource  a .wav file (stdlib `wave`; numpy only if it must convert/resample)
 
@@ -248,8 +247,6 @@ class MicSource(AudioSource):
     with call_soon_threadsafe. If the consumer falls behind by more than
     `max_queue_frames`, the oldest frames are dropped (counted in `dropped`) so latency
     never grows without bound. Frame timestamps: callback time minus frame duration.
-
-    UNTESTED HERE: no microphone or PortAudio in the sandbox (tests use a fake module).
     """
 
     def __init__(

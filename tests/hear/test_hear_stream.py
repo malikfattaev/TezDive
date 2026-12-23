@@ -2,6 +2,7 @@ import asyncio
 import itertools
 
 import pytest
+import synth
 
 from tezdive.core.events import EventBus, SpeechFinal, SpeechPartial, UserInterrupted
 from tezdive.core.interfaces import SpeechSource
@@ -12,8 +13,8 @@ from tezdive.hear import (
     MicSource,
     SpeechConfig,
     StreamingSpeech,
-    synth,
 )
+from tezdive.hear.stream import agreed
 from tezdive.metrics import LatencyLog
 
 S = synth.silence
@@ -181,7 +182,18 @@ async def test_identical_partials_are_not_republished():
     tx = FakeTranscriber({440: "go"}, words_per_second=100)
     _, evs = await run(S(300) + synth.tone(2500, 440) + S(800), tx, inline=True)
     assert len([c for c in tx.calls if not c.final]) >= 4
-    assert [p.text for p in partials(evs)] == ["go"]
+    # once as heard, once more when a second decode agrees and it can be acted on
+    assert [(p.text, p.stable) for p in partials(evs)] == [("go", ""), ("go", "go")]
+
+
+@pytest.mark.parametrize("before,now,both", [
+    ("", "Открой", ""),
+    ("Открой теле", "Открой телеграм", "Открой"),
+    ("открой телеграм", "Открой телеграм, и", "Открой телеграм,"),
+    ("Лист", "Стоп", ""),
+])
+def test_only_what_two_decodes_agree_on_is_stable(before, now, both):
+    assert agreed(before, now) == both
 
 
 async def test_voice_interrupt_option():

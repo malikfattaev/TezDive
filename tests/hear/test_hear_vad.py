@@ -1,9 +1,9 @@
-import sys
-import types
+import itertools
 
 import pytest
+import synth
 
-from tezdive.hear import ArraySource, EnergyVad, SileroVad, WebRtcVad, synth
+from tezdive.hear import ArraySource, EnergyVad, SileroVad
 from tezdive.hear.audio import AudioFrame, split_frames
 
 
@@ -95,52 +95,27 @@ async def test_vad_on_array_source_frames():
     assert any(ds)
 
 
-# ---------------------------------------------------------------- optional wrappers (faked)
-
-
-def test_webrtc_wrapper_with_fake_module(monkeypatch):
-    calls = []
-
-    class FakeVad:
-        def __init__(self, mode):
-            calls.append(("mode", mode))
-
-        def is_speech(self, pcm, sr):
-            calls.append(("frame", len(pcm), sr))
-            return max(abs(int.from_bytes(pcm[i : i + 2], "little", signed=True)) for i in range(0, len(pcm), 2)) > 1000
-
-    monkeypatch.setitem(sys.modules, "webrtcvad", types.SimpleNamespace(Vad=FakeVad))
-    vad = WebRtcVad(aggressiveness=3, onset_frames=1, hangover_ms=0)
-    ds = decisions(vad, synth.silence(90) + synth.tone(90, 440) + synth.silence(90))
-    assert ds == [False] * 3 + [True] * 3 + [False] * 3
-    assert calls[0] == ("mode", 3) and calls[1] == ("frame", 960, 16000)
-    with pytest.raises(ValueError):
-        vad.is_speech(AudioFrame(b"\x00\x00" * 400, 0))  # 25 ms
-
-
-def test_silero_wrapper_buffers_512_sample_windows(monkeypatch):
+def test_silero_buffers_windows_with_the_end_of_the_one_before():
     np = pytest.importorskip("numpy")
     seen = []
 
-    class FakeModel:
-        def __call__(self, x, sr):
-            seen.append(len(x))
-            return types.SimpleNamespace(item=lambda: float(np.abs(x).max() > 0.1))
+    class Model:
+        def run(self, names, inputs):
+            x = inputs["input"]
+            seen.append((x.shape, float(inputs["state"].max()), x[0, :64].copy(), x[0, -64:].copy()))
+            return np.array([[float(np.abs(x[0, 64:]).max() > 0.1)]]), inputs["state"] + 1
 
-        def reset_states(self):
-            seen.append("reset")
-
-    monkeypatch.setitem(sys.modules, "silero_vad", types.SimpleNamespace(load_silero_vad=lambda onnx: FakeModel()))
-    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(from_numpy=lambda a: a))
     vad = SileroVad(onset_frames=1, hangover_ms=0)
+    vad._model = Model()
     ds = decisions(vad, synth.silence(300) + synth.tone(300, 440) + synth.silence(300))
-    assert {n for n in seen if n != "reset"} == {512}
-    assert len(seen) == (900 * 16) // 512
+    assert {shape for shape, *_ in seen} == {(1, 576)} and len(seen) == (900 * 16) // 512
+    assert [state for _, state, *_ in seen] == list(range(len(seen)))  # carried from window to window
+    assert all((a[3] == b[2]).all() for a, b in itertools.pairwise(seen))
     assert any(ds) and not ds[0] and not ds[-1]
     vad.reset()
-    assert seen[-1] == "reset"
+    vad.is_speech(frames(synth.silence(60), 60)[0])
+    assert seen[-1][1] == 0.0  # a new conversation starts from nothing
 
 
-def test_optional_vads_import_lazily():
-    WebRtcVad()
-    SileroVad()  # constructing needs nothing installed
+def test_silero_loads_its_model_only_when_used():
+    assert SileroVad()._model is None

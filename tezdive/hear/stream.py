@@ -1,6 +1,6 @@
-"""OS-08 streaming speech-to-text: mic -> VAD -> endpointing -> transcriber -> EventBus.
+"""streaming speech-to-text: mic -> VAD -> endpointing -> transcriber -> EventBus.
 
-    speech = StreamingSpeech(MicSource(), WhisperCppTranscriber("base.en"), bus)
+    speech = StreamingSpeech(MicSource(), GigaamTranscriber(), bus)
     await speech.run()      # publishes SpeechPartial / SpeechFinal until cancelled
 
 Per utterance:
@@ -10,14 +10,15 @@ Per utterance:
   * Partials: every `partial_interval_ms` of audio while speaking, if the transcriber is
     idle (latest-wins: never queue partials behind each other), the uncommitted audio
     is transcribed and SpeechPartial(text = whole utterance so far) is published if the
-    text changed.
+    text changed. Its `stable` part is what two decodes in a row agree on, or all of it once a
+    pause has been decoded: those words may be acted on before the end.
   * Speculative final: once a pause reaches `speculative_after_ms`, the audio so far is
     transcribed with final quality. If the speaker stays silent until the endpoint,
     that result *is* the final, so SpeechFinal comes out right at the endpoint instead
     of endpoint + one more decode. If they resume, it was just another partial.
   * Endpoint: `endpoint_ms` of silence ends the utterance. SpeechFinal.speech_end_ms is
     when the voice actually stopped (the VAD's last voiced frame, before hangover and
-    endpoint wait), so Gate 1 (end of speech -> first action) includes the endpointing
+    endpoint wait), so the time from the end of speech to the first action includes the endpointing
     delay honestly.
   * Long utterances: a partial never transcribes more than `max_window_s` of audio.
     When the uncommitted audio gets longer, the oldest part (cut at the quietest frame
@@ -77,6 +78,19 @@ class UtteranceStats:
     decode_ms: list[float] = field(default_factory=list)
 
 
+def agreed(before: str, now: str) -> str:
+    """The words `now` begins with that were there already, whatever their capitals and marks."""
+    def bare(word: str) -> str:
+        return "".join(c for c in word.lower() if c.isalnum())
+
+    words, count = now.split(), 0
+    for old, new in zip(before.split(), words, strict=False):
+        if bare(old) != bare(new):
+            break
+        count += 1
+    return " ".join(words[:count])
+
+
 @dataclass
 class _Best:
     audio_end_ms: float
@@ -103,6 +117,7 @@ class _Utterance:
         self.speculated = False
         self.best: _Best | None = None
         self.last_partial_text = ""
+        self.last_stable = ""
         self.ended = False
         self.inflight: set[asyncio.Task[None]] = set()
         self.confirmed = False  # has min_speech_ms of voice
@@ -304,10 +319,11 @@ class StreamingSpeech(SpeechSource):
         full = join_text(prompt, text)
         if utt.best is None or audio_end >= utt.best.audio_end_ms:
             utt.best = _Best(audio_end, gen, full, final_quality)
-        if full and full != utt.last_partial_text and not utt.stats.final_ms:
-            utt.last_partial_text = full
+        stable = full if final_quality else agreed(utt.last_partial_text, full)
+        if full and (full, stable) != (utt.last_partial_text, utt.last_stable) and not utt.stats.final_ms:
+            utt.last_partial_text, utt.last_stable = full, stable
             utt.stats.partials += 1
-            self.bus.publish(SpeechPartial(text=full, utterance_id=utt.id))
+            self.bus.publish(SpeechPartial(text=full, utterance_id=utt.id, stable=stable))
 
     async def _commit_job(self, utt: _Utterance, cut: int) -> None:
         try:
@@ -371,7 +387,8 @@ class StreamingSpeech(SpeechSource):
         utt.stats.final_ms = now_ms()
         if not text:
             return
-        self.bus.publish(SpeechFinal(text=text, utterance_id=utt.id, speech_end_ms=speech_end))
+        self.bus.publish(SpeechFinal(text=text, utterance_id=utt.id, speech_end_ms=speech_end,
+                                     speech_start_ms=utt.start_ms))
         if self.latency is not None:
             with contextlib.suppress(Exception):
                 self.latency.mark("stt_speech_end_to_final", utt.stats.final_ms - speech_end,

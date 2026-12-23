@@ -1,13 +1,13 @@
 """Acting while the user is still speaking: wordings from real sessions, streamed word by word
 as a recogniser writes them, through the real LiveMode, Conductor, Agent and TaskRunner. No mic,
-no model, no Mac. Time runs faster than speech, so only the order of things is checked here;
-docs/notes/live.md has times measured with the real recogniser and planner."""
+no model, no Mac. Time runs faster than speech, so only the order of things is checked here."""
 
 from __future__ import annotations
 
 import asyncio
 
 import pytest
+from scripted import speak_text
 
 from tezdive.agent import Agent
 from tezdive.core.events import ActionStarted, EventBus, SpeechFinal, SpeechPartial
@@ -16,7 +16,6 @@ from tezdive.decide.router import RuleRouter
 from tezdive.decide.settle import NoSettler
 from tezdive.live.conductor import Conductor
 from tezdive.live.mode import LiveMode
-from tezdive.live.scripted import speak_text
 from tezdive.platforms.fake import FakePlatform
 
 PACE = 0.06  # of real speed
@@ -440,21 +439,6 @@ async def test_a_dropped_line_is_not_covered_by_a_later_done():
     async with Session(planner) as s:
         await s.say("Open the report from Ana, or rather the one on the left", endpoint_s=2.5)
         assert s.lines == [] and s.agent._tasks["t1"].outcome.message == "Not sent yet."
-
-
-@pytest.mark.network
-@pytest.mark.macos
-async def test_chrome_opens_before_youtube_has_been_said(capsys):
-    """The sound is made into a file and streamed to Soniox; nothing is played."""
-    import os
-
-    from tezdive.live.timeline import WORDINGS, run
-
-    if not os.environ.get("SONIOX_API_KEY"):
-        pytest.skip("SONIOX_API_KEY is not set")
-    ends, rows = await run("chrome-youtube", WORDINGS["chrome-youtube"], Planner(), soniox=True)
-    at = {line: t for t, line in rows}
-    assert at['open "Chrome"'] < ends < at[YT] < ends + 1.3
 
 
 # ---------------------------------------------------------------- talk that is for somebody else

@@ -1,15 +1,10 @@
-import os
-import sys
-import types
-
 import pytest
+import synth
 
 from tezdive.hear import (
     FakeTranscriber,
-    FasterWhisperTranscriber,
-    WhisperCppTranscriber,
+    GigaamTranscriber,
     clean_text,
-    synth,
 )
 from tezdive.hear.transcribe import dominant_tone_hz, join_text
 
@@ -82,81 +77,18 @@ def test_fake_requires_exactly_one_mode():
         FakeTranscriber({1: "a"}, fn=lambda *a: "")
 
 
-# ---------------------------------------------------------------- real backends, faked modules
-
-
-def test_whispercpp_wrapper_params(monkeypatch):
+def test_gigaam_gives_floats_and_keeps_the_full_stop_for_the_end():
     np = pytest.importorskip("numpy")
-    log = {}
-
-    class Seg:
-        def __init__(self, t):
-            self.text = t
 
     class Model:
-        def __init__(self, name, **kw):
-            log["init"] = (name, kw)
-
-        def transcribe(self, audio, **params):
-            log.setdefault("calls", []).append(params)
-            assert audio.dtype == np.float32 and len(audio) == 8000
+        def recognize(self, audio, sample_rate):
+            assert audio.dtype == np.float32 and len(audio) == 8000 and sample_rate == 16000
             assert abs(float(np.abs(audio).max()) - 0.3) < 0.01
-            return [Seg(" open"), Seg(" Slack [BLANK_AUDIO]")]
+            return "Открой телеграм."
 
-    pkg = types.ModuleType("pywhispercpp")
-    mod = types.ModuleType("pywhispercpp.model")
-    mod.Model = Model
-    monkeypatch.setitem(sys.modules, "pywhispercpp", pkg)
-    monkeypatch.setitem(sys.modules, "pywhispercpp.model", mod)
-
-    tx = WhisperCppTranscriber("base.en-q5_1", n_threads=3, audio_ctx_partials=True)
-    pcm = synth.tone(500, 440, ramp_ms=0)
-    assert tx.transcribe(pcm, final=False, prompt="hey") == "open Slack"
-    assert tx.transcribe(pcm, final=True) == "open Slack"
-    name, kw = log["init"]
-    assert name == "base.en-q5_1" and kw["n_threads"] == 3 and kw["print_progress"] is False
-    partial, final = log["calls"]
-    assert partial["single_segment"] and partial["no_context"] and partial["initial_prompt"] == "hey"
-    assert partial["audio_ctx"] == int(0.5 * 50) + 64
-    assert "single_segment" not in final and "audio_ctx" not in final and final["language"] == "en"
-
-
-def test_faster_whisper_wrapper_params(monkeypatch):
-    pytest.importorskip("numpy")
-    log = {}
-
-    class WhisperModel:
-        def __init__(self, name, **kw):
-            log["init"] = (name, kw)
-
-        def transcribe(self, audio, **kw):
-            log.setdefault("calls", []).append(kw)
-            return iter([types.SimpleNamespace(text=" scroll"), types.SimpleNamespace(text=" down")]), None
-
-    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=WhisperModel))
-    tx = FasterWhisperTranscriber("small.en", beam_size_final=5)
-    assert tx.transcribe(synth.tone(300), final=False) == "scroll down"
-    assert tx.transcribe(synth.tone(300), final=True, prompt="go") == "scroll down"
-    assert log["init"] == ("small.en", {"device": "auto", "compute_type": "int8", "cpu_threads": 0})
-    p, f = log["calls"]
-    assert p["beam_size"] == 1 and p["initial_prompt"] is None and p["vad_filter"] is False
-    assert f["beam_size"] == 5 and f["initial_prompt"] == "go"
-
-
-def test_backends_import_lazily():
-    WhisperCppTranscriber()
-    FasterWhisperTranscriber()
-
-
-@pytest.mark.network
-@pytest.mark.skipif(not os.environ.get("TEZDIVE_STT_WAV"), reason="set TEZDIVE_STT_WAV=path.wav[:expected words]")
-def test_real_whispercpp_on_recording():
-    """Real model check (downloads a model): TEZDIVE_STT_WAV=/path/clip.wav:open slack"""
-    pytest.importorskip("pywhispercpp")
-    from tezdive.hear import read_wav
-
-    path, _, expected = os.environ["TEZDIVE_STT_WAV"].partition(":")
-    text = WhisperCppTranscriber(os.environ.get("TEZDIVE_STT_MODEL", "base.en")).transcribe(read_wav(path))
-    assert text
-    for w in expected.lower().split():
-        assert w in text.lower()
+    tx = GigaamTranscriber()
+    assert tx._model is None  # nothing is loaded until it is needed
+    tx._model = Model()
+    pcm = synth.tone(500, 440, amp=0.3, ramp_ms=0)
+    assert tx.transcribe(pcm, final=False) == "Открой телеграм"
+    assert tx.transcribe(pcm, final=True) == "Открой телеграм."

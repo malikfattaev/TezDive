@@ -1,4 +1,4 @@
-"""Synthetic audio for tests and demos: tones ("speech" stand-ins), silence and noise.
+"""Synthetic audio for tests: tones ("speech" stand-ins), silence and noise.
 
 Pure Python (no numpy), int16 little-endian mono PCM at 16 kHz. Deterministic: noise
 uses a seeded RNG.
@@ -10,7 +10,7 @@ import array
 import math
 import random
 
-from .audio import SAMPLE_RATE, samples_to_pcm
+from tezdive.hear.audio import SAMPLE_RATE, pcm_samples, samples_to_pcm
 
 
 def _n(ms: float, sr: int) -> int:
@@ -48,8 +48,6 @@ def noise(ms: float, amp: float = 0.01, sr: int = SAMPLE_RATE, seed: int = 1) ->
 
 def mix(a: bytes, b: bytes) -> bytes:
     """Sample-wise sum of two PCM clips (the longer one sets the length), clipped."""
-    from .audio import pcm_samples
-
     xa, xb = pcm_samples(a), pcm_samples(b)
     if len(xa) < len(xb):
         xa, xb = xb, xa

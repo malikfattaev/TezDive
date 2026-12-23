@@ -3,22 +3,17 @@
     text = transcriber.transcribe(pcm, final=False, prompt="already committed words")
 
 `pcm` is int16 LE mono at `sample_rate` (16 kHz). Calls are blocking: the streamer runs
-them with asyncio.to_thread and never runs two at once (whisper contexts are not
-re-entrant, and on 2-8 cores two concurrent decodes are each slower than one).
+them with asyncio.to_thread and never runs two at once (two decodes
+side by side are each slower than one).
 
-  WhisperCppTranscriber    whisper.cpp via pywhispercpp (lazy import). Default.
-  FasterWhisperTranscriber CTranslate2 via faster-whisper (lazy import). Alternative.
-  FakeTranscriber          tests: maps synthetic audio (tone frequency) or a callable
-                           to scripted text, with optional simulated compute time.
-
-Neither real backend is exercised in the sandbox (no model downloads, 2 CPU cores);
-tests that would need them are marked `network`.
+  GigaamTranscriber  Russian speech, on this Mac (needs the `mac` extra).
+  FakeTranscriber    tests: maps synthetic audio (tone frequency) or a callable to scripted
+                     text, with optional simulated compute time.
 """
 
 from __future__ import annotations
 
 import math
-import os
 import re
 import threading
 import time
@@ -33,7 +28,7 @@ _NON_SPEECH = re.compile(r"\[[^\]]*\]|\([^)]*\)|♪+|\*[^*]*\*")
 
 
 def clean_text(text: str) -> str:
-    """Drop whisper's non-speech tags ([BLANK_AUDIO], (music), ♪, *laughs*), squeeze spaces."""
+    """Drop tags for what is not speech ([BLANK_AUDIO], (music), ♪), squeeze spaces."""
     return " ".join(_NON_SPEECH.sub(" ", text or "").split())
 
 
@@ -61,122 +56,34 @@ class Transcriber(ABC):
         self.transcribe(b"\x00\x00" * (self.sample_rate // 2), final=True)
 
 
-# ---------------------------------------------------------------- whisper.cpp
+class GigaamTranscriber(Transcriber):
+    """GigaAM v3 (Russian, with punctuation) on ONNX Runtime. On an M4 a phrase of 3 s takes about
+    0.1 s, so it is decoded again and again while it is being said. English names come out as they
+    sound ("Атакс"): core/russian.py finds the program, and the planner knows that names may be off."""
 
-
-class WhisperCppTranscriber(Transcriber):
-    """whisper.cpp through pywhispercpp (`pip install pywhispercpp`; Metal on Apple silicon
-    when built with it). `model` is a ggml model name pywhispercpp knows ("base.en",
-    "small.en", quantized variants such as "base.en-q5_1") or a path to a ggml .bin file.
-    pywhispercpp downloads named models on first use.
-
-    Partials use single_segment + no_context (faster, no carry-over); finals use the
-    defaults. `audio_ctx_partials` (experimental, off) shrinks the encoder window to the
-    clip length for partials, which can make short clips several times faster at some
-    accuracy cost. MEASURE before enabling.
-    UNTESTED HERE: no whisper.cpp build or models in the sandbox.
-    """
-
-    def __init__(
-        self,
-        model: str = "base.en",
-        *,
-        models_dir: str | None = None,
-        n_threads: int | None = None,
-        language: str = "en",
-        audio_ctx_partials: bool = False,
-        extra_params: dict[str, Any] | None = None,
-    ) -> None:
-        self.model_name = model
-        self.models_dir = models_dir
-        self.n_threads = n_threads or max(1, min(8, (os.cpu_count() or 2) - 1))
-        self.language = language
-        self.audio_ctx_partials = audio_ctx_partials
-        self.extra_params = extra_params or {}
+    def __init__(self, threads: int = 4) -> None:
+        self.threads = threads  # more is barely faster, and the Mac has other things to do
         self._model: Any = None
         self._lock = threading.Lock()
 
     def _load(self) -> Any:
         if self._model is None:
-            from pywhispercpp.model import Model
+            import onnx_asr
+            from onnxruntime import SessionOptions
 
-            kwargs: dict[str, Any] = {
-                "n_threads": self.n_threads,
-                "print_progress": False,
-                "print_realtime": False,
-                "print_timestamps": False,
-            }
-            if self.models_dir:
-                kwargs["models_dir"] = self.models_dir
-            self._model = Model(self.model_name, **kwargs)
+            from .models import SPEECH, folder
+
+            options = SessionOptions()
+            options.intra_op_num_threads = self.threads
+            self._model = onnx_asr.load_model("gigaam-v3-e2e-rnnt", folder(SPEECH), quantization="int8",
+                                              sess_options=options, providers=["CPUExecutionProvider"])
         return self._model
 
     def transcribe(self, pcm: bytes, *, final: bool = True, prompt: str = "") -> str:
-        audio = pcm_to_float32(pcm)
-        params: dict[str, Any] = {"language": self.language, **self.extra_params}
-        if prompt:
-            params["initial_prompt"] = prompt[-400:]
-        if not final:
-            params.update(single_segment=True, no_context=True)
-            if self.audio_ctx_partials:
-                # encoder frames: 1500 per 30 s; keep a margin, whisper misbehaves when tight
-                params["audio_ctx"] = min(1500, int(len(audio) / self.sample_rate * 50) + 64)
         with self._lock:
-            segments = self._load().transcribe(audio, **params)
-        return clean_text("".join(getattr(s, "text", str(s)) for s in segments))
-
-
-# ---------------------------------------------------------------- faster-whisper
-
-
-class FasterWhisperTranscriber(Transcriber):
-    """faster-whisper (CTranslate2; `pip install faster-whisper`). On a Mac it runs on CPU
-    only (int8). Greedy decoding (beam 1) for partials and, by default, for finals too:
-    beam 5 is a little more accurate and noticeably slower. UNTESTED HERE."""
-
-    def __init__(
-        self,
-        model: str = "base.en",
-        *,
-        device: str = "auto",
-        compute_type: str = "int8",
-        language: str = "en",
-        beam_size_final: int = 1,
-        cpu_threads: int = 0,
-    ) -> None:
-        self.model_name = model
-        self.device = device
-        self.compute_type = compute_type
-        self.language = language
-        self.beam_size_final = beam_size_final
-        self.cpu_threads = cpu_threads
-        self._model: Any = None
-        self._lock = threading.Lock()
-
-    def _load(self) -> Any:
-        if self._model is None:
-            from faster_whisper import WhisperModel
-
-            self._model = WhisperModel(
-                self.model_name, device=self.device, compute_type=self.compute_type,
-                cpu_threads=self.cpu_threads,
-            )
-        return self._model
-
-    def transcribe(self, pcm: bytes, *, final: bool = True, prompt: str = "") -> str:
-        audio = pcm_to_float32(pcm)
-        with self._lock:
-            segments, _info = self._load().transcribe(
-                audio,
-                language=self.language,
-                beam_size=self.beam_size_final if final else 1,
-                initial_prompt=prompt[-400:] or None,
-                condition_on_previous_text=False,
-                vad_filter=False,
-                without_timestamps=True,
-            )
-            text = "".join(s.text for s in segments)
-        return clean_text(text)
+            text = str(self._load().recognize(pcm_to_float32(pcm), sample_rate=self.sample_rate))
+        # it ends every piece of sound with a full stop, also in the middle of a sentence
+        return clean_text(text if final else text.rstrip(" .…"))
 
 
 # ---------------------------------------------------------------- fake

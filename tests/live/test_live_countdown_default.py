@@ -8,12 +8,10 @@ from tezdive.live import run
 from tezdive.safety.gate import RuleSafetyGate
 
 
-async def fake_speech(stt, line):
-    return "apple"
-
-
 async def test_live_mode_waits_for_the_yes_unless_told_otherwise(monkeypatch):
-    monkeypatch.setattr(run, "choose_speech", fake_speech)
+    monkeypatch.setattr("tezdive.hear.models.ready", lambda: True)
+    monkeypatch.setattr("tezdive.hear.transcribe.GigaamTranscriber.warm", lambda self: None)
+    monkeypatch.setattr("tezdive.hear.vad.SileroVad.warm", lambda self: None)
     monkeypatch.setattr(run, "app_names", lambda n=0: [])
     for env, mode in (("", "approve"), ("countdown", "countdown")):
         if env:
@@ -25,7 +23,7 @@ async def test_live_mode_waits_for_the_yes_unless_told_otherwise(monkeypatch):
         await rt.agent.close()
 
 
-def test_terminal_and_mcp_keep_the_explicit_yes(monkeypatch):
+def test_the_terminal_keeps_the_explicit_yes(monkeypatch):
     monkeypatch.delenv("TEZDIVE_CONFIRM_MODE", raising=False)
     assert build_agent(platform="fake").safety.mode == "approve"
 

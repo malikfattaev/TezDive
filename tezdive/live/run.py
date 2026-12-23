@@ -1,5 +1,4 @@
-"""`tezdive live`: wire the agent, the microphone, Whisper, the conductor and (when its server
-and model files are present) the live model for the voice and the screen watcher."""
+"""`tezdive live`: wire the agent, the microphone, the recogniser and the conductor together."""
 
 from __future__ import annotations
 
@@ -11,23 +10,13 @@ import sys
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-DEFAULT_OMNI_SERVER = "~/Projects/third_party/llama.cpp-omni/build/bin/llama-omni-server"
-DEFAULT_OMNI_MODEL = "~/models/MiniCPM-o-4_5-gguf/MiniCPM-o-4_5-Q4_K_M.gguf"
-
-
-def find_omni() -> tuple[str, str] | None:
-    """Paths of the llama-omni-server binary and the MiniCPM-o model, if both exist."""
-    server = Path(os.environ.get("TEZDIVE_OMNI_SERVER", DEFAULT_OMNI_SERVER)).expanduser()
-    model = Path(os.environ.get("TEZDIVE_OMNI_MODEL", DEFAULT_OMNI_MODEL)).expanduser()
-    return (str(server), str(model)) if server.is_file() and model.is_file() else None
-
 
 def app_names(limit: int = 150) -> list[str]:
-    """Names of installed apps, given to the recogniser as words to expect ("open Figma")."""
+    """Names of installed apps, to know which one is meant ("открой фигму")."""
     names: list[str] = []
     for folder in ("/Applications", "/System/Applications", str(Path.home() / "Applications")):
         try:
@@ -38,40 +27,7 @@ def app_names(limit: int = 150) -> list[str]:
     return list(dict.fromkeys(extra + names))[:limit]
 
 
-VOCABULARY = Path.home() / ".config/tezdive/vocabulary.txt"
-
-
-def vocabulary() -> list[str]:
-    """Words the user wants recognised (names, products), one per line in
-    ~/.config/tezdive/vocabulary.txt. They are sent to the speech service as hint words."""
-    try:
-        lines = VOCABULARY.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return []
-    return [ln.strip() for ln in lines if ln.strip() and not ln.lstrip().startswith("#")][:200]
-
-
-_NOT_NAMES = {"window", "group", "list"}  # containers: their labels are not things people ask for
-
-
-def names_in(snapshot: Any, limit: int = 120) -> list[str]:
-    """Short labels from a window (a profile, a contact, a file name): what the user is likely
-    to say out loud when asking for something on this screen."""
-    out: list[str] = [snapshot.app] if snapshot.app else []
-    for el in snapshot.elements.values():
-        if el.role in _NOT_NAMES:
-            continue
-        # a file's name in a Finder list is the VALUE of a small text field, not its label
-        for label in (el.name, el.value if el.role in ("textfield", "text", "row") else ""):
-            name = " ".join(str(label or "").split())
-            if not (2 <= len(name) <= 40) or len(name.split()) > 4:
-                continue
-            if not any(c.isalpha() for c in name) or not name[0].isupper():
-                continue
-            out.append(name)
-    return list(dict.fromkeys(out))[:limit]
-
-
+DOWNLOADING = "speech: downloading the model (215 MB, once)"
 SILENT_MIC = (
     "the microphone is delivering pure silence. macOS does this, without asking, when the app "
     "this runs in is not allowed to use the microphone: allow it in System Settings > Privacy & "
@@ -103,53 +59,14 @@ async def mic_problem(seconds: float = 0.6) -> str | None:
 
 @dataclass
 class LiveRuntime:
-    """Everything `tezdive live` runs, so evals and demos can drive the same setup."""
+    """Everything `tezdive live` runs, so a test can drive the same setup."""
 
     agent: Any
     mode: Any
     conductor: Any
-    speaker: Any = None
-    watcher: Any = None
-    omni: Any = None
-    server: Any = None
-    extras: list[asyncio.Task[None]] = field(default_factory=list)
 
     async def aclose(self) -> None:
-        for t in self.extras:
-            t.cancel()
-        await asyncio.gather(*self.extras, return_exceptions=True)
-        if self.omni is not None:
-            with contextlib.suppress(Exception):
-                await self.omni.close()
-        if self.server is not None:
-            await asyncio.to_thread(self.server.stop)
         await self.agent.close()
-
-
-async def choose_speech(stt: str, line: Callable[[str], None]) -> str:
-    """"soniox", "apple" or "whisper" for what was asked for ("auto": Apple's recogniser when this
-    Mac has it, as Mac dictation does; else Soniox when there is a key; else Whisper). Says where
-    the sound goes."""
-    from ..hear.apple import problem
-
-    if stt == "auto" and os.environ.get("SONIOX_API_KEY"):
-        # Apple's recogniser, tried as the default for a day, misheard Indian English far more than
-        # Soniox ("Caesar together", "Amma score", "Kula Do Van Ta Naav"): the key wins.
-        stt = "soniox"
-    if stt in ("apple", "auto"):
-        why = await problem()
-        if why is None:
-            line("speech: Apple's recogniser (your microphone audio stays on this Mac)")
-            return "apple"
-        if stt == "apple":
-            raise RuntimeError(f"Apple's speech recognition cannot be used: {why}")
-        line(f"speech: not Apple's recogniser: {why}")
-    if stt == "soniox" or (stt == "auto" and os.environ.get("SONIOX_API_KEY")):
-        if not os.environ.get("SONIOX_API_KEY"):
-            raise PermissionError("SONIOX_API_KEY is not set (create a key at console.soniox.com)")
-        line("speech: Soniox streaming (your microphone audio goes to Soniox while listening is on)")
-        return "soniox"
-    return "whisper"
 
 
 async def build_live(
@@ -157,22 +74,20 @@ async def build_live(
     platform: str,
     planner: str,
     talker: str | None = None,
-    whisper: str = "base.en",
     latency_log: str | None = None,
     overlay: bool = True,
-    voice: str = "off",  # off | minicpm | system (auto = minicpm when its files are present)
-    eyes: bool = False,
     mic_factory: Callable[[], Any] | None = None,  # default: the real microphone
     on_line: Callable[[str], None] | None = None,
     remember: bool = False,  # read and keep the user's memory file
-    stt: str = "auto",  # auto | soniox | apple | whisper: see choose_speech
 ) -> LiveRuntime:
     from ..agent import build_agent
     from ..core.russian import AppNames
     from ..decide.planners import make_planner
     from ..hear.audio import MicSource
-    from ..hear.stream import StreamingSpeech
-    from ..hear.transcribe import WhisperCppTranscriber
+    from ..hear.models import ready
+    from ..hear.stream import SpeechConfig, StreamingSpeech
+    from ..hear.transcribe import GigaamTranscriber
+    from ..hear.vad import SileroVad
     from .conductor import Conductor
     from .mode import LiveMode
 
@@ -186,51 +101,15 @@ async def build_live(
         from ..brain import Memory
 
         agent.memory = Memory()
-    heard_by = await choose_speech(stt, line)
-    transcriber = None
-    if heard_by == "whisper":
-        language = "en" if whisper.endswith(".en") else "auto"
-        transcriber = WhisperCppTranscriber(whisper, language=language)
-        line(f"speech: local Whisper, loading {whisper} ... (your microphone audio stays on this Mac)")
-        await asyncio.to_thread(transcriber.warm)
+    if not await asyncio.to_thread(ready):
+        line(DOWNLOADING)
+    transcriber, vad = GigaamTranscriber(), SileroVad()
+    await asyncio.gather(asyncio.to_thread(transcriber.warm), asyncio.to_thread(vad.warm))
     talk = make_planner(talker) if talker else agent.planner
     with contextlib.suppress(Exception):
         await talk.warm()
     conductor = Conductor(agent, agent.bus, talker=talk, safety=agent.safety, apps=installed)
     rt = LiveRuntime(agent, None, conductor)
-
-    want_omni = voice in ("auto", "minicpm") or eyes
-    found = find_omni() if want_omni else None
-    if found is not None:
-        from .omni_http import OmniServer
-        from .omni_ws import OmniSession
-
-        port = int(os.environ.get("TEZDIVE_OMNI_PORT", "9060"))
-        server = OmniServer(found[0], found[1], port=port)
-        line("starting the live model (MiniCPM-o) ...")
-        try:
-            await asyncio.to_thread(server.start)
-            rt.server = server
-            rt.omni = OmniSession(f"ws://127.0.0.1:{port}/backend", use_tts=voice in ("auto", "minicpm"))
-        except Exception as e:  # noqa: BLE001 - live mode still works without it
-            line(f"live model not available: {e}")
-    elif want_omni:
-        line("live model not found (set TEZDIVE_OMNI_SERVER and TEZDIVE_OMNI_MODEL): "
-             "using the system voice, no screen watcher")
-
-    if voice != "off":
-        from .voice import Voice
-
-        rt.speaker = Voice(agent.bus, omni=rt.omni if voice in ("auto", "minicpm") else None)
-        rt.extras.append(asyncio.create_task(rt.speaker.run()))
-    if eyes and rt.omni is not None:
-        from .eyes import Eyes
-
-        rt.watcher = Eyes(agent.platform, agent.bus, rt.omni,
-                          paused=lambda: bool(rt.speaker and rt.speaker.speaking))
-        rt.extras.append(asyncio.create_task(rt.watcher.run()))
-
-    echo = os.environ.get("TEZDIVE_ECHO", "mute")  # "none" with headphones: allows talking over it
 
     def default_mic() -> Any:
         helper = os.environ.get("TEZDIVE_MIC_HELPER", "")
@@ -246,28 +125,9 @@ async def build_live(
             from .level import WithLevel
 
             mic = WithLevel(mic, agent.bus)
-        if rt.speaker is not None and echo != "none":
-            from .voice import MutedWhile
-
-            mic = MutedWhile(mic, lambda: rt.speaker.speaking)
-        if heard_by == "apple":
-            from ..hear.apple import AppleSpeech
-
-            return AppleSpeech(mic, agent.bus, terms=[*vocabulary(), *app_names()], latency=agent.latency)
-        if heard_by == "soniox":
-            from ..hear.soniox import SonioxSpeech
-
-            hints = [h.strip() for h in os.environ.get("TEZDIVE_LANGUAGES", "en").split(",") if h.strip()]
-            more = None
-            if os.environ.get("TEZDIVE_SCREEN_HINTS", "").lower() in ("1", "true", "yes", "on"):
-                # Opt-in: the short labels of the window in front go to the speech service as
-                # hint words, so names on screen are heard correctly. Off by default because it
-                # sends words from the screen, not only the microphone, to that service.
-                async def more() -> list[str]:
-                    return names_in(await agent.platform.read_tree(250))
-            return SonioxSpeech(mic, agent.bus, language_hints=hints, terms=[*vocabulary(), *app_names()],
-                                latency=agent.latency, more_terms=more)
-        return StreamingSpeech(mic, transcriber, agent.bus, latency=agent.latency)
+        vad.reset()
+        return StreamingSpeech(mic, transcriber, agent.bus, vad=vad, latency=agent.latency, config=SpeechConfig(
+            endpoint_ms=650, partial_interval_ms=240, speculative_after_ms=200))
 
     rt.mode = LiveMode(agent, conductor, make_speech, on_line=line,
                        mic_check=mic_problem if mic_factory is None else None)
@@ -389,6 +249,8 @@ async def run_live(*, start_on: bool = True, control: bool = False, **kwargs: An
         print(f"{stamp}  {text}", file=sys.stderr, flush=True)
         if control:
             sys.stdout.write(json.dumps({"t": "log", "text": text}) + "\n")
+            if text == DOWNLOADING:
+                sys.stdout.write(json.dumps({"t": "state", "state": "starting", "text": "download"}) + "\n")
             sys.stdout.flush()
 
     if control:
