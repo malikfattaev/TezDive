@@ -45,6 +45,7 @@ struct PanelView: View {
                     .transition(.opacity)
                 }
             }
+            .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))  // what is still unfolding
             .glass(radius: 30)
 
             HStack {
@@ -87,7 +88,7 @@ struct PanelView: View {
 
     private var keyPart: some View {
         VStack(spacing: 8) {
-            Text("Ключ API")
+            Caption(text: "Ключ API")
             HStack(spacing: 8) {
                 Image(systemName: "key").foregroundStyle(.white.opacity(0.7))
                 SecureField(model.keyState == .good ? "Сохранён. Вставь другой" : "Вставь ключ", text: $model.key)
