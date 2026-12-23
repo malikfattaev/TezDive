@@ -10,6 +10,10 @@ import pytest
 from tezdive.live.run import SILENT_MIC, mic_problem
 
 
+def sounddevice(stream, reread=lambda: None):
+    return SimpleNamespace(RawInputStream=stream, _terminate=lambda: None, _initialize=reread)
+
+
 def fake(monkeypatch, zeros_s: float):
     closed = []
 
@@ -29,7 +33,7 @@ def fake(monkeypatch, zeros_s: float):
         def close(self):
             self.on = False
             closed.append(True)
-    monkeypatch.setitem(sys.modules, "sounddevice", SimpleNamespace(RawInputStream=Stream))
+    monkeypatch.setitem(sys.modules, "sounddevice", sounddevice(Stream))
     return closed
 
 
@@ -44,5 +48,17 @@ async def test_a_microphone_that_wakes_up_slowly_is_not_blocked(monkeypatch, zer
 async def test_no_microphone_at_all_is_said(monkeypatch):
     def none(**_):
         raise OSError("no device")
-    monkeypatch.setitem(sys.modules, "sounddevice", SimpleNamespace(RawInputStream=none))
+    monkeypatch.setitem(sys.modules, "sounddevice", sounddevice(none))
     assert "could not be opened" in (await mic_problem(0.2) or "")
+
+
+async def test_headphones_that_came_or_went_do_not_leave_it_deaf(monkeypatch):
+    fake(monkeypatch, 0.0)
+    works, known = sys.modules["sounddevice"].RawInputStream, []
+
+    def stream(**kw):
+        if not known:
+            raise OSError("Internal PortAudio error [PaErrorCode -9986]")  # the devices as they were at the start
+        return works(**kw)
+    monkeypatch.setitem(sys.modules, "sounddevice", sounddevice(stream, lambda: known.append("the devices as they are now")))
+    assert await mic_problem(1.0) is None

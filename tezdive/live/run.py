@@ -76,6 +76,10 @@ async def mic_problem(patience_s: float = 4.0) -> str | None:
     def listen() -> Any:
         import sounddevice as sd
 
+        # PortAudio lists the devices once, when it starts: after headphones came or went, every try failed on
+        # the old list (24 Dec). Nothing of it is open here: listening is off while the microphone is checked.
+        sd._terminate()
+        sd._initialize()
         stream = sd.RawInputStream(samplerate=16000, channels=1, dtype="int16", blocksize=480, callback=heard)
         stream.start()
         return stream
