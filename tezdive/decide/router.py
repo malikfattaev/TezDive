@@ -1,4 +1,4 @@
-"""Intent router (ticket OS-09): simple commands become actions with no model call.
+"""Intent router: simple commands become actions with no model call.
 
 Regex rules only, well under 5 ms (measured in tests/decide/test_decide_router.py). When a
 rule is unsure it returns no actions and the utterance goes to the planner. Being wrong is

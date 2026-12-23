@@ -1,4 +1,4 @@
-"""OS-07 safety gate: classify every action before it runs, pause on risky ones.
+"""safety gate: classify every action before it runs, pause on risky ones.
 
 `RuleSafetyGate.assess()` is pure, fast (no model call, ~tens of microseconds) and uses
 only the action, the snapshot it will run against and the data table in `rules.py`:

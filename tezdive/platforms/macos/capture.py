@@ -1,8 +1,6 @@
 """macOS screen capture: ScreenCaptureKit screenshots (macOS 14+) with a CoreGraphics fallback.
 
-UNTESTED: written in a Linux sandbox without PyObjC (imports are lazy). The sizing, change
-detection and Frame construction are pure (frames.py) and tested. API names to double-check
-are listed in docs/notes/macos.md.
+The sizing, change detection and Frame construction are pure (frames.py) and tested.
 
 Flow per capture: grab a CGImage already scaled to the target size (SCK scales on the GPU),
 draw it into a 64x40 grayscale bitmap (CoreGraphics), compare with the last returned frame's

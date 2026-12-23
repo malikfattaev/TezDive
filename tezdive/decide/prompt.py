@@ -1,4 +1,4 @@
-"""Planner prompt and observation rendering (ticket OS-12).
+"""Planner prompt and observation rendering.
 
 - `build_system_prompt()` teaches the line protocol from `tezdive/core/protocol.py`.
 - `render_snapshot()` turns an AXSnapshot into compact text, one element per line:

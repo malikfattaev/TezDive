@@ -1,4 +1,4 @@
-"""OS-07: risk tiers, confirmation pause, human override."""
+"""risk tiers, confirmation pause, human override."""
 
 from .gate import RuleSafetyGate
 from .override import HumanOverride

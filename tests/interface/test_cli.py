@@ -15,7 +15,7 @@ from tezdive.platforms.fake import FakePlatform
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch, tmp_path):
-    for var in [*ENV_KEYS.values(), "TEZDIVE_CONFIG", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"]:
+    for var in [*ENV_KEYS.values(), "TEZDIVE_CONFIG", "ANTHROPIC_API_KEY"]:
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("TEZDIVE_CONFIG", str(tmp_path / "config.toml"))
     return tmp_path
@@ -26,8 +26,8 @@ def agent(monkeypatch):
     """Install a fake tezdive.agent whose build_agent returns a FakeControl."""
     state = types.SimpleNamespace(kwargs=None, control=FakeControl())
 
-    def build_agent(platform="auto", planner=None, voice=False, latency_log=None):
-        state.kwargs = {"platform": platform, "planner": planner, "voice": voice, "latency_log": latency_log}
+    def build_agent(platform="auto", planner=None, latency_log=None):
+        state.kwargs = {"platform": platform, "planner": planner, "latency_log": latency_log}
         return state.control
 
     mod = types.ModuleType("tezdive.agent")
@@ -41,10 +41,10 @@ def agent(monkeypatch):
 
 def test_run_done(agent, capsys, monkeypatch):
     monkeypatch.setenv("TEZDIVE_PLATFORM", "fake")
-    code = cli.main(["run", "open Notes", "--planner", "openai:gpt-4.1"])
+    code = cli.main(["run", "open Notes", "--planner", "anthropic:claude-x"])
     assert code == 0
     assert "did: open Notes" in capsys.readouterr().out
-    assert agent.kwargs == {"platform": "fake", "planner": "openai:gpt-4.1", "voice": False, "latency_log": None}
+    assert agent.kwargs == {"platform": "fake", "planner": "anthropic:claude-x", "latency_log": None}
 
 
 def test_run_uses_config_file(agent, clean_env):
@@ -92,12 +92,6 @@ async def test_run_task_reports_progress_until_done():
     assert "all set" in "".join(out.lines)
 
 
-def test_missing_orchestrator(monkeypatch, capsys):
-    monkeypatch.setitem(sys.modules, "tezdive.agent", None)  # import fails
-    assert cli.main(["run", "x"]) == cli.EXIT_FAILED
-    assert "tezdive.agent.build_agent" in capsys.readouterr().err
-
-
 def test_build_agent_permission_error(monkeypatch, capsys):
     mod = types.ModuleType("tezdive.agent")
 
@@ -115,26 +109,6 @@ def test_observe(agent, capsys):
     assert "#e3 button 'Save'" in capsys.readouterr().out
 
 
-# ---------------------------------------------------------------- mcp
-
-
-def test_mcp_builds_lazily_and_serves(agent, monkeypatch):
-    pytest.importorskip("mcp")
-    from tezdive.interface import mcp_server
-
-    seen = {}
-
-    async def fake_serve(server, *, http_port=None, host="127.0.0.1"):
-        seen.update(server=server, http_port=http_port, host=host)
-        assert agent.kwargs is None  # the agent is not built until a tool needs it
-        assert await server.tezdive_tools.observe() == agent.control.screen
-
-    monkeypatch.setattr(mcp_server, "serve", fake_serve)
-    assert cli.main(["mcp", "--http", "8123", "--planner", "p:q"]) == 0
-    assert seen["http_port"] == 8123 and seen["host"] == "127.0.0.1"
-    assert agent.kwargs["planner"] == "p:q"
-
-
 # ---------------------------------------------------------------- doctor
 
 
@@ -148,12 +122,11 @@ def test_doctor_reports(monkeypatch, capsys):
     assert "set ANTHROPIC_API_KEY" in out
     assert "fake: permissions OK, screen 800x600 pt" in out
     assert "Test Mic" in out
-    assert "TEZDIVE_DEXTER_URL not set" in out
 
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
     assert cli.main(["doctor", "--platform", "fake", "--planner", "anthropic:claude-x"]) == 0
     out = capsys.readouterr().out
-    assert "ANTHROPIC_API_KEY is set" in out and "sk-test" not in out
+    assert "the key is set" in out and "sk-test" not in out
 
 
 def test_doctor_platform_permission_failure(monkeypatch):
@@ -161,7 +134,7 @@ def test_doctor_platform_permission_failure(monkeypatch):
         async def start(self):
             raise PermissionError("Screen Recording is off for Terminal")
 
-    monkeypatch.setattr(cli, "load_platform", lambda name: NoPerm())
+    monkeypatch.setattr("tezdive.agent.build_platform", lambda name: NoPerm())
     import asyncio
 
     check = asyncio.run(cli.check_platform("macos"))
@@ -170,15 +143,9 @@ def test_doctor_platform_permission_failure(monkeypatch):
 
 def test_planner_checks():
     assert cli.check_planner(None, {}).status == "warn"
-    assert cli.check_planner("ollama:llama3", {}).status == "ok"
-    assert cli.check_planner("gemini:2.5", {"GOOGLE_API_KEY": "x"}).status == "ok"
-    assert cli.check_planner("mystery:model", {}).status == "warn"
-
-
-async def test_dexter_check_unreachable_and_skipped():
-    assert (await cli.check_dexter(None, None)).status == "skip"
-    c = await cli.check_dexter("ws://127.0.0.1:9/ws", None)
-    assert c.status == "fail" and "cannot reach" in c.detail
+    assert cli.check_planner("anthropic:m", {}).status == "fail"
+    assert cli.check_planner("anthropic:m", {"ANTHROPIC_API_KEY": "x"}).status == "ok"
+    assert cli.check_planner("mystery:model", {}).status == "fail"
 
 
 def test_microphone_missing_extra(monkeypatch):
@@ -186,21 +153,7 @@ def test_microphone_missing_extra(monkeypatch):
     assert cli.check_microphone().status == "skip"
 
 
-def test_load_platform():
-    assert isinstance(cli.load_platform("fake"), FakePlatform)
-    assert cli.resolve_platform("linux") == "linux"
-
-
 # ---------------------------------------------------------------- latency
-
-
-def test_latency_missing_report(monkeypatch, tmp_path, capsys):
-    log = tmp_path / "l.jsonl"
-    log.write_text("")
-    monkeypatch.setitem(sys.modules, "tezdive.metrics.report", None)
-    assert cli.main(["latency", str(log)]) == cli.EXIT_USAGE
-    assert "not available" in capsys.readouterr().err
-    assert cli.main(["latency", str(tmp_path / "missing.jsonl")]) == cli.EXIT_USAGE
 
 
 def test_latency_delegates(monkeypatch, tmp_path):
@@ -219,15 +172,15 @@ def test_latency_delegates(monkeypatch, tmp_path):
 
 def test_config_precedence_and_export(clean_env, monkeypatch):
     path = clean_env / "config.toml"
-    path.write_text('planner = "file:p"\ndexter_url = "ws://gpu:8765/ws"\nbogus = 1\n')
+    path.write_text('planner = "file:p"\nlatency_log = "/tmp/l.jsonl"\nbogus = 1\n')
     env = {"TEZDIVE_CONFIG": str(path), "TEZDIVE_PLANNER": "env:p"}
     cfg = load_config(env)
     assert cfg.planner == "env:p" and cfg.sources["planner"] == "env"
-    assert cfg.dexter_url == "ws://gpu:8765/ws" and cfg.sources["dexter_url"] == "file"
+    assert cfg.latency_log == "/tmp/l.jsonl" and cfg.sources["latency_log"] == "file"
     assert cfg.platform == "auto" and cfg.path == path
     cfg.apply_to_env(env)
     assert env["TEZDIVE_PLANNER"] == "env:p"  # not overridden
-    assert env["TEZDIVE_DEXTER_URL"] == "ws://gpu:8765/ws"
+    assert env["TEZDIVE_LATENCY_LOG"] == "/tmp/l.jsonl"
 
 
 def test_config_errors_and_paths(clean_env):
@@ -248,44 +201,7 @@ def test_bad_config_file_exits_cleanly(clean_env, capsys):
 
 def test_live_without_a_key_ends_with_one_line(monkeypatch, capsys, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
-    for name in ("ANTHROPIC_API_KEY", "SONIOX_API_KEY"):
-        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     code = cli.main(["live", "--start-off", "--no-overlay", "--planner", "anthropic:claude-sonnet-5-5"])
     err = capsys.readouterr().err
     assert code == cli.EXIT_USAGE and len(err.strip().splitlines()) == 1 and "ANTHROPIC_API_KEY" in err
-
-
-async def test_mcp_starts_without_a_planner_key(monkeypatch):
-    """A configured planner with no key does not stop `tezdive mcp`: the eyes-and-hands tools
-    need none, and do_task says what is missing."""
-    from tezdive.interface.mcp_server import TezDiveTools
-
-    monkeypatch.setenv("TEZDIVE_PLANNER", "anthropic:claude-sonnet-5-5")
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.delenv("TEZDIVE_CHATGPT_TOKEN", raising=False)
-    with pytest.raises(cli.AgentUnavailable):
-        cli.make_agent(platform="fake", planner=None, voice=False, latency_log=None)
-    agent = cli.make_mcp_agent(platform="fake", planner=None, voice=False, latency_log=None)
-    assert agent.planner is None and "ANTHROPIC_API_KEY" in agent.planner_problem
-    d = await TezDiveTools(agent).do_task("open Notes")
-    assert d["state"] == "unavailable"
-    assert "needs TezDive's own planner" in d["message"] and "act(" in d["message"]
-    assert "ANTHROPIC_API_KEY" in d["message"]
-    await agent.close()
-
-
-async def test_mcp_with_no_planner_at_all(monkeypatch):
-    monkeypatch.delenv("TEZDIVE_PLANNER", raising=False)
-    monkeypatch.delenv("TEZDIVE_CHATGPT_TOKEN", raising=False)
-    agent = cli.make_mcp_agent(platform="fake", planner=None, voice=False, latency_log=None)
-    assert agent.planner is None and not getattr(agent, "planner_problem", "")
-    await agent.close()
-
-
-def test_other_build_failures_are_not_hidden(monkeypatch):
-    def broken(**kw):
-        raise cli.AgentUnavailable("missing permission: Accessibility")
-
-    monkeypatch.setattr(cli, "make_agent", broken)
-    with pytest.raises(cli.AgentUnavailable, match="Accessibility"):
-        cli.make_mcp_agent(platform="fake")

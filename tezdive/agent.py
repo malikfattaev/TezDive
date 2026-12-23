@@ -1,7 +1,7 @@
 """The orchestrator: wires platform, router, planner runner, safety, speech and metrics
-into one AgentControl that the CLI, the MCP server and (later) the menu-bar app drive.
+into one AgentControl that the CLI and the menu-bar app drive.
 
-Flow for an instruction (typed, spoken or from MCP):
+Flow for an instruction (typed or spoken):
     1. Intent router: simple commands run directly, no model call.
     2. Otherwise a TaskRunner streams the planner and runs each line as it completes.
 Speech: a SpeechFinal starts a task (or steers the running one); "stop" stops it.
@@ -408,7 +408,7 @@ class Agent(AgentControl):
     def _make_runner(self):
         from .decide.runner import TaskRunner  # owned by the decide workstream
 
-        # One image pixel per screen point, so a point the planner (or Dexter) reads off a
+        # One image pixel per screen point, so a point the planner reads off a
         # screenshot is directly an @x,y target. Capped at the size vision APIs keep unscaled;
         # on wider screens the runner tells the planner the factor.
         width = self.platform.screen_size()[0]
@@ -532,7 +532,7 @@ class Agent(AgentControl):
                 await self.start_task(text)
 
     async def _time_speech_to_action(self, q: asyncio.Queue) -> None:
-        """Gate 1 metric: end of speech -> first action started (OS-18)."""
+        """End of speech -> first action started."""
         pending: float | None = None
         while True:
             ev = await q.get()
@@ -555,11 +555,9 @@ class Agent(AgentControl):
 # ------------------------------------------------------------------ factory
 
 
-# Three speeds, as Skydive offers: how long the pointer is shown on a target before acting.
-# planner="none": build without a planner even when TEZDIVE_PLANNER is set (tezdive mcp falls
-# back to it when the configured planner has no key: the low-level tools need none)
-NO_PLANNER = ("none", "off", "no")
+NO_PLANNER = ("none", "off", "no")  # only simple commands, even when TEZDIVE_PLANNER is set
 
+# How long the pointer is shown on a target before acting.
 SPEEDS = {"fast": 0.0, "balanced": 0.0, "deliberate": 450.0}
 
 
@@ -572,28 +570,23 @@ def speed_lead_ms() -> float:
 
 
 def build_platform(name: str = "auto") -> Platform:
-    """Make an OS backend by name: auto, macos, linux or fake."""
+    """The Mac, or a stand-in for tests: auto, macos or fake."""
     if name == "auto":
-        name = "macos" if sys.platform == "darwin" else ("linux" if os.environ.get("DISPLAY") else "fake")
+        name = "macos" if sys.platform == "darwin" else "fake"
     if name == "macos":
         from .platforms.macos import MacPlatform
 
         return MacPlatform()
-    if name == "linux":
-        from .platforms.linux import LinuxPlatform
-
-        return LinuxPlatform()
     if name == "fake":
         from .platforms.fake import FakePlatform
 
         return FakePlatform()
-    raise ValueError(f"unknown platform {name!r}: use auto, macos, linux or fake")
+    raise ValueError(f"unknown platform {name!r}: use auto, macos or fake")
 
 
 def build_agent(
     platform: str = "auto",
     planner: str | None = None,
-    voice: bool = False,
     latency_log: str | None = None,
     overlay: bool | None = None,
 ) -> Agent:
@@ -604,11 +597,9 @@ def build_agent(
     bus = EventBus()
 
     spec = planner or os.environ.get("TEZDIVE_PLANNER")
-    if not spec and os.environ.get("TEZDIVE_CHATGPT_TOKEN"):
-        spec = "chatgpt"  # signed in with ChatGPT (TezDive.app) and nothing else chosen
     plan = None
     if spec and spec.strip().lower() in NO_PLANNER:
-        spec = None  # eyes and hands only: the caller (a coding agent over MCP) plans
+        spec = None  # only simple commands
     if spec:
         from .decide.planners import make_planner
 
@@ -638,28 +629,10 @@ def build_agent(
     except Exception as e:  # noqa: BLE001 - optional part; agent runs without it
         log.warning("safety gate unavailable: %s", e)
 
-    from .pointer.dexter import build_pointer_from_env  # None unless TEZDIVE_DEXTER_URL is set
-
-    pointer = build_pointer_from_env()
-
-    speech = None
-    if voice:
-        from .hear.audio import MicSource
-        from .hear.stream import StreamingSpeech
-        from .hear.transcribe import WhisperCppTranscriber
-
-        model = os.environ.get("TEZDIVE_WHISPER_MODEL", "base.en")  # "base"/"small" = multilingual
-        language = "en" if model.endswith(".en") else os.environ.get("TEZDIVE_LANGUAGE", "auto")
-        speech = StreamingSpeech(
-            MicSource(), WhisperCppTranscriber(model, language=language), bus, latency=latency
-        )
-
     if overlay is None:
         overlay = os.environ.get("TEZDIVE_OVERLAY", "").lower() in ("1", "true", "yes", "on")
     return Agent(
-        plat, plan, router=router, safety=safety, pointer=pointer, latency=latency, speech=speech,
-        bus=bus, overlay=bool(overlay) and plat.name == "macos",
+        plat, plan, router=router, safety=safety, latency=latency, bus=bus,
+        overlay=bool(overlay) and plat.name == "macos",
     )
 
-
-_make_platform = build_platform  # backwards-compatible alias

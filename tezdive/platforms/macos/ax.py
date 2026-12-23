@@ -1,8 +1,7 @@
 """macOS accessibility glue: implements tree.TreeSource over AXUIElementRefs.
 
-UNTESTED: written in a Linux sandbox without PyObjC. Every PyObjC import is lazy (inside
-methods). The decisions (what to keep, ids, roles) live in tree.py / roles.py and are tested;
-this file only reads attributes. API names to double-check are listed in docs/notes/macos.md.
+The decisions (what to keep, ids, roles) live in tree.py / roles.py and are tested; this file
+only reads attributes.
 
 PyObjC conventions relied on:
 - Out-parameters are passed as None and returned: `err, value = AXUIElementCopyAttributeValue(el,

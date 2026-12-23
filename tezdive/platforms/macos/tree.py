@@ -3,7 +3,7 @@
 Nothing here imports PyObjC. The macOS glue (ax.py) implements `TreeSource` over real
 AXUIElementRefs; tests implement it over plain dicts (`DictAdapter`). Everything that decides
 *what* goes into a snapshot (role mapping, skipping layout groups, folding text into buttons,
-the element cap, priorities, stable ids) lives here and is unit-tested on Linux.
+the element cap, priorities, stable ids) lives here and is unit-tested.
 """
 
 from __future__ import annotations

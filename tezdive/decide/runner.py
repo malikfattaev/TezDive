@@ -1,4 +1,4 @@
-"""Streaming action runner (ticket OS-11) and mid-task steering (ticket OS-14).
+"""Streaming action runner and mid-task steering.
 
 One task = a loop of turns. Each turn:
 
@@ -355,7 +355,7 @@ class _Spans:
 class TaskRunner:
     """Runs one task at a time. Typical use:
 
-        runner = TaskRunner(platform, make_planner(), safety=gate, pointer=dexter,
+        runner = TaskRunner(platform, make_planner(), safety=gate,
                             latency=recorder, bus=bus, router=RuleRouter(platform.name))
         outcome = await runner.run("archive the newsletter emails", "t1")
 
@@ -435,7 +435,7 @@ class TaskRunner:
         self.planner_retries = planner_retries
         self.frame_max_width = frame_max_width
         # One JSON line per planner turn (what it saw, what it wrote, what happened), for
-        # debugging and evals. Contains screen contents: keep it out of version control.
+        # debugging. Contains screen contents: keep it out of version control.
         self.trace_path = trace_path or os.environ.get("TEZDIVE_TRACE") or None
         self._trace_typed = os.environ.get("TEZDIVE_TRACE_HIDE_TYPED") != "1"  # set for the app's own trace
 

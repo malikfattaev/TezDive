@@ -63,7 +63,7 @@ class PointerResult:
 
 
 class PointerModel(ABC):
-    """Fast "hands" (Dexter-1): turns a described target into a screen point."""
+    """Fast "hands" : turns a described target into a screen point."""
 
     @abstractmethod
     async def locate(self, instruction: str, frame: Frame, previous: Frame | None = None) -> PointerResult:
@@ -116,7 +116,7 @@ class TaskOutcome:
 
 
 class AgentControl(ABC):
-    """What the outside world (MCP server, CLI, menu-bar app) can ask the agent to do.
+    """What the outside world (the command line, the menu-bar app) can ask the agent to do.
     Implemented by tezdive/agent.py; interface code depends only on this."""
 
     @abstractmethod

@@ -1,4 +1,4 @@
-"""OS-03 latency log: per-action timings for the six layers, free-form marks, p50/p95.
+"""latency log: per-action timings for the six layers, free-form marks, p50/p95.
 
 `LatencyLog` implements `core.interfaces.LatencyRecorder`:
 

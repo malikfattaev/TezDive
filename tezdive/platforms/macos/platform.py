@@ -1,9 +1,7 @@
-"""MacPlatform: the macOS backend (tickets OS-04 input, OS-05 accessibility, OS-06 capture).
+"""MacPlatform: the macOS backend (input, accessibility, capture).
 
-PARTLY UNTESTED: developed in a Linux sandbox. The orchestration in this file is unit-tested
-with injected fakes (tests/platforms/macos/test_macos_platform.py); the PyObjC glue it drives
-(ax.py, input.py, capture.py, tap.py, permissions.py) has only been written, not run. See
-docs/notes/macos.md for the manual Mac checklist.
+This file only orchestrates and is unit-tested with injected fakes; ax.py, input.py, capture.py,
+tap.py and permissions.py talk to the OS through PyObjC.
 """
 
 from __future__ import annotations

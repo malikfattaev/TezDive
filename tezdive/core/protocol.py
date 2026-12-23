@@ -13,7 +13,7 @@ Grammar (case-insensitive verbs):
 
     <target> := #e12               an accessibility element id from the last tree
               | @120,340           a screen point
-              | "<description>"    resolved by the pointer model (Dexter-1)
+              | "<description>"    resolved by the pointer model
 
 Lines that are blank or start with `//` are ignored. Anything else that does not
 parse raises ParseError, which the runner reports back to the planner.

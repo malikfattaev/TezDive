@@ -1,4 +1,4 @@
-"""Anthropic Messages API planner (ticket OS-10).
+"""Anthropic Messages API planner.
 
 Streams with `client.messages.stream(...)`. Images go as base64 image blocks. The system
 prompt carries `cache_control: ephemeral`, and by default the newest user message does too,
@@ -17,7 +17,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from ...core.interfaces import ChatMessage, Planner
-from .base import image_media_type, png_b64, split_headers, system_text
+from .base import image_media_type, png_b64, system_text
 
 _EPHEMERAL = {"type": "ephemeral"}
 
@@ -104,11 +104,9 @@ class AnthropicPlanner(Planner):
         extra: dict[str, Any] | None = None,
         timeout_s: float = 60.0,
         client: Any = None,
-        headers: dict[str, str | None] | None = None,
         http_client: Any = None,
     ) -> None:
-        """`headers`: extra HTTP headers on every request; a None value leaves out one the SDK
-        would send itself. `http_client`: an `httpx`-style client for the SDK (tests)."""
+        """`http_client`: an `httpx`-style client for the SDK (tests)."""
         self.model = model
         self.api_key = api_key
         self.base_url = base_url
@@ -118,7 +116,6 @@ class AnthropicPlanner(Planner):
         self.extra = dict(extra or {})
         self.timeout_s = timeout_s
         self._client = client
-        self.headers, self._omit_headers = split_headers(headers)
         self.http_client = http_client
 
     def _get_client(self) -> Any:
@@ -128,20 +125,10 @@ class AnthropicPlanner(Planner):
             kw: dict[str, Any] = {"api_key": self.api_key, "timeout": self.timeout_s, "max_retries": 1}
             if self.base_url:
                 kw["base_url"] = self.base_url
-            if self.headers:
-                kw["default_headers"] = self.headers
             if self.http_client is not None:
                 kw["http_client"] = self.http_client
             self._client = anthropic.AsyncAnthropic(**kw)
         return self._client
-
-    def _omitted(self) -> dict[str, Any]:
-        """`extra_headers` that leave out the headers set to None (the SDK's own marker)."""
-        if not self._omit_headers:
-            return {}
-        import anthropic
-
-        return {"extra_headers": {name: anthropic.Omit() for name in self._omit_headers}}
 
     def request_kwargs(self, messages: list[ChatMessage], max_tokens: int) -> dict[str, Any]:
         system, msgs = to_anthropic(messages, cache_last_user=self.cache_conversation)
@@ -157,7 +144,7 @@ class AnthropicPlanner(Planner):
         client = self._get_client()
         # Leaving the `async with` (normal end, aclose() or task.cancel()) closes the HTTP stream.
         self.last_usage = None
-        kw = {**self.request_kwargs(messages, max_tokens), **self._omitted()}
+        kw = self.request_kwargs(messages, max_tokens)
         async with client.messages.stream(**kw) as s:
             try:
                 async for text in s.text_stream:
@@ -174,7 +161,7 @@ class AnthropicPlanner(Planner):
         first real turn writes it."""
         client = self._get_client()
         try:
-            await client.models.list(limit=1, **self._omitted())
+            await client.models.list(limit=1)
         except Exception as e:  # noqa: BLE001 - best effort
             log.debug("anthropic warm-up failed: %s", e)
 

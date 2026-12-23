@@ -1,4 +1,4 @@
-"""Settle-waiting after an action, instead of fixed sleeps (part of ticket OS-11).
+"""Settle-waiting after an action, instead of fixed sleeps.
 
 `Settler.settle()` polls `read_tree` (and optionally `capture_frame`) until two consecutive
 reads are the same, or `timeout_ms` passes. A tree that still equals the pre-action tree is

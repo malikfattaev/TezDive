@@ -1,6 +1,6 @@
 """Apple accessibility roles -> TezDive's normalised roles (core/types.UIElement.role).
 
-Pure Python. Mapping notes (also in docs/notes/macos.md):
+Pure Python. Mapping notes:
 - AXSecureTextField (subrole of AXTextField) -> "securetextfield" (an addition to the contract's
   role list; its value is never read).
 - AXRadioButton -> "radio" (value 1 = selected), except subrole

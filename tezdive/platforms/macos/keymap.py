@@ -3,7 +3,7 @@
 Pure Python; no PyObjC. Key codes are the ANSI (US) physical positions from
 HIToolbox/Events.h (kVK_*). On other layouts, KEY combos with a character key press the key at
 the US position (cmd+z on a German layout presses the key labelled Y). TYPE does not have this
-problem: it sends Unicode strings. See docs/notes/macos.md, "Questions for owner".
+problem: it sends Unicode strings.
 """
 
 from __future__ import annotations

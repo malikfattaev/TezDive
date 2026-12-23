@@ -30,13 +30,13 @@ class SpeechPartial(Event):
 class SpeechFinal(Event):
     text: str
     utterance_id: int = 0
-    speech_end_ms: float = 0.0  # when the speaker stopped (for Gate 1 timing)
+    speech_end_ms: float = 0.0  # when the speaker stopped (to time the first action)
     speech_start_ms: float = 0.0  # when they began, if the recogniser says (0: it does not)
 
 
 @dataclass
 class UserTyped(Event):
-    text: str  # a typed instruction (CLI, MCP, menu bar)
+    text: str  # a typed instruction (the command line)
 
 
 @dataclass

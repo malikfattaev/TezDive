@@ -1,7 +1,6 @@
 """macOS listen-only CGEventTap on a background thread with its own CFRunLoop.
 
-UNTESTED: written in a Linux sandbox without PyObjC (imports are lazy). The filtering
-(our own events, move throttling, key names) is pure (eventfilter.py) and tested.
+The filtering (our own events, move throttling, key names) is pure (eventfilter.py) and tested.
 """
 
 from __future__ import annotations

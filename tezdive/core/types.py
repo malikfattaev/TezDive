@@ -126,7 +126,7 @@ class ActionKind(str, Enum):
     TYPE = "type"
     KEY = "key"
     OPEN = "open"  # open / focus an app or URL
-    POINT = "point"  # ask the pointer model (Dexter-1) to find and act on a described target
+    POINT = "point"  # ask the pointer model to find and act on a described target
     WAIT = "wait"
     SHOW = "show"  # point something out to the user, who does the step themselves (teaching)
     FIND = "find"  # search all the text in the window and get the matches back (no screen change)

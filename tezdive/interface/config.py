@@ -4,10 +4,8 @@ Precedence: command-line flag > environment variable > config file > default.
 
 | config.toml key | Environment variable  | Meaning                                                      |
 | --------------- | --------------------- | ------------------------------------------------------------ |
-| planner         | TEZDIVE_PLANNER        | planner spec, e.g. "anthropic:claude-sonnet-5-5", "openai:gpt-6.1-terra" |
-| dexter_url      | TEZDIVE_DEXTER_URL     | Dexter-1 server, e.g. "ws://gpu-box:8765/ws" (unset = no pointer model) |
-| dexter_key      | TEZDIVE_DEXTER_KEY     | bearer key if the server runs with DEXTER_SERVER_KEY          |
-| platform        | TEZDIVE_PLATFORM       | auto, macos, linux or fake                                    |
+| planner         | TEZDIVE_PLANNER        | planner spec, e.g. "anthropic:claude-sonnet-5-5" |
+| platform        | TEZDIVE_PLATFORM       | auto, macos or fake                                           |
 | latency_log     | TEZDIVE_LATENCY_LOG    | path of the per-action latency log (JSONL)                    |
 | confirm_mode    | TEZDIVE_CONFIRM_MODE   | how risky actions are confirmed (values owned by tezdive/safety) |
 
@@ -31,21 +29,17 @@ log = logging.getLogger(__name__)
 
 ENV_KEYS: dict[str, str] = {
     "planner": "TEZDIVE_PLANNER",
-    "dexter_url": "TEZDIVE_DEXTER_URL",
-    "dexter_key": "TEZDIVE_DEXTER_KEY",
     "platform": "TEZDIVE_PLATFORM",
     "latency_log": "TEZDIVE_LATENCY_LOG",
     "confirm_mode": "TEZDIVE_CONFIRM_MODE",
 }
 
-PLATFORMS = ("auto", "macos", "linux", "fake")
+PLATFORMS = ("auto", "macos", "fake")
 
 
 @dataclass
 class TezDiveConfig:
     planner: str | None = None
-    dexter_url: str | None = None
-    dexter_key: str | None = None
     platform: str = "auto"
     latency_log: str | None = None
     confirm_mode: str | None = None

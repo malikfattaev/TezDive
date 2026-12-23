@@ -1,3 +1,2 @@
-"""Outside interfaces (OS-17): the `tezdive` CLI (cli.py), the MCP server for coding agents
-(mcp_server.py) and configuration (config.py). They depend only on `AgentControl`.
-Importing this package does not import the MCP SDK."""
+"""The `tezdive` command line (cli.py), its configuration (config.py) and the check of a pasted
+API key (check_key.py)."""

@@ -1,4 +1,4 @@
-"""The platform contract: what every OS backend (macOS, Linux, Windows) provides.
+"""The platform contract: what every OS backend (the Mac, the stand-in for tests) provides.
 
 The agent core only talks to the OS through this interface, so backends are swappable
 and the core is testable with `FakePlatform` (tezdive/platforms/fake.py).

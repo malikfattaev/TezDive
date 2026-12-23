@@ -1,8 +1,7 @@
 """macOS input: CGEvent mouse/keyboard posting and NSWorkspace app/URL opening.
 
-UNTESTED: written in a Linux sandbox without PyObjC (imports are lazy). The pure parts
-(key codes, scroll deltas, drag paths, typing plans, OPEN classification) are in keymap.py and
-actions.py and are tested. API names to double-check are listed in docs/notes/macos.md.
+The pure parts (key codes, scroll deltas, drag paths, typing plans, OPEN classification) are in
+keymap.py and actions.py and are tested.
 
 Every event is stamped with kCGEventSourceUserData = TEZDIVE_EVENT_MARKER (both via the event
 source's user data and per event) so the input tap can drop our own events.

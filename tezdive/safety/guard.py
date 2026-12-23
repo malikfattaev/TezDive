@@ -1,4 +1,4 @@
-"""A hard guard for unattended runs (evals, demos recorded while nobody is watching).
+"""A hard guard for unattended runs (a real desktop driven while nobody is watching).
 
 Wraps a platform and refuses any action that could reach another person or spend money: it will
 not open mail, chat or social apps and sites, and it will not click, type or press keys while
