@@ -5,6 +5,8 @@ import SwiftUI
 @MainActor final class PanelModel: ObservableObject {
     enum KeyState: Equatable { case missing, checking, good, bad(String) }
 
+    @Published var isOpen = false  // the panel grows out of the icon when this turns on, and back when off
+    var icon = UnitPoint.top       // where the icon is, seen from the panel
     @Published var isListening = false
     @Published var isStarting = false
     @Published var status = ""  // what it is doing, or what is wrong; empty when there is nothing to say

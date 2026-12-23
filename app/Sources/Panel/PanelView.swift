@@ -3,6 +3,7 @@ import SwiftUI
 struct PanelView: View {
     @ObservedObject var model: PanelModel
     var onSize: (CGSize) -> Void = { _ in }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: Style.gap) {
@@ -58,6 +59,8 @@ struct PanelView: View {
             Color.clear.onAppear { onSize(space.size) }.onChange(of: space.size) { _, size in onSize(size) }
         })
         .environment(\.colorScheme, .dark)
+        .scaleEffect(model.isOpen || reduceMotion ? 1 : 0.8, anchor: model.icon)
+        .animation(model.isOpen ? Style.opening : Style.closing, value: model.isOpen)
     }
 
     private var permissions: some View {

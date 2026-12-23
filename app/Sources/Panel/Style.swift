@@ -7,6 +7,9 @@ enum Style {
     static let gap: CGFloat = 8  // under the menu bar, and between the two pieces of glass
     /// Clear room around the glass for its soft shadow, which the window's edge would cut off square.
     static let room = EdgeInsets(top: gap, leading: 28, bottom: 36, trailing: 28)
+    static let opening = Animation.spring(response: 0.3, dampingFraction: 0.8)
+    static let closing = Animation.easeIn(duration: fade)
+    static let fade = 0.14
     static let blue = Color(red: 0, green: 0.48, blue: 1)
     static let green = Color(red: 0.37, green: 1, blue: 0.53)
     static let line = Color.white.opacity(0.13)

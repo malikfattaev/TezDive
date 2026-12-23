@@ -7,6 +7,8 @@ import SwiftUI
     private let model: PanelModel
     private weak var button: NSStatusBarButton?
     private var outside: Any?
+    private var isOpen = false  // it stays visible for a moment after this turns off
+    private var turns = 0       // how many times it began to open or close
 
     init(model: PanelModel, under button: NSStatusBarButton) {
         self.model = model
@@ -28,14 +30,21 @@ import SwiftUI
 
     override var canBecomeKey: Bool { true }
 
-    func toggle() { if isVisible { close() } else { show() } }
+    func toggle() { if isOpen { close() } else { show() } }
 
     func show() {
-        guard !isVisible else { return }
-        contentView?.layoutSubtreeIfNeeded()
-        place(contentView?.fittingSize ?? frame.size)
+        guard !isOpen else { return }
+        isOpen = true
+        ignoresMouseEvents = false
+        if !isVisible {
+            alphaValue = 0
+            contentView?.layoutSubtreeIfNeeded()
+            place(contentView?.fittingSize ?? frame.size)
+        }
         model.watch(true)
         makeKeyAndOrderFront(nil)
+        // once the small one has been drawn: there must be something to grow from
+        DispatchQueue.main.async { [weak self] in self?.animate() }
         // after the button's own mouse-up, which would put its highlight out
         DispatchQueue.main.async { [weak self] in self?.button?.highlight(true) }
         outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
@@ -45,12 +54,31 @@ import SwiftUI
     }
 
     override func close() {
+        guard isOpen else { return }
+        isOpen = false
+        ignoresMouseEvents = true  // a click where it is fading is for what lies below
         if let outside { NSEvent.removeMonitor(outside) }
         outside = nil
         model.watch(false)
-        model.showsSettings = false
         button?.highlight(false)
-        super.close()
+        animate()
+    }
+
+    /// Grow and fade in, or back; it can turn round half way.
+    private func animate() {
+        model.isOpen = isOpen
+        turns += 1
+        let turn = turns
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Style.fade
+            animator().alphaValue = isOpen ? 1 : 0
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.isOpen, turn == self.turns else { return }
+                self.orderOut(nil)
+                self.model.showsSettings = false
+            }
+        }
     }
 
     override func cancelOperation(_ sender: Any?) { close() }
@@ -73,6 +101,7 @@ import SwiftUI
         let x = min(max(icon.frame.midX - Style.width / 2, edges.minX), edges.maxX - Style.width) - Style.room.leading
         let top = (Panel.isPlaced(button) ? icon.frame.minY : screen.visibleFrame.maxY) - Style.gap + Style.room.top
         let place = NSRect(x: x.rounded(), y: (top - size.height).rounded(), width: size.width, height: size.height)
+        model.icon = UnitPoint(x: (icon.frame.midX - place.minX) / place.width, y: 0)
         if place != frame { setFrame(place, display: true) }
     }
 }
