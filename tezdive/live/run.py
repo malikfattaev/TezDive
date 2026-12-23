@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -214,6 +215,8 @@ async def _control(rt: LiveRuntime, stop: asyncio.Event) -> None:
 
     lines = _stdin_lines()
     check: asyncio.Task[None] | None = None
+    # `kill -USR1` starts the check too: to compare two versions, somebody has to run it several times
+    asyncio.get_running_loop().add_signal_handler(signal.SIGUSR1, lines.put_nowait, "check")
     while True:
         raw = await lines.get()
         word = raw.strip().lower()
