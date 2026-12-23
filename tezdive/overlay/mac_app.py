@@ -1,4 +1,4 @@
-"""The overlay helper for macOS, in Coral (docs/design/overlay-v3.md section 0; behaviour from
+"""The overlay helper for macOS, in accent (docs/design/overlay-v3.md section 0; behaviour from
 overlay-v2.md). Run as its own process (`python -m tezdive.overlay.mac_app`); it reads one JSON
 message per line on stdin (see bridge.py) and prints {"t": "hotkey"} on stdout when Right Option
 is tapped twice, and clicks on its buttons.
@@ -39,8 +39,7 @@ import objc
 import Quartz
 from PyObjCTools import AppHelper
 
-from . import coral
-from .coral import Capsule, Card
+from . import russian, style
 from .mac_draw import (
     DEAD_S,
     MARKER,
@@ -63,6 +62,7 @@ from .mac_draw import (
 )
 from .mac_room import MenuRoom, Room
 from .place import Bar, blockers, choose_home, homes, label_place, menu_bar, newest_lines, ring
+from .style import Capsule, Card
 
 RIGHT_OPTION_KEYCODE = 61
 ESC_KEYCODE = 53
@@ -70,12 +70,12 @@ DOUBLE_TAP_S = 0.45
 
 # drawings the user asked for (circle, arrow, name tag...): colour name -> (r, g, b)
 PALETTE = {
-    "coral": (0.910, 0.376, 0.235), "red": (1.00, 0.23, 0.19), "orange": (1.00, 0.58, 0.00),
+    "accent": (0.04, 0.48, 1.0), "red": (1.00, 0.23, 0.19), "orange": (1.00, 0.58, 0.00),
     "yellow": (1.00, 0.78, 0.00), "green": (0.20, 0.78, 0.35), "blue": (0.04, 0.52, 1.00),
     "purple": (0.69, 0.32, 0.87), "pink": (1.00, 0.18, 0.57), "white": (1.00, 1.00, 1.00),
     "black": (0.10, 0.10, 0.12),
 }
-DEFAULT_DRAW_COLOUR = "coral"
+DEFAULT_DRAW_COLOUR = "accent"
 
 # The page every canvas widget lives in. Transparent, the size of the screen, origin top left
 # (the same points as the accessibility tree). It can only draw: the policy below and a content
@@ -667,7 +667,7 @@ class Overlay:
                    bool(self._forced.get("solid", ws.accessibilityDisplayShouldReduceTransparency())))
         changed = new != (self.dark, self.still, self.contrast, self.solid)
         self.dark, self.still, self.contrast, self.solid = new
-        self.c = coral.colours(self.dark, solid=self.solid, contrast=self.contrast)
+        self.c = style.colours(self.dark, solid=self.solid, contrast=self.contrast)
         return changed
 
     def _room(self) -> Room:
@@ -787,29 +787,29 @@ class Overlay:
             bar = Bar("drop", x=self.w / 2)
         self.bar = bar
         fits = self._answer_fits(msg, bar) if msg.get("state") == "answer" else True
-        cap = coral.capsule(msg, answer_fits=fits)
+        cap = russian.capsule(style.capsule(msg, answer_fits=fits))
         self.cap = cap
         if cap.empty or not self.on and msg.get("state") == "none":
             for p in (self.right, self.left, self.float_orb):
                 p.hide(0.1 if self.still else 0.2)
             return
         if bar.mode == "split":
-            self._capsule_right(cap, min(bar.right_room, 380.0), self.notch[1] + coral.FROM_CAMERA)
+            self._capsule_right(cap, min(bar.right_room, 380.0), self.notch[1] + style.FROM_CAMERA)
             if cap.words:
-                self._capsule_left(cap, min(bar.left_room, 380.0), self.notch[0] - coral.FROM_CAMERA)
+                self._capsule_left(cap, min(bar.left_room, 380.0), self.notch[0] - style.FROM_CAMERA)
             else:
                 self.left.hide()
             self.float_orb.hide()
         elif bar.mode in ("right", "left"):
             self._capsule_one(cap, min(bar.right_room if bar.mode == "right" else bar.left_room, 560.0),
-                              coral.CAPSULE_H, coral.CAPSULE_ORB, coral.CAPSULE_STOP, 13.0,
+                              style.CAPSULE_H, style.CAPSULE_ORB, style.CAPSULE_STOP, 13.0,
                               at=bar.x if bar.mode == "right" else None,
-                              right_end=self.notch[0] - coral.FROM_CAMERA if bar.mode == "left" else None)
+                              right_end=self.notch[0] - style.FROM_CAMERA if bar.mode == "left" else None)
             self.left.hide()
             self.float_orb.hide()
         elif bar.mode == "middle":
-            self._capsule_one(cap, min(bar.right_room, 560.0), coral.NO_NOTCH_H, coral.NO_NOTCH_ORB, 16.0, 12.5,
-                              centre=bar.x, top=max(1.0, (self.menu_h - coral.NO_NOTCH_H) / 2))
+            self._capsule_one(cap, min(bar.right_room, 560.0), style.NO_NOTCH_H, style.NO_NOTCH_ORB, 16.0, 12.5,
+                              centre=bar.x, top=max(1.0, (self.menu_h - style.NO_NOTCH_H) / 2))
             self.left.hide()
             self.float_orb.hide()
         elif bar.mode == "float":
@@ -820,7 +820,7 @@ class Overlay:
             needs_you = msg.get("state") in ("question", "yes", "trouble", "countdown", "took_over")
             quiet = time.monotonic() - self._words_at > 2.0 and not needs_you
             one = Capsule(glyph=cap.glyph or "normal") if quiet else cap
-            self._capsule_one(one, 560.0, coral.DROP_H, 24.0, coral.CAPSULE_STOP, 13.0, centre=bar.x, top=top)
+            self._capsule_one(one, 560.0, style.DROP_H, 24.0, style.CAPSULE_STOP, 13.0, centre=bar.x, top=top)
             self.left.hide()
             self.float_orb.hide()
 
@@ -877,12 +877,12 @@ class Overlay:
         x += pad
         if dropped or first:
             x += sheet.text("…", x, mid, size, 500, c["text2"]) + space
-        colour = {"text": c["text"], "text2": c["text2"], "coral": c["coralText"]}
+        colour = {"text": c["text"], "text2": c["text2"], "accent": c["accentText"]}
         for i, (word, role) in enumerate(cap.words[first:last]):
             x += sheet.text(word, x, mid, size, 500, colour[role]) + (space if i < last - first - 1 else 0.0)
         if cap.caret:
             x += 5.0
-            sheet.rect(x, mid - 7, 2, 14, c["coral"], 1)
+            sheet.rect(x, mid - 7, 2, 14, c["accent"], 1)
             x += 2.0
         return x + pad
 
@@ -904,16 +904,16 @@ class Overlay:
     def _stop_button(self, rect: tuple[float, float, float, float] | None) -> list[Any]:
         if rect is None or self.look:
             return []
-        return [({"label": "Stop TezDive", "do": "stop"}, rect)]
+        return [({"label": "Остановить", "do": "stop"}, rect)]
 
     def _capsule_right(self, cap: Capsule, room: float, x: float) -> None:
-        h = coral.CAPSULE_H
+        h = style.CAPSULE_H
         sheet = Sheet(self.scale)
-        w, stop = self._right_sheet(cap, room, h, coral.CAPSULE_ORB, coral.CAPSULE_STOP, 13.0, sheet, 0.0)
+        w, stop = self._right_sheet(cap, room, h, style.CAPSULE_ORB, style.CAPSULE_STOP, 13.0, sheet, 0.0)
         self._put_piece(self.right, sheet, w, h, x, max(1.0, (self.menu_h - h) / 2), self._stop_button(stop))
 
     def _capsule_left(self, cap: Capsule, room: float, right_end: float) -> None:
-        h = coral.CAPSULE_H
+        h = style.CAPSULE_H
         sheet = Sheet(self.scale)
         w = self._words_sheet(Capsule(words=cap.words, caret=cap.caret), room, h, 13.0, sheet, 0.0)
         self._put_piece(self.left, sheet, w, h, right_end - w, max(1.0, (self.menu_h - h) / 2))
@@ -939,23 +939,23 @@ class Overlay:
 
     def _capsule_float(self, cap: Capsule, centre: float) -> None:
         """A's own look, only over bare desktop: the orb 8 below the camera, the capsule 6 under it."""
-        size = coral.FLOAT_ORB
+        size = style.FLOAT_ORB
         sheet = Sheet(self.scale)
         sheet.add(orb(size, cap.glyph or "normal", self.c), 0, 0)
         self._put_piece(self.float_orb, sheet, size, size, centre - size / 2, self.menu_h + 8.0, glass_on=False)
         if not (cap.text or cap.words):
             self.right.hide()
             return
-        h = coral.FLOAT_H
+        h = style.FLOAT_H
         body = Capsule(words=cap.words, caret=cap.caret, text=cap.text, hint=cap.hint, stop=cap.stop)
-        self._capsule_one(body, 560.0, h, 0.0, coral.FLOAT_STOP, 13.0, top=self.menu_h + 8.0 + size + 6.0,
+        self._capsule_one(body, 560.0, h, 0.0, style.FLOAT_STOP, 13.0, top=self.menu_h + 8.0 + size + 6.0,
                           centre=centre)
 
     # ------------------------------------------------------------ the card
     def _draw_card(self, same: bool) -> None:
         msg = self.msg
         fits = self._answer_fits(msg, self.bar) if msg.get("state") == "answer" else True
-        spec = coral.card(msg, answer_fits=fits)
+        spec = russian.card(style.card(msg, answer_fits=fits))
         key = (msg.get("state"), msg.get("ref"), msg.get("n"), msg.get("phase"))
         if spec is None or key == self._dismissed:
             self.card_spec = None
@@ -972,7 +972,7 @@ class Overlay:
         if new:
             self._shown_at = time.monotonic()
         x, y = self._card_place(spec, w, h, new)
-        self.card.set(layer, w, h, coral.CARD_RADIUS, buttons=buttons if not self.look else None)
+        self.card.set(layer, w, h, style.CARD_RADIUS, buttons=buttons if not self.look else None)
         self._number = number
         was = self.card.shown
         self.card.place(x, y, 0.0)
@@ -986,9 +986,9 @@ class Overlay:
         w = spec.width
         inner = w - 2 * side
         y = top
-        sheet.add(orb(coral.HEADER_ORB, spec.glyph, c), side, y)
-        sheet.text("TezDive", side + coral.HEADER_ORB + 7, y + coral.HEADER_ORB / 2, 12, 600, c["text2"])
-        y += coral.HEADER_ORB + 8
+        sheet.add(orb(style.HEADER_ORB, spec.glyph, c), side, y)
+        sheet.text("TezDive", side + style.HEADER_ORB + 7, y + style.HEADER_ORB / 2, 12, 600, c["text2"])
+        y += style.HEADER_ORB + 8
         number_layer = None
         if spec.title:
             limit = inner - (width_of("10", 26, 600, True) + 12 if spec.number else 0)
@@ -1001,10 +1001,10 @@ class Overlay:
                 sheet.text(ln, side, y + 10, 15, 600, c["text"])
                 y += 20
         if spec.body:
-            more = "… more"
-            lines = wrap(spec.body, inner, 15, 400, most=coral.ANSWER_LINES, more=more)
+            more = "… ещё"
+            lines = wrap(spec.body, inner, 15, 400, most=style.ANSWER_LINES, more=more)
             for i, ln in enumerate(lines):
-                if i == len(lines) - 1 and ln.endswith(more) and len(lines) == coral.ANSWER_LINES:
+                if i == len(lines) - 1 and ln.endswith(more) and len(lines) == style.ANSWER_LINES:
                     x = side + sheet.text(ln[: -len(more)], side, y + 10.5, 15, 400, c["text"])
                     sheet.text(more, x, y + 10.5, 14, 600, c["text2"])
                 else:
@@ -1019,7 +1019,7 @@ class Overlay:
             y += 6
             label_w = max(width_of(a, 13, 400) for a, _b in spec.facts) + 12
             for label, value in spec.facts:
-                main = label in ("To", "Cc", "Bcc", "Amount")
+                main = label in ("Кому", "Копия", "Скрытая копия", "Сумма")
                 sheet.text(label, side, y + 9, 13, 400, c["text2"])
                 for ln in wrap(value, inner - label_w, 13, 600 if main else 400):
                     sheet.text(ln, side + label_w, y + 9, 13, 600 if main else 400, c["text"])
@@ -1064,7 +1064,7 @@ class Overlay:
             y += 30
         h = y + bottom
         content = Sheet(self.scale)
-        content.add(glass(w, h, coral.CARD_RADIUS, c), 0, 0, w, h)
+        content.add(glass(w, h, style.CARD_RADIUS, c), 0, 0, w, h)
         layer = content.layer(w, h)
         inner_layer = sheet.layer(w, h)
         inner_layer.setFrame_(Quartz.CGRectMake(0, 0, w, h))
@@ -1164,7 +1164,7 @@ class Overlay:
         elif on_capsule:
             if not self._rest_since:
                 self._rest_since = now
-            if now - self._rest_since >= coral.HISTORY_REST_S and not self.history_piece.shown and self.history:
+            if now - self._rest_since >= style.HISTORY_REST_S and not self.history_piece.shown and self.history:
                 self._show_history()
         else:
             self._rest_since = 0.0
@@ -1177,7 +1177,7 @@ class Overlay:
             self._draw_capsule()  # quiet for 2 s: the drop folds to the orb
         if self._count.get("phase") == "counting" and self.card_spec is not None and self.card_spec.ring == "counting":
             left = max(0.0, self._count["left"] - (now - self._count["at"]))
-            n = str(coral.seconds(left))
+            n = str(style.seconds(left))
             if n != self.card_spec.number:
                 self.card_spec.number = n
                 self._set_number(n)
@@ -1188,15 +1188,15 @@ class Overlay:
 
     def _show_history(self) -> None:
         c, sheet = self.c, Sheet(self.scale)
-        w, side = coral.WIDTHS["history"], 16.0
+        w, side = style.WIDTHS["history"], 16.0
         inner = w - 2 * side
         y = 14.0
-        sheet.add(orb(coral.HEADER_ORB, "normal", c), side, y)
-        sheet.text("Today", side + coral.HEADER_ORB + 7, y + coral.HEADER_ORB / 2, 12, 600, c["text2"])
-        y += coral.HEADER_ORB + 6
+        sheet.add(orb(style.HEADER_ORB, "normal", c), side, y)
+        sheet.text("Сегодня", side + style.HEADER_ORB + 7, y + style.HEADER_ORB / 2, 12, 600, c["text2"])
+        y += style.HEADER_ORB + 6
         for i, item in enumerate(reversed(self.history)):  # newest first
             said = wrap(item.get("said", ""), inner, 14, 400, most=3)
-            reply = wrap(item.get("reply", ""), inner, 13, 400, most=4) if item.get("reply") else []
+            reply = wrap(russian.say(item.get("reply", "")), inner, 13, 400, most=4) if item.get("reply") else []
             tall = 10 + 19 * len(said) + 18 * len(reply) + 10
             if y + tall > 420 - 10:
                 break
@@ -1212,13 +1212,13 @@ class Overlay:
             y += 10
         h = y + 6
         content = Sheet(self.scale)
-        content.add(glass(w, h, coral.CARD_RADIUS, c), 0, 0, w, h)
+        content.add(glass(w, h, style.CARD_RADIUS, c), 0, 0, w, h)
         layer = content.layer(w, h)
         inner_layer = sheet.layer(w, h)
         inner_layer.setFrame_(Quartz.CGRectMake(0, 0, w, h))
         layer.addSublayer_(inner_layer)
         mid = sum(self.notch) / 2 if self.notch else self.w / 2
-        self.history_piece.set(layer, w, h, coral.CARD_RADIUS)
+        self.history_piece.set(layer, w, h, style.CARD_RADIUS)
         self.history_piece.place(mid - w / 2, self.menu_h + 8.0)
         self.history_piece.show(1.0, 0.1 if self.still else 0.2)
         self._left_hist = time.monotonic()
@@ -1283,7 +1283,7 @@ class Overlay:
             arc = Quartz.CAShapeLayer.layer()
             arc.setPath_(path)
             arc.setFillColor_(None)
-            arc.setStrokeColor_(col(c["text"] if phase == "paused" else c["coral"]))
+            arc.setStrokeColor_(col(c["text"] if phase == "paused" else c["accent"]))
             arc.setLineWidth_(4.0)
             arc.setLineCap_("round")
             frac = min(1.0, left / total)
@@ -1306,14 +1306,14 @@ class Overlay:
             close.setDuration_(0.12)
             arc.addAnimation_forKey_(close, "close")
         if phase == "counting" and self.still:
-            self._badge(str(coral.seconds(left)))
+            self._badge(str(style.seconds(left)))
         if phase in ("done", "cancelled") and not self.look:
             ref = msg.get("ref")
             AppHelper.callLater(0.6 if phase == "done" else 0.0,
                                 lambda: _fade(self.ring, 0.0, 0.16) if self._count.get("ref") == ref else None)
 
     def _badge(self, n: str) -> None:
-        """Reduce Motion: a still, full ring and the seconds in a 24 coral badge at its top right."""
+        """Reduce Motion: a still, full ring and the seconds in a 24 accent badge at its top right."""
         if not self.still or not self._count.get("ring"):
             return
         r, c = self._count["ring"], self.c
@@ -1324,11 +1324,11 @@ class Overlay:
         badge.setName_("badge")
         badge.setBounds_(Quartz.CGRectMake(0, 0, 24, 24))
         badge.setCornerRadius_(12)
-        badge.setBackgroundColor_(col(c["coral"]))
+        badge.setBackgroundColor_(col(c["accent"]))
         badge.setBorderColor_(col((1, 1, 1)))
         badge.setBorderWidth_(2.0)
         badge.setPosition_(self._flip(x + w - 4, y + 4))
-        t, _up, _th = text_layer(n, 13, 700, c["onCoral"], self.scale)
+        t, _up, _th = text_layer(n, 13, 700, c["onAccent"], self.scale)
         t.setPosition_(Quartz.CGPointMake(12.5, 12))
         badge.addSublayer_(t)
         with moving(0):
@@ -1359,7 +1359,7 @@ class Overlay:
 
     def _announce(self, msg: dict[str, Any]) -> None:
         """For VoiceOver (says nothing when it is off). Steps and their own words are not read."""
-        text = coral.announcement(msg)
+        text = russian.say(style.announcement(msg))
         if not text or self.card.win is None:
             return
         AppKit.NSAccessibilityPostNotificationWithUserInfo(
@@ -1379,10 +1379,10 @@ class Overlay:
     def _draw_buddy(self) -> None:
         with moving(0):
             self.buddy.setSublayers_([])
-            box = coral.SCREEN_POINTER
-            g = pointer_layer(box, self.pose if self.pose != "fallen" else "normal", self.c, rear=True)
+            box = style.SCREEN_POINTER
+            g = pointer_layer(box, self.pose if self.pose != "fallen" else "normal", self.c, rear=False)
             s = box / 26.0
-            tip = ((coral.TIP[0] + 2) * s, box - (coral.TIP[1] + 2) * s)
+            tip = ((style.TIP[0] + 2) * s, box - (style.TIP[1] + 2) * s)
             g.setAnchorPoint_(Quartz.CGPointMake(tip[0] / box, tip[1] / box))
             g.setPosition_(Quartz.CGPointMake(0, 0))
             self.buddy.addSublayer_(g)
@@ -1414,15 +1414,6 @@ class Overlay:
         go.setDuration_(took)
         go.setTimingFunction_(Quartz.CAMediaTimingFunction.functionWithControlPoints____(0.3, 0.1, 0.2, 1.0))
         self.buddy.addAnimation_forKey_(go, "fly")
-        # your pointer, outlined behind, trails by 60 ms and settles
-        if self.buddy.sublayers():
-            rear = self.buddy.sublayers()[0].sublayers()[0]
-            lag = Quartz.CABasicAnimation.animationWithKeyPath_("transform.translation")
-            lag.setFromValue_(AppKit.NSValue.valueWithSize_(AppKit.NSMakeSize(-(b.x - a.x) * 0.06, -(b.y - a.y) * 0.06)))
-            lag.setToValue_(AppKit.NSValue.valueWithSize_(AppKit.NSMakeSize(0, 0)))
-            lag.setDuration_(took + 0.25)
-            lag.setTimingFunction_(Quartz.CAMediaTimingFunction.functionWithControlPoints____(0.2, 0.8, 0.2, 1.0))
-            rear.addAnimation_forKey_(lag, "trail")
         return took
 
     def point(self, x: float, y: float, press: bool) -> None:
@@ -1470,7 +1461,7 @@ class Overlay:
 
     # ------------------------------------------------------------ outline and teaching
     def show_outline(self, x: float, y: float, w: float, h: float, *, hold: bool) -> None:
-        """Coral round a control, 4 outside it, on a white halo. `hold`: it draws itself round
+        """accent round a control, 4 outside it, on a white halo. `hold`: it draws itself round
         and stays (teaching); otherwise it is there for a moment (TezDive is acting on it)."""
         self._target = (x, y, w, h)
         self.make_room(x - 7, y - 7, w + 14, h + 14)
@@ -1480,7 +1471,7 @@ class Overlay:
         with moving(0):
             self.outline.setSublayers_([])
             self.outline.setOpacity_(1.0)
-            for colour, wide in ((self.c["halo"], 6.0), (self.c["coral"], 2.5)):
+            for colour, wide in ((self.c["halo"], 6.0), (self.c["accent"], 2.5)):
                 s = Quartz.CAShapeLayer.layer()
                 s.setPath_(path)
                 s.setFillColor_(None)
@@ -1540,7 +1531,7 @@ class Overlay:
                 self.show_outline(x, y, w, h, hold=True)
         else:
             x, y, w, h = self.w / 2, self.menu_h + 200, 0.0, 0.0
-        tag, tw, th = self._glass_tag(text, above=f"Step {msg.get('step')}" if msg.get("step") else "",
+        tag, tw, th = self._glass_tag(text, above=f"Шаг {msg.get('step')}" if msg.get("step") else "",
                                       size=13, weight=500)
         left = min(max(8.0, x + w - tw + 4 if x > self.w / 2 else x - 4), self.w - tw - 8)
         below = y + h + 8 + 4 + th < self.h - 8
@@ -1671,7 +1662,7 @@ class Overlay:
                 covers.append((min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)))
                 tag_at = (pts[-1][0] + 8, pts[-1][1] - tag_h / 2)
         elif shape == "label":
-            # a name tag: a glass capsule with a coral dot, 10 above the head it names
+            # a name tag: a glass capsule with a accent dot, 10 above the head it names
             top = ly + h
             below = top + 10 + tag_h > self.h - 30  # no room above: hang it underneath
             tag_at = (cx - tag_w / 2, ly - 10 - tag_h) if below else (cx - tag_w / 2, top + 10)

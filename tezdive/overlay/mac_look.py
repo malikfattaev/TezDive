@@ -1,4 +1,4 @@
-"""Every state of the Coral overlay as pictures, drawn off screen: nothing appears on the screen
+"""Every state of the accent overlay as pictures, drawn off screen: nothing appears on the screen
 and nothing is read from it. `python -m tezdive.overlay.mac_look DIR [NAME ...]`.
 
 For each state and each of light and dark it writes `{light,dark}-{state}.png` (the whole

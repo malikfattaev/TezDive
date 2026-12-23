@@ -1,7 +1,6 @@
-"""TezDive's look, third version: direction A in Coral (docs/design/overlay-v3.md section 0, which
-wins over everything else there; behaviour from overlay-v2.md). Pure Python: the colours, sizes
-and words the Mac drawing code uses, worked out from the overlay messages, so they can be tested
-without a Mac. Colours are (r, g, b, a) with every part from 0 to 1."""
+"""TezDive's look: plain black or white frames (as the Mac is dark or light) and one accent, the
+blue of its own pointer. Pure Python: the colours, sizes and words the Mac drawing code uses, worked
+out from the overlay messages, so they can be tested without a Mac. Colours are (r, g, b, a) with every part from 0 to 1."""
 
 from __future__ import annotations
 
@@ -21,11 +20,11 @@ def _rgba(r: int, g: int, b: int, a: float) -> tuple[float, float, float, float]
 
 # ------------------------------------------------------------ 0.1 colour
 LIGHT: dict[str, tuple[float, float, float, float]] = {
-    "coral": _hex("E8603C"),
-    "coralText": _hex("B8401F"),  # coral used as text (5.5:1 on white)
-    "onCoral": _hex("1D1D1F"),  # text on a coral fill: never white
-    "glass": _rgba(252, 250, 249, 0.80),
-    "solidGlass": _hex("FAF8F7"),  # Reduce Transparency
+    "accent": _hex("0A7AFF"),
+    "accentText": _hex("0060D0"),  # accent used as text (5.9:1 on white)
+    "onAccent": _hex("FFFFFF"),
+    "glass": _rgba(255, 255, 255, 0.94),
+    "solidGlass": _hex("FFFFFF"),  # Reduce Transparency
     "edgeIn": _rgba(255, 255, 255, 0.80),
     "edgeOut": _rgba(0, 0, 0, 0.07),
     "shadow": _rgba(0, 0, 0, 0.13),
@@ -44,11 +43,10 @@ LIGHT: dict[str, tuple[float, float, float, float]] = {
 }
 DARK: dict[str, tuple[float, float, float, float]] = {
     **LIGHT,
-    "coral": _hex("FF7A5A"),
-    "coralText": _hex("FF7A5A"),
-    "onCoral": _hex("2A0C04"),
-    "glass": _rgba(44, 41, 40, 0.78),
-    "solidGlass": _hex("2C2928"),
+    "accent": _hex("0A84FF"),
+    "accentText": _hex("4DA3FF"),
+    "glass": _rgba(18, 18, 20, 0.92),
+    "solidGlass": _hex("121214"),
     "edgeIn": _rgba(255, 255, 255, 0.14),
     "edgeOut": _rgba(0, 0, 0, 0.0),
     "shadow": _rgba(0, 0, 0, 0.38),
@@ -102,7 +100,7 @@ HISTORY_REST_S = 0.35  # the pointer rests this long on the capsule: the history
 @dataclass
 class Capsule:
     """What the menu-bar capsule shows. `words`: your words as (word, role) with role text, text2
-    (not picked up yet) or coral (being acted on); `glyph`: the orb's pointer pose ("" no orb)."""
+    (not picked up yet) or accent (being acted on); `glyph`: the orb's pointer pose ("" no orb)."""
 
     words: list[tuple[str, str]] = field(default_factory=list)
     caret: bool = False
@@ -132,7 +130,7 @@ def first_words(text: str, most: int = 28) -> str:
 
 
 def word_roles(text: str, marks: list[list[Any]]) -> list[tuple[str, str]]:
-    """Each word with how it is drawn: being acted on (coral), done or plain (text), and the
+    """Each word with how it is drawn: being acted on (accent), done or plain (text), and the
     words after the last picked-up part while something is picked up (text2)."""
     out, at = [], 0
     spans = [(int(a), int(b), str(s)) for a, b, s, *_ in marks or []]
@@ -143,7 +141,7 @@ def word_roles(text: str, marks: list[list[Any]]) -> list[tuple[str, str]]:
         role = "text2" if spans and start >= last else "text"
         for a, b, s in spans:
             if a <= start < b or a < end <= b:
-                role = "coral" if s == "now" else "text"
+                role = "accent" if s == "now" else "text"
         out.append((word, role))
     return out
 

@@ -1,8 +1,8 @@
-"""What the Coral overlay says in the capsule and on its cards (overlay-v3.md section 0)."""
+"""What the accent overlay says in the capsule and on its cards (overlay-v3.md section 0)."""
 
 import pytest
 
-from tezdive.overlay.coral import (
+from tezdive.overlay.style import (
     DARK,
     LIGHT,
     announcement,
@@ -15,9 +15,8 @@ from tezdive.overlay.coral import (
 )
 
 
-def test_never_white_on_coral_and_coral_means_only_tezdive():
-    for c in (LIGHT, DARK):
-        assert c["onCoral"][:3] != (1.0, 1.0, 1.0)
+def test_frames_are_white_or_black_as_the_mac_is():
+    assert min(LIGHT["glass"][:3]) > 0.95 and max(DARK["glass"][:3]) < 0.1
     assert colours(False, solid=True)["glass"][3] == 1.0
     assert colours(True, contrast=True)["text2"][3] == 0.8
 
@@ -54,11 +53,11 @@ def test_listening_is_the_orb_alone_breathing_and_nothing_is_shown_when_off():
     assert capsule({"state": "none"}).empty
 
 
-def test_your_words_show_what_is_being_acted_on_in_coral_and_what_is_not_picked_up_yet_faded():
+def test_your_words_show_what_is_being_acted_on_in_accent_and_what_is_not_picked_up_yet_faded():
     text = "reply to Maya that Friday at ten works for me"
     marks = [[0, 8, "done", 0], [9, 32, "now", 1]]
     roles = dict(word_roles(text, marks))
-    assert roles["reply"] == "text" and roles["Maya"] == "coral" and roles["ten"] == "coral"
+    assert roles["reply"] == "text" and roles["Maya"] == "accent" and roles["ten"] == "accent"
     assert roles["works"] == "text2" and roles["me"] == "text2"
     assert {r for _w, r in word_roles("open mail", [])} == {"text"}
     c = capsule({"state": "words", "text": text, "marks": marks, "speaking": True, "step": "Opening Mail"})
@@ -87,7 +86,7 @@ def test_a_question_lists_its_choices_with_their_second_line():
     assert not c.light and c.width == 400
 
 
-def test_the_yes_card_keeps_every_fact_whole_and_has_coral_only_on_its_main_button():
+def test_the_yes_card_keeps_every_fact_whole_and_has_accent_only_on_its_main_button():
     to = "a.very.long.name.indeed.that.would.not.fit@subdomain.of.a.long.example.com"
     c = card({"state": "yes", "ref": "9", "title": "Send this email?", "rows": [["To", to]], "yes": "Send", "no": "Don't"})
     assert c.facts == [("To", to)]

@@ -1,4 +1,4 @@
-"""Drawing pieces of the Coral overlay (docs/design/overlay-v3.md section 0): text, TezDive's two
+"""Drawing pieces of the accent overlay (docs/design/overlay-v3.md section 0): text, TezDive's two
 pointers, the orb, glass, buttons. Layers only; where they go is in mac_app.py and place.py.
 
 `Sheet` lays things out with y running down from the top (as the boards do) and turns that into
@@ -14,7 +14,7 @@ import AppKit
 import objc
 import Quartz
 
-from .coral import POINTER, REAR_FROM, REAR_SHIFT
+from .style import POINTER, REAR_FROM, REAR_SHIFT
 
 MARKER_FIELD, MARKER = 42, 0x54414E44  # kCGEventSourceUserData of the events TezDive itself makes
 DEAD_S = 0.4  # buttons do nothing for this long: a click meant for the app beneath
@@ -193,7 +193,7 @@ def _pointer_path(scale: float, dx: float, dy: float, box: float) -> Any:
 
 
 def pointer_layer(box: float, pose: str, c: dict[str, Colour], *, rear: bool | None = None) -> Any:
-    """TezDive's pointer in a `box`-square layer: coral, a 1.5 white edge and a soft shadow; your
+    """TezDive's pointer in a `box`-square layer: accent, a 1.5 white edge and a soft shadow; your
     pointer outlined behind it when the pointer is 18 or taller (`rear` forces it). Poses:
     normal | hollow (you took over: outline only) | fallen (trouble: tipped over)."""
     s = box / 26.0
@@ -203,7 +203,7 @@ def pointer_layer(box: float, pose: str, c: dict[str, Colour], *, rear: bool | N
         back = Quartz.CAShapeLayer.layer()
         back.setPath_(_pointer_path(s, *REAR_SHIFT, box))
         back.setFillColor_(None)
-        back.setStrokeColor_(col(c["coral"], 0.6))
+        back.setStrokeColor_(col(c["accent"], 0.6))
         back.setLineWidth_(1.4 * s)
         back.setLineJoin_("round")
         layer.addSublayer_(back)
@@ -212,10 +212,10 @@ def pointer_layer(box: float, pose: str, c: dict[str, Colour], *, rear: bool | N
     front.setLineJoin_("round")
     if pose == "hollow":
         front.setFillColor_(col((1, 1, 1), 0.9))
-        front.setStrokeColor_(col(c["coral"]))
+        front.setStrokeColor_(col(c["accent"]))
         front.setLineWidth_(1.6 * s)
     else:
-        front.setFillColor_(col(c["coral"]))
+        front.setFillColor_(col(c["accent"]))
         front.setStrokeColor_(col((1, 1, 1)))
         front.setLineWidth_(1.5 * s)
     front.setShadowColor_(col((0, 0, 0)))
@@ -301,12 +301,12 @@ def button_size(label: str) -> float:
 
 
 def button(sheet: Sheet, label: str, x: float, y: float, kind: str, c: dict[str, Colour]) -> float:
-    """A capsule button 30 tall at (x, y): main (coral, `onCoral` text), other or quiet. Returns
+    """A capsule button 30 tall at (x, y): main (accent, `onAccent` text), other or quiet. Returns
     its width."""
     w = button_size(label)
     if kind == "main":
-        sheet.rect(x, y, w, 30, c["coral"], 15)
-        fg, weight = c["onCoral"], 600
+        sheet.rect(x, y, w, 30, c["accent"], 15)
+        fg, weight = c["onAccent"], 600
     elif kind == "quiet":
         fg, weight = c["text2"], 500
     else:
