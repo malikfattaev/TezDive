@@ -11,6 +11,7 @@ from tezdive.decide.prompt import (
     format_element,
     render_diff,
     render_snapshot,
+    worth_listing,
 )
 from tezdive.platforms.fake import demo_elements
 
@@ -44,7 +45,7 @@ def test_system_prompt_uses_ctrl_off_mac_and_extra_rules():
 
 def test_system_prompt_is_small():
     # it is sent (cached) every turn: keep it small (cached: drawing, faces, canvas, windows took it past 1.5k)
-    assert estimate_tokens(build_system_prompt()) < 2960
+    assert estimate_tokens(build_system_prompt()) < 5920
 
 
 # ---------------------------------------------------------------- rendering
@@ -101,7 +102,7 @@ def test_offscreen_and_zero_size_rank_lower():
         "e2": UIElement("e2", "button", "Offscreen", bounds=Rect(5000, 10, 50, 20)),
         "e3": UIElement("e3", "button", "Zero", bounds=Rect(10, 10, 0, 0)),
     }
-    out = render_snapshot(AXSnapshot("A", "W", els), budget_tokens=40, screen=(800, 600))
+    out = render_snapshot(AXSnapshot("A", "W", els), budget_tokens=55, screen=(800, 600))
     assert "Visible" in out and "Offscreen" not in out and "Zero" not in out
 
 
@@ -119,6 +120,39 @@ def test_render_diff_exact():
         '~  #e2 textfield "Title" [20,40 400x30] value="Groceries" focused\n'
         "- #e4"
     )
+
+
+def chat(first=0, unread=1):
+    """A chat 3000 points long in a window of 600, with `first` points of it above the window."""
+    els = [UIElement("e1", "window", "Chat", bounds=Rect(0, 34, 800, 600)),
+           UIElement("e2", "list", "Messages", bounds=Rect(200, 34 - first, 600, 3000), parent="e1"),
+           UIElement("e3", "text", "Ana, see you, 10:05", bounds=Rect(0, 40, 200, 60), parent="e1"),
+           UIElement("e4", "other", "Ana", bounds=Rect(0, 40, 200, 60), parent="e3")]
+    els += [UIElement(f"e{10 + i}", "text", f"message {i}", bounds=Rect(200, 34 - first + 100 * i, 600, 90), parent="e2")
+            for i in range(30)]
+    els.append(UIElement("e90", "button", "Load more", bounds=Rect(200, 2900 - first, 600, 90), parent="e2"))
+    return AXSnapshot("Chat", f"Ana ({unread})", {e.id: e for e in els})
+
+
+def test_what_cannot_be_seen_or_is_said_twice_is_not_listed():
+    out = render_snapshot(chat())
+    assert '"message 5"' in out and '"message 6"' not in out  # scrolled out of the window
+    assert '"Load more"' in out  # but what can be pressed can be pressed from here
+    assert "#e3 " in out and "#e4 " not in out  # "Ana" is in the name of the row above it
+
+
+def test_scrolling_lists_what_came_into_view_and_counts_what_moved():
+    old, new = worth_listing(chat()), worth_listing(chat(first=300))
+    out = render_diff(diff_snapshots(old, new), chat(first=300), before=old)
+    assert '"message 6"' in out and '"message 8"' in out and '"message 4"' not in out
+    assert "elements only moved" in out and "- #e10 #e11" in out
+
+
+def test_another_number_in_the_title_is_not_another_window():
+    """23 Dec: the title of a chat program counts unread messages; the whole window was sent again for each."""
+    diff = diff_snapshots(chat(unread=1), chat(unread=2))
+    assert not diff.app_changed and diff.empty
+    assert diff_snapshots(chat(), AXSnapshot("Chat", "Settings", {"e200": UIElement("e200", "button", "OK")})).app_changed
 
 
 def test_render_diff_empty_mentions_focus():

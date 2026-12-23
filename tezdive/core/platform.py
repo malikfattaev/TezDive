@@ -129,8 +129,11 @@ def search_snapshot(snapshot: AXSnapshot, query: str, *, limit: int = 8, after: 
 
 
 def diff_snapshots(old: AXSnapshot | None, new: AXSnapshot) -> AXDiff:
-    """Shared, platform-independent diff. Backends must keep ids stable for this to work."""
-    if old is None or old.app != new.app or old.window != new.window:
+    """Shared, platform-independent diff. Backends must keep ids stable for this to work.
+
+    Another title alone is not another window: Telegram and web pages count unread messages in it."""
+    if old is None or old.app != new.app or old.window != new.window and \
+            2 * len(old.elements.keys() & new.elements.keys()) <= len(new.elements):
         return AXDiff(added=list(new.elements.values()), app_changed=True)
     diff = AXDiff()
     for eid, el in new.elements.items():

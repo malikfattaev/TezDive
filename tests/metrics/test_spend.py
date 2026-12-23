@@ -20,6 +20,7 @@ USAGE = {"input": 1000, "cache_read": 10_000, "cache_write": 2000, "output": 100
 
 def test_the_price_of_an_answer():
     assert spend.cost(MODEL, USAGE) == pytest.approx(0.009)
+    assert spend.cost(MODEL, {"cache_write_1h": 1000}) == pytest.approx(0.004)
     assert spend.cost("another-model", USAGE) is None
 
 
@@ -42,7 +43,8 @@ def _event(kind: str, **data) -> bytes:
 START = _event("message_start", message={
     "id": "m", "type": "message", "role": "assistant", "model": MODEL, "content": [], "stop_reason": None,
     "stop_sequence": None, "usage": {"input_tokens": 50, "cache_read_input_tokens": 7000,
-                                     "cache_creation_input_tokens": 300, "output_tokens": 1}})
+                                     "cache_creation_input_tokens": 300, "output_tokens": 1,
+                                     "cache_creation": {"ephemeral_1h_input_tokens": 200, "ephemeral_5m_input_tokens": 100}}})
 WORDS = [_event("content_block_start", index=0, content_block={"type": "text", "text": ""}),
          _event("content_block_delta", index=0, delta={"type": "text_delta", "text": "x" * 300})]
 END = [_event("content_block_stop", index=0),
@@ -86,7 +88,7 @@ async def _cut_short(planner):
 async def test_a_whole_answer_is_counted_as_the_provider_says():
     planner, told = _planner([START, *WORDS, *END])
     await _read(planner)
-    assert told == [(MODEL, {"input": 50, "cache_read": 7000, "cache_write": 300, "output": 42})]
+    assert told == [(MODEL, {"input": 50, "cache_read": 7000, "cache_write": 100, "cache_write_1h": 200, "output": 42})]
 
 
 async def test_an_answer_cut_short_is_counted_by_what_was_written():

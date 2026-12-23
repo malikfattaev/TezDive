@@ -107,7 +107,7 @@ class FakeAnthropicClient:
 
 def test_anthropic_conversion_caches_system_and_last_user():
     system, msgs = to_anthropic(MSGS)
-    assert system == [{"type": "text", "text": "SYS", "cache_control": {"type": "ephemeral"}}]
+    assert system == [{"type": "text", "text": "SYS", "cache_control": {"type": "ephemeral", "ttl": "1h"}}]
     assert [m["role"] for m in msgs] == ["user", "assistant", "user"]
     last = msgs[-1]["content"]
     # the cache mark sits before the screenshot, which is dropped from later turns
@@ -131,7 +131,7 @@ async def test_anthropic_planner_streams():
     p = AnthropicPlanner("claude-x", client=client)
     assert await collect(p.stream(MSGS, max_tokens=50)) == "click #e1\ndone\n"
     assert client.kwargs["model"] == "claude-x" and client.kwargs["max_tokens"] == 50
-    assert client.kwargs["system"][0]["cache_control"] == {"type": "ephemeral"}
+    assert client.kwargs["system"][0]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
     assert client.streams[0].exited
     await p.warm()
     assert client.listed == {"limit": 1}

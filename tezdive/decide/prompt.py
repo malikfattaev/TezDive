@@ -14,12 +14,12 @@ Token counts are estimated as characters / 4; no tokenizer dependency.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..core.keys import NAMED_KEYS
 from ..core.types import AXDiff, AXSnapshot, UIElement
 
-CHARS_PER_TOKEN = 4
+CHARS_PER_TOKEN = 2  # as billed for screen listings: ids, numbers and Russian names cut into small pieces
 
 # Comment line the planner writes to ask for a screenshot with the next observation.
 # It is a protocol comment (`//`), so parse_line ignores it; the runner looks for it.
@@ -189,7 +189,7 @@ next turn you get #face1, #face2 ... left to right, usable as draw targets (draw
 "Sam"); the label follows the face. You cannot tell who anyone is: names come only from the \
 user, and when it is unclear which face gets which name, ask ("Are you on the left or right?").
 - SCROLL. n is in tenths of the visible height: 8 (or no n) is the next screenful, 25 is far. Aim at \
-the list to move. A screenshot follows.
+the list to move. What came into view follows.
 - To go to a website, write open "https://..." with the full address. Do not type addresses \
 into the browser's address bar: autocomplete changes them.
 - When the user says something while you are working, it changes or adds to the task: do \
@@ -235,6 +235,9 @@ _INTERACTIVE = {"button", "textfield", "link", "menuitem", "checkbox", "tab"}
 _CONTAINERS = {"list", "row"}
 _FRAMES = {"window", "group", "menubar", "menuitem"}  # say nothing about what a window shows
 _MAX_INDENT = 8
+_MOST_GONE = 12  # ids listed as gone; a command on any other is refused when it is tried
+TREE_TOKENS = 4000  # the whole window
+DIFF_TOKENS = 1500  # what changed in it
 _NAME_CHARS = 80
 _VALUE_CHARS = 60
 
@@ -318,6 +321,31 @@ def element_score(el: UIElement, screen: tuple[int, int] | None = None) -> float
     return s
 
 
+def worth_listing(snapshot: AXSnapshot) -> AXSnapshot:
+    """Without what tells the planner nothing: text scrolled out of the window (`find` still reads
+    it), and the pieces of a row whose own name says them all already."""
+    els, frame = snapshot.elements, snapshot.frame
+
+    def scrolled_away(el: UIElement) -> bool:
+        if frame is None or el.bounds is None or el.bounds.overlap(frame):
+            return False
+        up, seen = els.get(el.parent or ""), {el.id}
+        while up is not None and up.id not in seen:
+            if up.role != "window" and up.bounds is not None and up.bounds.overlap(frame):
+                return True  # it lies in something that is seen, but not in the part that is
+            seen.add(up.id)
+            up = els.get(up.parent or "")
+        return False
+
+    def said_above(el: UIElement) -> bool:
+        up = els.get(el.parent or "")
+        return up is not None and bool(el.name) and not el.value and el.name in up.name
+
+    kept = {i: el for i, el in els.items()
+            if el.role in _INTERACTIVE or el.focused or not (scrolled_away(el) or said_above(el))}
+    return replace(snapshot, elements=kept)
+
+
 def _fit(lines: list[tuple[str, float]], budget_tokens: int, reserved: int) -> tuple[list[str], int]:
     """Keep the best-scoring lines within budget, in their original order."""
     total = sum(len(t) + 1 for t, _ in lines)
@@ -355,13 +383,13 @@ def render_windows(snapshot: AXSnapshot, limit: int = 12) -> list[str]:
 def render_snapshot(
     snapshot: AXSnapshot,
     *,
-    budget_tokens: int = 3000,
+    budget_tokens: int = TREE_TOKENS,
     screen: tuple[int, int] | None = None,
     indent: bool = True,
 ) -> str:
     """Full tree as compact text, trimmed to `budget_tokens` (estimated)."""
-    els = snapshot.elements
-    depths = _depths(els) if indent else {}
+    els = worth_listing(snapshot).elements
+    depths = _depths(snapshot.elements) if indent else {}
     lines = [
         (format_element(el, depths.get(el.id, 0)), element_score(el, screen)) for el in els.values()
     ]
@@ -379,20 +407,28 @@ def render_diff(
     diff: AXDiff,
     snapshot: AXSnapshot,
     *,
-    budget_tokens: int = 1500,
+    budget_tokens: int = DIFF_TOKENS,
     screen: tuple[int, int] | None = None,
     full_if_larger_than: float = 0.6,
+    before: AXSnapshot | None = None,
 ) -> str:
-    """Changes since the planner's last view. Falls back to the full tree when the app or
-    window changed, or when the diff touches more than `full_if_larger_than` of the tree."""
+    """Changes since the planner's last view (`before`: then what only moved, as on scrolling, is
+    counted, not listed). Falls back to the full tree when the app or window changed, or when the
+    diff touches more than `full_if_larger_than` of the tree."""
+    moved = 0
+    if before is not None:
+        still = [el for el in diff.changed if (old := before.elements.get(el.id)) is None
+                 or replace(old, bounds=el.bounds, extra=el.extra, actions=el.actions, parent=el.parent) != el]
+        moved = len(diff.changed) - len(still)
+        diff = replace(diff, changed=still)
     n = max(1, len(snapshot.elements))
     if diff.app_changed or (len(diff.added) + len(diff.changed)) / n > full_if_larger_than:
         return "(screen changed a lot: full tree)\n" + render_snapshot(
-            snapshot, budget_tokens=max(budget_tokens, 3000), screen=screen
+            snapshot, budget_tokens=max(budget_tokens, TREE_TOKENS), screen=screen
         )
     header = "Changes. " + snapshot_header(snapshot)
     header = "\n".join([header, *render_windows(snapshot)])
-    if diff.empty:
+    if diff.empty and not moved:
         return header + "\n(no change in the accessibility tree)"
     depths = _depths(snapshot.elements)
     lines: list[tuple[str, float]] = []
@@ -401,12 +437,15 @@ def render_diff(
     for el in diff.changed:
         lines.append(("~ " + format_element(el, depths.get(el.id, 0)), element_score(el, screen) + 5))
     if diff.removed:
-        lines.append(("- " + " ".join(f"#{r}" for r in diff.removed), 1000.0))
+        more = f" and {len(diff.removed) - _MOST_GONE} more" if len(diff.removed) > _MOST_GONE else ""
+        lines.append(("- " + " ".join(f"#{r}" for r in diff.removed[:_MOST_GONE]) + more, 1000.0))
     focused = next((e for e in snapshot.elements.values() if e.focused), None)
     kept, dropped = _fit(lines, budget_tokens, reserved=estimate_tokens(header) + 20)
     out = [header, *kept]
     if dropped:
         out.append(f"(+{dropped} less important changes not shown)")
+    if moved:
+        out.append(f"({moved} elements only moved; their ids still work)")
     if focused is not None and not any(focused.id == e.id for e in diff.added + diff.changed):
         out.append(f"Focus: #{focused.id}")
     return "\n".join(out)
@@ -429,6 +468,10 @@ class ScreenshotPolicy:
     first_look: bool = True
     always: bool = False
 
+    def is_rich(self, snapshot: AXSnapshot | None) -> bool:
+        """The tree says what is there; a picture then only has to show how it lies."""
+        return snapshot is not None and self.meaningful(snapshot) >= self.min_elements
+
     @staticmethod
     def meaningful(snapshot: AXSnapshot) -> int:
         return sum(
@@ -445,7 +488,7 @@ class ScreenshotPolicy:
             return True
         if after_failure and self.after_failure:
             return True
-        return snapshot is None or self.meaningful(snapshot) < self.min_elements
+        return not self.is_rich(snapshot)
 
 
 # ---------------------------------------------------------------- one user turn

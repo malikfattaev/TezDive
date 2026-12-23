@@ -575,10 +575,26 @@ async def test_find_returns_matching_text_to_the_planner_and_ends_the_turn():
     assert "nothing in this window contains that" in third
 
 
-async def test_old_screen_listings_leave_the_conversation_at_each_new_request():
-    planner = FakePlanner(['click #e3\ndone "saved"\n', 'done "It was the Save button."\n'])
-    runner, _platform = make(planner, conversation=True)
+async def test_a_new_request_adds_to_the_conversation_and_changes_nothing_before_it():
+    """What is unchanged from its start is read from the provider's cache at a 25th of the price.
+    23 Dec: old listings were taken out at every request, and 36 phrases cost $1.27."""
+    planner = FakePlanner(['click #e3\ndone "saved"\n', 'click #e2\n', 'done "It was the Save button."\n'])
+    runner, _platform = make(planner, conversation=True, screenshot_policy=ScreenshotPolicy(min_elements=0))
     await runner.run("save the note", "t1")
+    await runner.run("what did you click?", "t2", resume=True)
+    sent = [[(m.role, m.text) for m in c.messages] for c in planner.calls]
+    for before, after in itertools.pairwise(sent):
+        assert after[:len(before)] == before
+    assert "#e3 button" in sent[0][-1][1] and "Changes." in sent[1][-1][1]  # the window once, then what changed
+
+
+@pytest.mark.parametrize("why", ["long", "cold"])
+async def test_old_screen_listings_go_when_the_conversation_is_long_or_no_longer_cached(why):
+    planner = FakePlanner(['click #e3\ndone "saved"\n', 'done "It was the Save button."\n'])
+    runner, _platform = make(planner, conversation=True, **({"max_history_tokens": 50} if why == "long" else {}))
+    await runner.run("save the note", "t1")
+    if why == "cold":
+        runner._asked_model_ms -= 300_000
     await runner.run("what did you click?", "t2", resume=True)
     sent = planner.calls[-1].messages
     users = [m.text for m in sent if m.role == "user"]

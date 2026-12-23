@@ -21,6 +21,7 @@ from ...core.interfaces import ChatMessage, Planner
 from .base import image_media_type, png_b64, system_text
 
 _EPHEMERAL = {"type": "ephemeral"}
+_FOR_AN_HOUR = {"type": "ephemeral", "ttl": "1h"}  # dearer to write, but people pause for longer than 5 min
 
 log = logging.getLogger(__name__)
 
@@ -35,7 +36,7 @@ def to_anthropic(
     if sys:
         block: dict[str, Any] = {"type": "text", "text": sys}
         if cache_system:
-            block["cache_control"] = dict(_EPHEMERAL)
+            block["cache_control"] = dict(_FOR_AN_HOUR)
         system.append(block)
 
     out: list[dict[str, Any]] = []
@@ -184,9 +185,11 @@ def _usage(message: Any, wrote: int = 0) -> dict[str, int] | None:
     def n(name: str) -> int:
         return int(getattr(u, name, 0) or 0)
     cut_off = getattr(message, "stop_reason", None) is None
+    for_an_hour = int(getattr(getattr(u, "cache_creation", None), "ephemeral_1h_input_tokens", 0) or 0)
     return {
         "input": n("input_tokens"),
         "cache_read": n("cache_read_input_tokens"),
-        "cache_write": n("cache_creation_input_tokens"),
+        "cache_write": n("cache_creation_input_tokens") - for_an_hour,
+        "cache_write_1h": for_an_hour,
         "output": max(n("output_tokens"), wrote // 3 if cut_off else 0),
     }

@@ -424,7 +424,7 @@ class Agent(AgentControl):
             router=self.router,
             frame_max_width=int(width) or 1280,
             conversation=self.conversation,
-            max_history_turns=24 if self.conversation else 12,
+            max_history_turns=60 if self.conversation else 12,
             lead_ms=speed_lead_ms(),
             follower=self.follower,
             memory=self.memory,

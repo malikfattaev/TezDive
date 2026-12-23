@@ -94,12 +94,16 @@ from ..safety.card import category, yes_is_for
 from . import intent
 from .follow import FaceFollower, head
 from .prompt import (
+    DIFF_TOKENS,
     SCREENSHOT_REQUEST,
+    TREE_TOKENS,
     ScreenshotPolicy,
     build_system_prompt,
     build_turn_text,
+    estimate_tokens,
     render_diff,
     render_snapshot,
+    worth_listing,
 )
 from .settle import Settler, same_tree
 
@@ -170,6 +174,8 @@ a search box, press keys. Text they are dictating (a message, email or document)
 finish, and anything risky (send, pay, delete, post, buy) is held back until they finish. Follow corrections, do not repeat what you did, do not guess \
 a name that is missing, and do not write say, ask or done. Nothing new is clear: wait 0. Not for you: ignore."""
 _MAX_EMPTY_TURNS = 3
+_GLANCE_WIDTH = 1100  # half the price of a full picture, for a window whose text the tree has
+_CACHE_LASTS_MS = 290_000  # the provider keeps a cached prompt for five minutes after its last use
 _MORE_WORDS = 8  # after "ignore", so many new words before the planner is asked about them again
 _IDLE_WAIT = re.compile(r"^\s*wait\s+(?:0|[1-9]\d?)\s*$")  # a wait of under 100 ms is no work
 _MAX_DRAFT_CALLS = 6  # about one utterance that has not led to anything
@@ -379,12 +385,13 @@ class TaskRunner:
         screenshot_policy: ScreenshotPolicy | None = None,
         system_prompt: str | None = None,
         max_tokens: int = 3000,  # a canvas is several hundred tokens; 800 cut some off
-        tree_budget_tokens: int = 3000,
-        diff_budget_tokens: int = 1500,
+        tree_budget_tokens: int = TREE_TOKENS,
+        diff_budget_tokens: int = DIFF_TOKENS,
         max_elements: int = 400,
         wait_cap_ms: float = 5000.0,
         fresh_snapshot_ms: float = 300.0,
         max_history_turns: int = 12,
+        max_history_tokens: int = 16_000,  # reading more each turn costs what writing it anew does
         planner_retries: int = 1,
         frame_max_width: int = 1280,
         trace_path: str | None = None,
@@ -432,6 +439,8 @@ class TaskRunner:
         self.wait_cap_ms = wait_cap_ms
         self.fresh_snapshot_ms = fresh_snapshot_ms
         self.max_history_turns = max_history_turns
+        self.max_history_tokens = max_history_tokens
+        self._asked_model_ms = 0.0  # when the last request to the planner began
         self.planner_retries = planner_retries
         self.frame_max_width = frame_max_width
         # One JSON line per planner turn (what it saw, what it wrote, what happened), for
@@ -703,7 +712,7 @@ class TaskRunner:
         if draft:
             self._asked, self._draft, self._task_text = [], instruction, instruction
             if resume and len(self.messages) > 1:
-                self._compact_history()
+                self._freshen_history()
             else:
                 self.messages, self._told_memory, self._sent = [ChatMessage("system", self.system_prompt)], "", None
             return await self._plan_loop(None, [])
@@ -716,7 +725,7 @@ class TaskRunner:
                 if out is not None:
                     return out
             self._task_text = instruction
-            self._compact_history()
+            self._freshen_history()
             notes.append(instruction)
             task_line = None
         else:
@@ -960,7 +969,7 @@ class TaskRunner:
         msgs = list(self.messages)
         first_id = self._pending_id()
         self._spans.start(first_id, "transport")
-        t_req = now_ms()
+        t_req = self._asked_model_ms = now_ms()
         self.timings.setdefault(first_id, {})["request_ms"] = t_req
 
         raw_text: list[str] = []  # the model's answer as written, for the trace
@@ -1345,10 +1354,9 @@ class TaskRunner:
             self._had_failure = True
             return _Exec(False, f"FAILED: {line} -> {result.error or 'failed'}", replan=True)
         where = f" (hit #{hits[0]})" if hits else ""
-        if k == ActionKind.SCROLL:
-            self._want_frame = True  # it was to see what is there; asking for the picture costs a turn
-            if self._latest is not None and same_tree(snap, self._latest):
-                where += " (no element moved: the end is reached, or something else has to be scrolled)"
+        if k == ActionKind.SCROLL and self._latest is not None and same_tree(snap, self._latest):
+            self._want_frame = True  # the tree does not show what it brought: look
+            where += " (no element moved: the end is reached, or something else has to be scrolled)"
         return _Exec(True, f"ok: {line}{where}")
 
     async def _perform(self, action: Action, snap: AXSnapshot | None) -> ActionResult:
@@ -1813,8 +1821,11 @@ class TaskRunner:
         self._latest = snap
         return snap
 
-    async def _capture(self) -> Frame | None:
-        f = await self.platform.capture_frame(max_width=self.frame_max_width)
+    async def _capture(self, max_width: int = 0) -> Frame | None:
+        width = max_width or self.frame_max_width
+        f = await self.platform.capture_frame(max_width=width)
+        if f is None and self._last_frame is not None and self._last_frame.width < width == self.frame_max_width:
+            f = await self.platform.capture_frame(max_width=width, min_change=0.0)  # the last one was small
         if f is not None:
             self._prev_frame, self._last_frame = self._last_frame, f
         return self._last_frame  # unchanged screen: the last frame is still current
@@ -1833,10 +1844,11 @@ class TaskRunner:
             snap = self._latest
             if snap is None or now_ms() - snap.taken_ms > self.fresh_snapshot_ms:
                 snap = await self._read()
+            closely = self._want_frame or self._had_failure or not self.screenshot_policy.is_rich(snap)
             attach = taken is None and self.screenshot_policy.should_attach(
                 snap, requested=self._want_frame, after_failure=self._had_failure, first=self._first_look
             )
-            frame = taken or (await self._capture() if attach else None)
+            frame = taken or (await self._capture(0 if closely else _GLANCE_WIDTH) if attach else None)
         self.timings.setdefault(aid, {})["observation"] = now_ms() - t0
         self._want_frame = self._had_failure = False
         if frame is None and self._first_look and snap.app in CAMERA_APPS:
@@ -1849,7 +1861,8 @@ class TaskRunner:
             text = render_snapshot(snap, budget_tokens=self.tree_budget_tokens, screen=screen)
             self._force_full = False
         else:
-            text = render_diff(diff_snapshots(self._sent, snap), snap,
+            before = worth_listing(self._sent)
+            text = render_diff(diff_snapshots(before, worth_listing(snap)), snap, before=before,
                                budget_tokens=self.diff_budget_tokens, screen=screen)
         self._sent = snap
         if frame is not None and abs(frame.scale - 1.0) > 0.01:
@@ -1859,11 +1872,13 @@ class TaskRunner:
         return text, ([frame.png] if frame is not None else [])
 
     def _compact_history(self) -> None:
-        """Before a new request in an ongoing conversation: drop the screen listings of earlier
-        requests. They are stale, and they are most of the prompt (a listing is up to 3,000
-        tokens; in a real session requests went from 1.5 s to 2-5 s as they piled up). What was
-        asked, done and said stays. The next observation is a full listing, since the planner
-        no longer has an old one for changes to refer to."""
+        """Drop the screen listings of earlier turns: they are stale, and most of the prompt. What
+        was asked, done and said stays. The next observation is a full listing, since the planner no
+        longer has an old one for changes to refer to.
+
+        Only when it has to be (see _history_is_long): it changes the start of the prompt, so all of
+        it is written to the prompt cache anew, at 25 times the price of reading it. Done at every
+        request, as it was, it made 36 spoken phrases cost $1.27 (23 Dec)."""
         marker = "Screen:\n"
         changed = False
         for i, m in enumerate(self.messages):
@@ -1876,6 +1891,15 @@ class TaskRunner:
             self._force_full = True
             self._sent = None
 
+    def _freshen_history(self) -> None:
+        """At a new request: the cached prompt may have run out by now, and then a short one is
+        written for less."""
+        if self._history_is_long() or now_ms() - self._asked_model_ms > _CACHE_LASTS_MS:
+            self._compact_history()
+
+    def _history_is_long(self) -> bool:
+        return sum(estimate_tokens(m.text) for m in self.messages[1:]) > self.max_history_tokens
+
     def _push_user(self, msg: ChatMessage) -> None:
         # Old screenshots are dead weight: keep images only on the newest message.
         self.messages = [
@@ -1887,6 +1911,10 @@ class TaskRunner:
         """Keep the conversation within max_history_turns, counting the turn about to be added."""
         users = [i for i, m in enumerate(self.messages) if m.role == "user"]
         if len(users) < self.max_history_turns:
+            if self._history_is_long():
+                self._compact_history()
+                self._told_memory = ""
+                self._restate_task = True
             return
         # Drop the older half at once, and restate the task with a full tree, because diffs
         # refer to views the planner no longer has. Dropping one pair per turn did all that on

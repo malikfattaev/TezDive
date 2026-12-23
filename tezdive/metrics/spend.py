@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 
 # Dollars per million tokens.
 PRICES = {
-    "claude-sonnet-5-5": {"input": 2.0, "cache_read": 0.10, "cache_write": 2.50, "output": 10.0},
+    "claude-sonnet-5-5": {"input": 2.0, "cache_read": 0.10, "cache_write": 2.50, "cache_write_1h": 4.0, "output": 10.0},
 }
 
 
