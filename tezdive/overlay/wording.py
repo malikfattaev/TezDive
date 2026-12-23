@@ -20,27 +20,14 @@ _CLICKING = {
     ActionKind.RIGHT_CLICK: "Right-clicking", ActionKind.MOVE: "Pointing at", ActionKind.POINT: "Clicking",
     ActionKind.DRAG: "Dragging",
 }
-_SITES = {
-    "mail.google.com": "Gmail", "maps.google.com": "Google Maps", "docs.google.com": "Google Docs",
-    "calendar.google.com": "Google Calendar", "drive.google.com": "Google Drive", "youtube": "YouTube",
-    "github": "GitHub", "linkedin": "LinkedIn", "chatgpt": "ChatGPT", "x": "X", "bbc": "BBC",
-    "stackoverflow": "Stack Overflow", "imdb": "IMDb", "ebay": "eBay", "paypal": "PayPal",
-}
-
-
 def clip(text: str, n: int) -> str:
     text = " ".join(text.split())
     return text if len(text) <= n else text[: n - 1] + "…"
 
 
 def site_name(url: str) -> str:
-    """"https://www.youtube.com/watch?v=..." -> "YouTube"."""
-    host = (urlsplit(url if "://" in url else f"https://{url}").hostname or url).removeprefix("www.")
-    if host in _SITES:
-        return _SITES[host]
-    parts = host.split(".")
-    name = parts[-3] if len(parts) > 2 and len(parts[-2]) <= 3 else parts[-2] if len(parts) > 1 else host
-    return _SITES.get(name, name.capitalize())
+    """"https://www.youtube.com/watch?v=..." -> "youtube.com"."""
+    return (urlsplit(url if "://" in url else f"https://{url}").hostname or url).removeprefix("www.")
 
 
 def describe(action: Action, label: str = "") -> str:

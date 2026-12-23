@@ -17,7 +17,7 @@ LATIN = re.compile(r"[A-Za-z]{2,}")
     (Action(ActionKind.CLICK), "Отправить", "Нажимаю «Отправить»"),
     (Action(ActionKind.TYPE, text="привет"), "", "Печатаю «привет»"),
     (Action(ActionKind.OPEN, text="Telegram"), "", "Открываю Telegram"),
-    (Action(ActionKind.OPEN, text="https://www.youtube.com"), "", "Иду на YouTube"),
+    (Action(ActionKind.OPEN, text="https://www.youtube.com"), "", "Иду на youtube.com"),
     (Action(ActionKind.KEY, text="cmd+s"), "", "Жму ⌘S"),
     (Action(ActionKind.SCROLL, direction="down"), "", "Листаю вниз"),
     (Action(ActionKind.FIND, text="цена"), "", "Ищу «цена»"),
