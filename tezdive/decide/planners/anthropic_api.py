@@ -11,9 +11,10 @@ The `anthropic` SDK is imported lazily (the `llm` extra).
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 from ...core.interfaces import ChatMessage, Planner
@@ -145,15 +146,23 @@ class AnthropicPlanner(Planner):
         # Leaving the `async with` (normal end, aclose() or task.cancel()) closes the HTTP stream.
         self.last_usage = None
         kw = self.request_kwargs(messages, max_tokens)
+        wrote = 0
         async with client.messages.stream(**kw) as s:
             try:
                 async for text in s.text_stream:
                     if text:
+                        wrote += len(text)
                         yield text
             finally:  # also on cancel: a cut-off stream is still billed for what it read
-                self.last_usage = _usage(getattr(s, "current_message_snapshot", None))
+                message = None
+                with contextlib.suppress(AssertionError, AttributeError):  # cut off before it began
+                    message = s.current_message_snapshot
+                self.last_usage = usage = _usage(message, wrote)
+                if usage and self.on_usage:
+                    self.on_usage(self.model, usage)
 
     last_usage: dict[str, int] | None = None  # tokens of the newest stream() call
+    on_usage: Callable[[str, dict[str, int]], None] | None = None  # told the model and the tokens of every call
 
     async def warm(self) -> None:
         """Build the client and open the pooled HTTPS connection with a cheap GET /v1/models
@@ -166,16 +175,18 @@ class AnthropicPlanner(Planner):
             log.debug("anthropic warm-up failed: %s", e)
 
 
-def _usage(message: Any) -> dict[str, int] | None:
-    """Token counts from a (possibly partial) streamed message, or None."""
+def _usage(message: Any, wrote: int = 0) -> dict[str, int] | None:
+    """Token counts from a (possibly partial) streamed message, or None. The count of written tokens
+    comes last: for a message cut off before that it is worked out from the `wrote` characters."""
     u = getattr(message, "usage", None)
     if u is None:
         return None
     def n(name: str) -> int:
         return int(getattr(u, name, 0) or 0)
+    cut_off = getattr(message, "stop_reason", None) is None
     return {
         "input": n("input_tokens"),
         "cache_read": n("cache_read_input_tokens"),
         "cache_write": n("cache_creation_input_tokens"),
-        "output": n("output_tokens"),
+        "output": max(n("output_tokens"), wrote // 3 if cut_off else 0),
     }

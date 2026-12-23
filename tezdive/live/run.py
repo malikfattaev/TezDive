@@ -79,6 +79,7 @@ async def build_live(
     mic_factory: Callable[[], Any] | None = None,  # default: the real microphone
     on_line: Callable[[str], None] | None = None,
     remember: bool = False,  # read and keep the user's memory file
+    spend: str | None = None,  # the file that keeps what the model has cost
 ) -> LiveRuntime:
     from ..agent import build_agent
     from ..core.russian import AppNames
@@ -106,6 +107,12 @@ async def build_live(
     transcriber, vad = GigaamTranscriber(), SileroVad()
     await asyncio.gather(asyncio.to_thread(transcriber.warm), asyncio.to_thread(vad.warm))
     talk = make_planner(talker) if talker else agent.planner
+    if spend:
+        from ..metrics.spend import Spend
+
+        loop, add = asyncio.get_running_loop(), Spend(spend).add
+        for p in (agent.planner, talk):
+            p.on_usage = lambda model, usage: loop.run_in_executor(None, add, model, usage)
     with contextlib.suppress(Exception):
         await talk.warm()
     conductor = Conductor(agent, agent.bus, talker=talk, safety=agent.safety, apps=installed)
@@ -267,6 +274,7 @@ async def run_live(*, start_on: bool = True, control: bool = False, **kwargs: An
             os.environ.setdefault(env, str(path))
         kwargs.setdefault("latency_log", os.environ["TEZDIVE_LATENCY_LOG"])
     kwargs.setdefault("remember", True)
+    kwargs.setdefault("spend", os.environ.get("TEZDIVE_SPEND"))
     rt = await build_live(on_line=line, **kwargs)
     line("double-tap Right Option to turn listening on or off; Ctrl-C to quit")
     stop = asyncio.Event()
