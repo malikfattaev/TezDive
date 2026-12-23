@@ -622,3 +622,16 @@ async def test_the_planner_is_not_asked_again_while_nothing_new_is_heard():
             s.bus.publish(SpeechPartial(text, 1, stable=text))
             await asyncio.sleep(0.05)
         assert sum("STILL SPEAKING" in t for t in planner.seen) == 1
+
+
+async def test_talk_near_the_mac_costs_nothing_until_something_is_asked():
+    planner = Planner([("писем", False, 'done "Два."\n'), ("было пять", False, "ignore\n")])
+    async with Session(planner) as s:
+        await s.say("Она вчера звонила, у них всё хорошо.", 1)
+        assert not planner.seen  # said to somebody else
+        await s.say("Сколько у меня непрочитанных писем?", 2)
+        assert len(planner.seen) == 1 and "Она вчера звонила" in planner.seen[0]  # in case it refers to it
+        await s.say("А вчера было пять.", 3)
+        assert len(planner.seen) == 2  # soon after an answer it is likely to be about it
+        await s.say("Мы потом поехали домой.", 4)
+        assert len(planner.seen) == 2  # it was not

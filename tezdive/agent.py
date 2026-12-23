@@ -14,6 +14,7 @@ import itertools
 import logging
 import os
 import sys
+from collections import deque
 from dataclasses import dataclass, replace
 
 from .core.events import (
@@ -97,6 +98,7 @@ class Agent(AgentControl):
         self._follower: object | None = None
         self.memory: object | None = None  # tezdive.brain.Memory, in live mode
         self._tidy: asyncio.TimerHandle | None = None
+        self._overheard: deque[tuple[float, str]] = deque(maxlen=3)
         self.overlay_idle_s = 60.0  # what a finished request left on the overlay goes after this
         self._session_used_ms = 0.0
         self.session_idle_s = 900.0  # after this long without a request, start afresh
@@ -173,6 +175,11 @@ class Agent(AgentControl):
     # ------------------------------------------------------------ AgentControl
     async def start_task(self, instruction: str) -> str:
         return await self._start(instruction)
+
+    def overheard(self, text: str) -> None:
+        """Said near the Mac, to somebody else as far as can be told. It costs nothing; the next
+        request brings the last of it along, in case that refers to it."""
+        self._overheard.append((now_ms(), text.strip()[:200]))
 
     def new_session(self) -> None:
         """Forget the conversation so far (the next request starts a new one)."""
@@ -439,6 +446,8 @@ class Agent(AgentControl):
                 return
             runner = resume_with or self._make_runner()
             task.runner = runner
+            runner.overheard = [t for at, t in self._overheard if now_ms() - at < 60_000]  # type: ignore[attr-defined]
+            self._overheard.clear()
             if self.conversation:
                 self._session, self._session_used_ms = runner, now_ms()
                 self.set_speaking(self._speaking)

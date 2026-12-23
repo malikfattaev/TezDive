@@ -75,6 +75,7 @@ _EARLY = re.compile(
     r"tabs?|windows?|side|scroll|maps?|left|right|top|bottom|website|page|" + ru.EARLY + r")\b", re.IGNORECASE)
 _DICTATED = re.compile(r"(?:type|write|dictate|say|reply|tell|send|message|text|email|mail|post|note|ask|" + ru.DICTATED + r")\b", re.IGNORECASE)
 _TURNS_BACK = re.compile(r"[,.;]\s+(?:no|wait|stop|actually|don'?t|not|sorry)\b", re.IGNORECASE)
+_TALKING_MS = 45_000  # after a request that led to something, what is said is likely to be about it
 _BRACKETED = re.compile(r"^\s*[\[(][^\])]*[\])]\s*$")  # [BLANK_AUDIO], (music)
 
 TALKER_SYSTEM = """\
@@ -237,6 +238,8 @@ class Conductor:
         self._step_ids = 0
         self._drafted = ""  # the unfinished words last shown to the planner
         self._done_to = (-1, 0)  # utterance, word: the part of a draft that is done
+        self._came_of_it = False  # the running task has done or said something
+        self._useful_end_ms = float("-inf")  # when a task that did or said something ended
         self._ended = ""  # the task that ended last (its end is announced twice)
         self._asked_by = ""  # the task whose question is waiting
         self._canvases: set[str] = set()  # canvas widgets on the overlay now
@@ -259,6 +262,7 @@ class Conductor:
         elif isinstance(ev, StripClicked):
             await self.clicked(ev)
         elif isinstance(ev, AgentSaid):
+            self._came_of_it = True
             if ev.is_question:
                 self._choices = list(ev.choices) or choices_in(ev.text)[1]
         elif isinstance(ev, CaughtUp):
@@ -284,6 +288,8 @@ class Conductor:
                 self._signals_on = False
         elif isinstance(ev, ActionStarted):
             self._confirming = False
+            if ev.action.kind not in (ActionKind.WAIT, ActionKind.IGNORE):
+                self._came_of_it = True
             if ev.action.kind not in (ActionKind.WAIT, ActionKind.IGNORE, ActionKind.SAY):
                 for s in self._steps:
                     s.acted = s.acted or s.draft
@@ -323,6 +329,10 @@ class Conductor:
                 if ev.state != "needs_input" and ev.task_id != self._ended:
                     self._settle("done" if ev.state == "done" else "plain", ev.at_ms, drafts=True)
                     self._ended = ev.task_id
+                    # ("ignore" ends a task with nothing done or said: they are talking to somebody else)
+                    self._useful_end_ms = now_ms() if (
+                        self._came_of_it or ev.state == "failed" or ev.state == "done" and ev.message) else float("-inf")
+                    self._came_of_it = False
                 self._last_end_ms = now_ms()
                 self._confirming = False
                 self._paused = ev.state == "stopped" and "user took over" in (ev.message or "")
@@ -486,7 +496,7 @@ class Conductor:
         not shown: each time costs a call, so there must be something in it to act on."""
         if not getattr(self.agent, "conversation", False) or not hasattr(self.agent, "draft") \
                 or getattr(self.agent, "planner", None) is None \
-                or self._confirming or self._asked or self.queue or talks_about_it(text):
+                or self._confirming or self._asked or self.queue or talks_about_it(text) or not self._for_us(text):
             return False
         correction = is_correction(text) or bool(_TURNS_BACK.search(text) or ru.TURNS_BACK.search(text))
         if self.drafting:
@@ -717,7 +727,7 @@ class Conductor:
         if not self._asked:  # a reply to the agent's own question can be one word: let it through
             if is_noise(text) or is_remark(text):
                 return "ignore", "noise"
-            talking = getattr(self.agent, "conversation", False) and now_ms() - self._last_end_ms < 45_000
+            talking = getattr(self.agent, "conversation", False) and now_ms() - self._last_end_ms < _TALKING_MS
             if len(words.split()) <= 1 and not talking and not is_stop_phrase(text) \
                     and words not in _CONTINUE and not self._routable(text):
                 return "ignore", "fragment"  # "It's.", "Uh.": the start of something unsaid
@@ -732,6 +742,9 @@ class Conductor:
             self._paused = False
             await self.agent.resume()
             return "continue", ""
+        if not self._for_us(text):
+            self.agent.overheard(text)
+            return "ignore", "said to somebody else"
         if not self._busy():
             self._recent_steps.clear()
             if self._asked and (chosen := closest_choice(text, self._choices)):
@@ -739,6 +752,16 @@ class Conductor:
             await self.agent.steer(text)  # starts a task, or answers the agent's own question
             return "start", text
         return await self._while_running(text)
+
+    def _for_us(self, text: str) -> bool:
+        """False for people talking near the Mac. Each such phrase used to be a paid request that
+        came back as "ignore": 13 of 13 in one real quarter of an hour (23 Dec). Whatever is said while
+        something is being done, or soon after, is about that, and is let through."""
+        if not getattr(self.agent, "conversation", False) or not hasattr(self.agent, "overheard") or not ru.is_russian(text):
+            return True
+        return self._asked or self._confirming or self._came_of_it or bool(self.queue) \
+            or now_ms() - self._useful_end_ms < _TALKING_MS or is_command(text) or is_correction(text) and self._busy() \
+            or self._routable(text) or ru.asks_for_something(text)
 
     async def _while_running(self, text: str) -> tuple[str, str]:
         if getattr(self.agent, "conversation", False):

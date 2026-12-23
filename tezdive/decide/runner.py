@@ -448,6 +448,7 @@ class TaskRunner:
         self.trace_path = trace_path or os.environ.get("TEZDIVE_TRACE") or None
         self._trace_typed = os.environ.get("TEZDIVE_TRACE_HIDE_TYPED") != "1"  # set for the app's own trace
 
+        self.overheard: list[str] = []  # talk near the Mac before this request, for its first turn
         self.messages: list[ChatMessage] = []  # the running conversation (kept for resume)
         self.timings: dict[str, dict[str, float]] = {}  # own per-action timings (ms), for tests/logs
         self.outcome: TaskOutcome | None = None
@@ -834,9 +835,9 @@ class TaskRunner:
                 overlay=self.follower.items.describe(), known=self._known(_turn),
                 screenshot_attached=bool(images), live_notes=self._take_live_notes(),
                 signals=[signal_line(e) for e, _f in signals],
-                faces=self._name_tags() if images else "",
+                faces=self._name_tags() if images else "", overheard=self.overheard,
             )
-            task_line, notes, self._feedback = None, [], []
+            task_line, notes, self._feedback, self.overheard = None, [], [], []
             self._push_user(ChatMessage("user", text, images))
 
             t_turn = now_ms()

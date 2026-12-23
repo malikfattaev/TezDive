@@ -508,12 +508,15 @@ def build_turn_text(
     speaking: str = "",  # words of a request that is still being spoken
     signals: list[str] | None = None,  # what canvas pages signalled (TezDive.signal) since the last turn
     faces: str = "",  # which face carries which name tag, and where
+    overheard: list[str] | None = None,  # said shortly before, and taken as said to somebody else
 ) -> str:
     parts: list[str] = []
     if task:
         parts.append(f"Task: {task}")
     for note in user_notes or []:
         parts.append(f"User (new instruction, takes priority): {note}")
+    if overheard:
+        parts.append("Heard just before, probably not for you: " + " / ".join(overheard))
     if known:
         parts.append("What you remember that may help:\n" + known)
     if asked:

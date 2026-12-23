@@ -2,7 +2,7 @@
 
 import pytest
 
-from tezdive.core.russian import AppNames, sound, to_english
+from tezdive.core.russian import AppNames, asks_for_something, sound, to_english
 from tezdive.core.types import ActionKind, AXSnapshot, WindowInfo
 from tezdive.decide.intent import clear_intent, dictating, risky
 from tezdive.decide.router import RuleRouter
@@ -162,3 +162,17 @@ def test_remarks_and_corrections():
 
 def test_english_is_left_alone():
     assert to_english("open Telegram") is None
+
+
+@pytest.mark.parametrize("text", [
+    "Телеграм открой", "Сколько сейчас времени?", "Ну что там пишут в чате?", "Ты меня слышишь?", "Скинь ему фотку",
+    "Мне надо, чтобы ты нашёл то сообщение", "Как думаешь, какой лучше взять?", "Есть новое в телеге?", "Громче"])
+def test_words_that_ask_for_something(text):
+    assert asks_for_something(text)
+
+
+@pytest.mark.parametrize("text", [
+    "Ты уже обедал?", "Она вчера звонила, всё нормально.", "Почему? Не успеваю я.", "Надо будет завтра купить молоко",
+    "Ну я ему сказал, чтобы он это сделал", "Мы вчера ходили в кино", "А я говорю, что он не придёт"])
+def test_talk_with_somebody_else_asks_for_nothing(text):
+    assert not asks_for_something(text)
