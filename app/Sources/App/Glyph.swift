@@ -1,31 +1,22 @@
 import AppKit
 
-/// The menu-bar picture: TezDive's flower. Outlined when off, solid when it listens (in the bar's own
-/// colour), blue while it hears somebody and green while it works, as the one on the screen.
+/// The menu-bar picture: TezDive's flower, in the bar's own colour. Outlined when off, solid when on.
 enum Glyph: String {
-    case off, listening, hearing, working, needsYou, stuck
-
-    private var colour: NSColor? {
-        switch self {
-        case .hearing: return NSColor(srgbRed: 0.18, green: 0.56, blue: 1, alpha: 1)
-        case .working: return NSColor(srgbRed: 0.16, green: 0.80, blue: 0.45, alpha: 1)
-        default: return nil
-        }
-    }
+    case off, on, needsYou, stuck
 
     var image: NSImage {
         let image = NSImage(size: NSSize(width: 19, height: 18), flipped: false) { rect in
             if let ctx = NSGraphicsContext.current?.cgContext { self.draw(ctx, CGPoint(x: rect.midX, y: rect.midY)) }
             return true
         }
-        image.isTemplate = colour == nil
+        image.isTemplate = true
         image.accessibilityDescription = "TezDive"
         return image
     }
 
     private func draw(_ ctx: CGContext, _ middle: CGPoint) {
         let radius: CGFloat = 8.5
-        (colour ?? .black).set()
+        NSColor.black.set()
         if self == .off {
             ctx.addPath(Flower.outline(middle, radius - 0.65))
             ctx.setLineWidth(1.3)

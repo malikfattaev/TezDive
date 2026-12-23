@@ -11,7 +11,6 @@ import AppKit
     private var state = "stopped"  // the core's own word, or: starting, stopped
     private var step = ""          // what it is doing now
     private var trouble: String?   // why it can't go on; cleared when it can
-    private var hearing = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = editMenu()
@@ -80,8 +79,7 @@ import AppKit
         switch state {
         case "off", "starting", "stopped": return .off
         case "confirm": return .needsYou
-        case "working", "thinking", "acting": return .working
-        default: return hearing ? .hearing : .listening
+        default: return .on
         }
     }
 
@@ -124,8 +122,7 @@ import AppKit
     private func handle(_ m: Core.Message) {
         if m.type == "quit" { return NSApp.terminate(nil) }  // the stop in the flower on the screen
         if m.type == "state" {
-            hearing = m.state == "hearing"
-            if !hearing { (state, step) = (m.state, m.text) }
+            (state, step) = (m.state, m.text)
             if ["listening", "working"].contains(m.state) { trouble = nil }
             if m.state == "stopped" { trouble = "Остановился: смотри журнал" }
         } else if m.type == "log", m.text.hasPrefix("NOT listening") || m.text.hasPrefix("microphone problem") {

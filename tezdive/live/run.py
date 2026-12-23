@@ -208,8 +208,7 @@ async def _quit_button(rt: LiveRuntime, stop: asyncio.Event, *, control: bool) -
 
 
 async def _report(rt: LiveRuntime) -> None:
-    """State for the app, one JSON object per line on stdout. "hearing" is sent while words come
-    in; the state from before follows when they end. "timing", once for a request made while
+    """State for the app, one JSON object per line on stdout. "timing", once for a request made while
     nothing was running: ms from its first word to its last, and to the first thing done."""
     from ..core.events import (
         ActionStarted,
@@ -226,32 +225,28 @@ async def _report(rt: LiveRuntime) -> None:
         sys.stdout.flush()
 
     q = rt.agent.bus.subscribe(LiveState, TaskStatus, AgentSaid, SpeechPartial, SpeechFinal, ActionStarted)
-    listening = hearing = False
-    now: dict[str, Any] = {"state": "off"}  # what it is doing, apart from hearing
+    listening = False
+    doing = "off"
     utterance, first, last, acted = -1, 0.0, 0.0, 0.0  # the request being timed (first 0: none)
 
-    def state(ended: str = "", **msg: Any) -> None:
-        nonlocal now, hearing
-        now, hearing = msg, False
-        emit(t="state", **msg, **({"ended": ended} if ended else {}))
+    def state(now: str, **more: Any) -> None:
+        nonlocal doing
+        doing = now
+        emit(t="state", state=now, **more)
 
     while True:
-        try:
-            ev = await asyncio.wait_for(q.get(), rt.mode.silence_s if hearing else None)
-        except TimeoutError:  # the end of it never came
-            state(**now)
-            continue
+        ev = await q.get()
         if isinstance(ev, LiveState):
             if ev.state in ("listening", "off"):
                 listening = ev.state == "listening"
-            state(state=ev.state)
+            state(ev.state)
         elif isinstance(ev, TaskStatus):
             if ev.state == "running":
-                state(state="working", text=ev.message[:120])
+                state("working", text=ev.message[:120])
             elif ev.state == "waiting_confirmation":
-                state(state="confirm", text=ev.message[:120])
+                state("confirm", text=ev.message[:120])
             else:
-                state(ev.state, state="listening" if listening else "off", text=ev.message[:160])
+                state("listening" if listening else "off", text=ev.message[:160], ended=ev.state)
         elif isinstance(ev, AgentSaid):
             emit(t="said", text=ev.text[:200])
         elif isinstance(ev, SpeechPartial):
@@ -259,13 +254,8 @@ async def _report(rt: LiveRuntime) -> None:
                 continue
             if ev.utterance_id != utterance:
                 utterance, last, acted = ev.utterance_id, 0.0, 0.0
-                first = ev.at_ms if now["state"] == "listening" else 0.0
-            if not hearing:
-                hearing = True
-                emit(t="state", state="hearing")
+                first = ev.at_ms if doing == "listening" else 0.0
         elif isinstance(ev, SpeechFinal):
-            if hearing:
-                state(**now)
             if ev.utterance_id == utterance:
                 last = ev.speech_end_ms or ev.at_ms
         elif first and not acted and ev.action.kind not in (
