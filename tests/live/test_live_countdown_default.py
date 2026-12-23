@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from tezdive.agent import build_agent
-from tezdive.core.types import Action, ActionKind, AXSnapshot, Risk, Target, UIElement
+from tezdive.core.types import Action, ActionKind, AXSnapshot, Risk, Target, UIElement, now_ms
 from tezdive.live import run
+from tezdive.safety.answer import Question
 from tezdive.safety.gate import RuleSafetyGate
 
 
@@ -38,3 +39,22 @@ def test_the_question_can_be_turned_off_by_kind(monkeypatch):
     assert risks() == [Risk.CONFIRM] * 3
     monkeypatch.setenv("TEZDIVE_DONT_ASK", "send, delete")
     assert risks() == [Risk.NORMAL, Risk.NORMAL, Risk.CONFIRM]
+
+
+def test_sending_without_the_question_is_every_way_of_sending(monkeypatch):
+    chat = AXSnapshot("Программа", "Чат", {"e1": UIElement("e1", "textfield", "Ask me anything", focused=True)})
+    def risks():
+        gate = RuleSafetyGate()
+        return [gate.assess(a, chat).risk for a in (
+            Action(ActionKind.TYPE, text="почини этот баг и открой пиар"), Action(ActionKind.KEY, text="enter"),
+            Action(ActionKind.KEY, text="cmd+enter"), Action(ActionKind.TYPE, text="готово\n"))]
+    monkeypatch.setenv("TEZDIVE_DONT_ASK", "send")
+    assert risks() == [Risk.NORMAL] * 4
+    monkeypatch.delenv("TEZDIVE_DONT_ASK")
+    assert risks() == [Risk.NORMAL] + [Risk.CONFIRM] * 3
+
+
+def test_permission_given_in_words_is_a_yes():
+    for said in ("Разрешаю.", "Да, разрешаю.", "Да, я разрешаю."):
+        assert Question(("delete",), now_ms() - 3000).answer(said, 1, now_ms() - 1000) == "yes", said
+    assert Question(("delete",), now_ms() - 3000).answer("Не разрешаю.", 1, now_ms() - 1000) == "no"

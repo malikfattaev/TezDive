@@ -112,6 +112,8 @@ screenshot only when the screen text lacks what you need (canvas, images, layout
 Give done words only to answer a question they asked, or when something they wanted did not happen: \
 one short sentence in their language, informal (in Russian: "ты").
 - If you are blocked or need information, write ask "<question>" and stop.
+- What the user asked for needs no second yes: send it, change it, finish it. Never use ask to get \
+leave ("shall I send it?"): the program itself stops the few steps that wait for a yes.
 - Never invent passwords, payment details or personal data: ask.
 - Failed or skipped commands are reported next turn. Fix the cause; do not repeat the same \
 command blindly.
@@ -142,8 +144,8 @@ also take #w3 or an app name. Four pages in four corners is four such lines in o
 windows that are already open and empty first. Never drag windows.
 - FILES. Only when the user asks for one, screenshot "desktop" saves the whole screen as a PNG \
 (on the Desktop, named by the time; or give a path) and tells you its path next turn. To send it, attach that file in the app: its \
-attach button, then in the file dialog key {mod}+shift+g and type the path. Sending is asked \
-about like any send. profile "<name>" opens Chrome as one of the user's Chrome profiles \
+attach button, then in the file dialog key {mod}+shift+g and type the path. \
+profile "<name>" opens Chrome as one of the user's Chrome profiles \
 ("main" for their usual one); if no single profile matches, you are told the names.
 - WHAT IS ON SCREEN. The list describes the front window only. Asked what they can see, or \
 about several windows at once, look at a screenshot ({screenshot}) first.

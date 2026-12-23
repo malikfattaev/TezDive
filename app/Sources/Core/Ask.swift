@@ -1,6 +1,7 @@
 import Foundation
 
-/// What TezDive asks about before doing it. All of them to begin with; the user turns them off.
+/// What TezDive asks about before doing it. To begin with it sends by itself, and asks about what
+/// can't be taken back; the user changes that.
 enum Ask: String, CaseIterable {
     case send, delete, pay
 
@@ -15,7 +16,7 @@ enum Ask: String, CaseIterable {
     private var key: String { "dontAsk.\(rawValue)" }
 
     var isOn: Bool {
-        get { !UserDefaults.standard.bool(forKey: key) }
+        get { UserDefaults.standard.object(forKey: key) == nil ? self != .send : !UserDefaults.standard.bool(forKey: key) }
         nonmutating set { UserDefaults.standard.set(!newValue, forKey: key) }
     }
 
