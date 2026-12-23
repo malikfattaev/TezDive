@@ -14,7 +14,7 @@ final class Core {
     }
 
     private var process: Process?
-    private var restarting = false
+    private var restarting: Bool?  // whether to listen after it
     private var input: FileHandle?
     private var buffer = Data()
     private let logURL: URL
@@ -98,8 +98,8 @@ final class Core {
                 guard let self else { return }
                 self.process = nil
                 self.buffer.removeAll()
-                if self.restarting {
-                    self.restarting = false
+                if let listening = self.restarting {
+                    self.restarting = nil
                     if self.start(listening: listening) == nil { return }
                 }
                 self.onExit?()
@@ -129,14 +129,14 @@ final class Core {
     }
 
     /// Stop and start again with the settings and the key as they are now.
-    func restart() {
+    func restart(listening: Bool) {
         guard isRunning else { return }
         stop()
-        restarting = true
+        restarting = listening
     }
 
     func stop() {
-        restarting = false
+        restarting = nil
         guard let p = process, p.isRunning else { return }
         send("quit")
         DispatchQueue.global().asyncAfter(deadline: .now() + 4) { if p.isRunning { p.terminate() } }

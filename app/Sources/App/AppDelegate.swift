@@ -9,6 +9,7 @@ import AppKit
     private var hotKey: HotKey?
 
     private var state = "stopped"  // the core's own word, or: starting, stopped
+    private var willListen = false  // once it has started
     private var step = ""          // what it is doing now
     private var trouble: String?   // why it can't go on; cleared when it can
 
@@ -19,7 +20,7 @@ import AppKit
         core.onExit = { [weak self] in MainActor.assumeIsolated { self?.coreStopped() } }
         model.onToggle = { [weak self] in self?.toggle() }
         model.onReady = { [weak self] in self?.begin() }
-        model.onAskChanged = { [weak self] in self?.core.restart() }
+        model.onAskChanged = { [weak self] in self?.restartCore() }
         model.onOpenLog = { [weak self] in self.map { _ = NSWorkspace.shared.open(URL(fileURLWithPath: $0.core.logPath)) } }
         model.onCheck = { [weak self] in
             guard let self else { return }
@@ -33,7 +34,7 @@ import AppKit
             button.sendAction(on: [.leftMouseDown, .rightMouseDown])
         }
         render()
-        if isReady { startCore(listening: true) } else { showPanelWhenIconIsThere() }
+        if isReady { startCore(listening: false) } else { showPanelWhenIconIsThere() }
     }
 
     func applicationWillTerminate(_ notification: Notification) { core.stop() }
@@ -55,7 +56,7 @@ import AppKit
     private var isReady: Bool { Keychain.get() != nil && Permission.allGranted }
 
     private func begin() {
-        if core.isRunning { core.restart() } else { startCore(listening: true) }
+        if core.isRunning { restartCore() } else { startCore(listening: false) }
     }
 
     /// Never seen for a menu-bar app, but without it ⌘V would not paste a key into the field.
@@ -114,7 +115,7 @@ import AppKit
     }
 
     private func render() {
-        model.isListening = isOn || state == "starting"
+        model.isListening = isOn || state == "starting" && willListen
         model.isStarting = state == "starting"
         model.status = trouble != nil || step != "" && state != "listening" || ["starting", "confirm"].contains(state) ? status : ""
         show(glyph)
@@ -125,7 +126,6 @@ import AppKit
     // MARK: the core
 
     private func handle(_ m: Core.Message) {
-        if m.type == "quit" { return NSApp.terminate(nil) }  // the stop in the flower on the screen
         if m.type == "state" {
             (state, step) = (m.state, m.text)
             if ["listening", "working"].contains(m.state) { trouble = nil }
@@ -137,10 +137,13 @@ import AppKit
     }
 
     private func startCore(listening: Bool) {
-        (state, step, trouble) = ("starting", "", nil)
+        (state, step, trouble, willListen) = ("starting", "", nil, listening)
         if let problem = core.start(listening: listening) { (state, trouble) = ("stopped", problem) }
         render()
     }
+
+    /// With new settings, and listening only if it was.
+    private func restartCore() { core.restart(listening: isOn) }
 
     private func coreStopped() {
         if state != "stopped" { (state, trouble) = ("stopped", trouble ?? "Остановился: смотри журнал") }
