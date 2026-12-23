@@ -73,8 +73,8 @@ class LiveMode:
 
     async def run(self, *, start_on: bool = True) -> None:
         """Run until cancelled."""
+        hot = self.bus.subscribe(HotkeyPressed)  # first: play may be pressed while the rest is starting
         await self.agent.start()
-        hot = self.bus.subscribe(HotkeyPressed)
         heard = self.bus.subscribe(SpeechPartial, SpeechFinal)
         log_q = self.bus.subscribe(TaskStatus, AgentSaid, ActionStarted)
         timing = self.bus.subscribe(SpeechFinal, ActionStarted)

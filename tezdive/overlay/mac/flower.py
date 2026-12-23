@@ -1,6 +1,6 @@
-"""TezDive's sign at the bottom right of the screen: six round petals of glass and a stop in the
-middle. Grey while it waits, blue while it hears somebody, green while it works; pressing the
-stop quits TezDive. The app draws the same shape in app/Sources/App/Flower.swift.
+"""TezDive's sign at the bottom right of the screen: six round petals of glass and a button in the
+middle: play while it does not listen, pause while it does. Grey while it waits, blue while it hears
+somebody, green while it works. The app draws the same petals in app/Sources/App/Flower.swift.
 
 Everything that moves is a Core Animation the window server runs, and nothing moves while it
 waits."""
@@ -21,6 +21,9 @@ from .draw import _Button, col, moving, panel
 
 PETALS, REACH, FILLET = 6, 0.58, 0.12
 STOP, STOP_CORNER = 0.50, 0.15
+PLAY, PLAY_CORNER = 0.27, 0.06  # from the middle to the triangle's corners, before they are rounded
+BAR_W, BAR_H, BAR_APART = 0.16, 0.50, 0.28  # the pause; apart: from middle to middle
+WHITE = 0.96
 ROOM = 34.0  # round the flower, for its light
 TURN_S = 9.0  # one turn while it works
 CALM_AFTER_S = 0.35  # it goes grey only when nothing follows: from hearing straight to working
@@ -93,8 +96,41 @@ def _stop(size: float, middle: float) -> Any:
     sq.setBounds_(Quartz.CGRectMake(0, 0, side, side))
     sq.setPosition_(Quartz.CGPointMake(middle, middle))
     sq.setCornerRadius_(STOP_CORNER * size / 2)
-    sq.setBackgroundColor_(col((1, 1, 1), 0.96))
+    sq.setBackgroundColor_(col((1, 1, 1), WHITE))
     return sq
+
+
+def _play(size: float, middle: float) -> Any:
+    r = size / 2
+    path = Quartz.CGPathCreateMutable()
+    for i in range(3):
+        a = i * 2 * math.pi / 3
+        go = Quartz.CGPathAddLineToPoint if i else Quartz.CGPathMoveToPoint
+        go(path, None, middle + math.cos(a) * PLAY * r, middle + math.sin(a) * PLAY * r)
+    Quartz.CGPathCloseSubpath(path)
+    return _white(path, 2 * middle, round_by=PLAY_CORNER * r)
+
+
+def _pause(size: float, middle: float) -> Any:
+    r = size / 2
+    w, h = BAR_W * r, BAR_H * r
+    path = Quartz.CGPathCreateMutable()
+    for side in (-1, 1):
+        x = middle + side * BAR_APART * r / 2 - w / 2
+        Quartz.CGPathAddRoundedRect(path, None, Quartz.CGRectMake(x, middle - h / 2, w, h), w * 0.4, w * 0.4)
+    return _white(path, 2 * middle)
+
+
+def _white(path: Any, full: float, *, round_by: float = 0.0) -> Any:
+    s = Quartz.CAShapeLayer.layer()
+    s.setFrame_(Quartz.CGRectMake(0, 0, full, full))
+    s.setPath_(path)
+    s.setFillColor_(col((1, 1, 1), 1))
+    if round_by:  # a line with round joins round it
+        s.setStrokeColor_(col((1, 1, 1), 1))
+        s.setLineWidth_(2 * round_by)
+        s.setLineJoin_(Quartz.kCALineJoinRound)
+    return s
 
 
 def sign(size: float, mood: str = "hearing") -> Any:
@@ -107,7 +143,7 @@ def sign(size: float, mood: str = "hearing") -> Any:
 
 
 class _Hand(_Button):
-    """The stop's own button: it also says when the mouse is over it."""
+    """The button in the middle: it also says when the mouse is over it."""
 
     on_hover: Any = None
 
@@ -133,7 +169,8 @@ class Flower:
         self.shown = False
         self.still = False  # Reduce Motion
         self.mood = "idle"
-        self.on_quit: Callable[[dict[str, Any]], None] = lambda _spec: None
+        self.listening = False
+        self.on_press: Callable[[], bool] = lambda: False  # True: the press counts
         self._token = 0
         self._turning = False
         self.win: Any = None
@@ -153,19 +190,20 @@ class Flower:
         b = _Hand.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, side, side))
         b.setTransparent_(True)
         b.setBordered_(False)
-        b.setTitle_("Выйти из TezDive")
-        b.setAccessibilityLabel_("Выйти из TezDive")
-        b.spec, b.on_press, b.on_hover = {"do": "quit"}, self._pressed, self._hover
+        b.setTitle_("Слушать")
+        b.setAccessibilityLabel_("Слушать")
+        b.on_press, b.on_hover = self._pressed, self._hover
         b.setTarget_(b)
         b.setAction_("pressed:")
         self.hand.contentView().addSubview_(b)
+        self.button = b
 
     # ------------------------------------------------------------ how it looks
     def _build(self) -> Any:
         full, mid = FLOWER + 2 * ROOM, FLOWER / 2 + ROOM
         root = Quartz.CALayer.layer()
         root.setFrame_(Quartz.CGRectMake(0, 0, full, full))
-        self.body = Quartz.CALayer.layer()  # all of it but the stop: it swells with the voice
+        self.body = Quartz.CALayer.layer()  # all of it but the button: it swells with the voice
         self.body.setFrame_(root.bounds())
         root.addSublayer_(self.body)
         shade = _shape(FLOWER, ROOM)
@@ -203,12 +241,35 @@ class Flower:
         rim.setLineWidth_(1.0)
         self.body.addSublayer_(rim)
         self.petals = [*turning, mask, rim]
-        self.square = _stop(FLOWER, mid)
-        self.square.setShadowOpacity_(0.22)
-        self.square.setShadowRadius_(3.0)
-        self.square.setShadowOffset_(Quartz.CGSizeMake(0, -1))
-        root.addSublayer_(self.square)
+        self.middle = Quartz.CALayer.layer()
+        self.middle.setFrame_(root.bounds())
+        self.middle.setOpacity_(WHITE)
+        self.middle.setShadowOpacity_(0.22)
+        self.middle.setShadowRadius_(3.0)
+        self.middle.setShadowOffset_(Quartz.CGSizeMake(0, -1))
+        self.play, self.pause = _play(FLOWER, mid), _pause(FLOWER, mid)
+        self.middle.addSublayer_(self.play)
+        self.middle.addSublayer_(self.pause)
+        self._show_button()
+        root.addSublayer_(self.middle)
         return root
+
+    def _show_button(self) -> None:
+        """One sign grows into the place of the other."""
+        for sign_, on in ((self.play, not self.listening), (self.pause, self.listening)):
+            s = 1.0 if on or self.still else 0.4
+            sign_.setOpacity_(1.0 if on else 0.0)
+            sign_.setTransform_(Quartz.CATransform3DMakeScale(s, s, 1))
+
+    def set_listening(self, on: bool) -> None:
+        with moving(0.2 if self.win is not None else 0, gently=True):
+            self.middle.setOpacity_(WHITE)  # (a press dims it until TezDive has answered)
+            if on == self.listening:
+                return
+            self.listening = on
+            self._show_button()
+        if self.win is not None:
+            self.button.setAccessibilityLabel_("Пауза" if on else "Слушать")
 
     def set_mood(self, mood: str) -> None:
         self._token += 1
@@ -307,39 +368,19 @@ class Flower:
         self.win.orderFrontRegardless()
         self.hand.orderFrontRegardless()
         self.hand.setIgnoresMouseEvents_(False)
-        self._grow(0.4, 1.0, 0.0, 1.0)
-
-    def hide(self) -> None:
-        if not self.shown:
-            return
-        self.shown = False
-        self.set_mood("idle")
-        if self.win is None:
-            return
-        self.hand.setIgnoresMouseEvents_(True)
-        self._grow(1.0, 0.4, 1.0, 0.0)
-        AppHelper.callLater(0.4, lambda: None if self.shown else (self.win.orderOut_(None), self.hand.orderOut_(None)))
-
-    def _grow(self, a: float, b: float, seen: float, then: float) -> None:
         with moving(0):
-            self.layer.setOpacity_(then)
-            self.layer.setTransform_(Quartz.CATransform3DMakeScale(b, b, 1) if not self.still else Quartz.CATransform3DIdentity)
+            self.layer.setOpacity_(1.0)
         fade = Quartz.CABasicAnimation.animationWithKeyPath_("opacity")
-        fade.setFromValue_(seen)
+        fade.setFromValue_(0.0)
         fade.setDuration_(0.25)
         self.layer.addAnimation_forKey_(fade, "fade")
         if self.still:
             return
-        if b > a:
-            grow = Quartz.CASpringAnimation.animationWithKeyPath_("transform.scale")
-            grow.setDamping_(16.0)
-            grow.setStiffness_(210.0)
-            grow.setDuration_(grow.settlingDuration())
-        else:
-            grow = Quartz.CABasicAnimation.animationWithKeyPath_("transform.scale")
-            grow.setDuration_(0.28)
-            grow.setTimingFunction_(Quartz.CAMediaTimingFunction.functionWithName_("easeIn"))
-        grow.setFromValue_(a)
+        grow = Quartz.CASpringAnimation.animationWithKeyPath_("transform.scale")
+        grow.setDamping_(16.0)
+        grow.setStiffness_(210.0)
+        grow.setDuration_(grow.settlingDuration())
+        grow.setFromValue_(0.4)
         self.layer.addAnimation_forKey_(grow, "grow")
 
     def step_aside(self, seconds: float) -> None:
@@ -371,7 +412,9 @@ class Flower:
     def _hover(self, on: bool) -> None:
         s = 1.16 if on and not self.still else 1.0
         with moving(0.25):
-            self.square.setTransform_(Quartz.CATransform3DMakeScale(s, s, 1))
+            self.middle.setTransform_(Quartz.CATransform3DMakeScale(s, s, 1))
 
-    def _pressed(self, b: Any) -> None:
-        self.on_quit(b.spec)
+    def _pressed(self, _button: Any) -> None:
+        if self.on_press():
+            with moving(0.1):
+                self.middle.setOpacity_(0.45)

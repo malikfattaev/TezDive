@@ -574,7 +574,7 @@ class Overlay:
         status = AppKit.NSStatusWindowLevel + 1  # over the menu bar, under open menus
         self.pill = Piece(self, status, "capsule")
         self.flower = Flower(status, share=self.share, look=look)
-        self.flower.on_quit = self._quit_pressed
+        self.flower.on_press = self._flower_pressed
         self.card = Piece(self, AppKit.NSPopUpMenuWindowLevel - 1, "card")
         self.card.on_press = self._pressed
 
@@ -775,14 +775,12 @@ class Overlay:
             self.flower.place(*at, self.h)
 
     def _draw_capsule(self) -> None:
-        """The flower while TezDive is on (or starting), and a short answer over it."""
+        """The flower, with play or pause in it, and a short answer over it."""
         msg = self.msg
         self.flower.still = self.still
         self._sit()
-        if self.on or msg.get("state") == "hello":
-            self.flower.show()
-        else:
-            self.flower.hide()
+        self.flower.set_listening(self.on)
+        self.flower.show()
         text = russian.say(style.short_answer(msg, fits=self._answer_fits(msg)))
         if not text:
             self.pill.hide(0.1 if self.still else 0.25)
@@ -808,11 +806,11 @@ class Overlay:
             self._watching = True
             AppHelper.callLater(0.1, self._watch)
 
-    def _quit_pressed(self, spec: dict[str, Any]) -> None:
+    def _flower_pressed(self) -> bool:
         if self._own_click():
-            return
-        self.flower.hide()
-        AppHelper.callLater(0.3, emit, {"t": "click", "do": "quit", "value": "", "ref": ""})  # (once it is seen to go)
+            return False
+        emit({"t": "click", "do": "toggle", "value": "", "ref": ""})
+        return True
 
     # ------------------------------------------------------------ the card
     def _draw_card(self, same: bool) -> None:
@@ -1142,7 +1140,7 @@ class Overlay:
     # ------------------------------------------------------------ buttons
     @staticmethod
     def _own_click() -> bool:
-        """TezDive's own click must never answer TezDive's question, or quit it."""
+        """TezDive's own click must never answer TezDive's question, or pause it."""
         ev = AppKit.NSApp.currentEvent()
         cg = ev.CGEvent() if ev is not None and ev.type() in (1, 2) else None
         return cg is not None and Quartz.CGEventGetIntegerValueField(cg, MARKER_FIELD) == MARKER

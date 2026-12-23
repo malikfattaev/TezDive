@@ -36,7 +36,7 @@ Messages (one JSON object per line to the helper):
     {"t": "quit"}
 
 The helper sends back {"t": "hotkey"} when the live-mode hotkey is pressed, {"t": "click", "do",
-"value", "ref"} when a button of the strip is (do "quit": the flower's stop; "go_now",
+"value", "ref"} when a button of the strip is (do "toggle": the flower's play and pause; "go_now",
 "cancel", "resume": a countdown's buttons, ref = its task), {"t": "hands_off", "n"} when the buttons are gone,
 {"t": "canvas", "event": "ok" | "error", "name", "message"} after canvas content has run, and
 {"t": "signal", "name", "data", "state", "widget"} when a canvas page calls TezDive.signal().

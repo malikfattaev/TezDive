@@ -433,11 +433,11 @@ def test_a_countdown_goes_when_its_task_ends_and_when_tezdive_is_off():
     assert sink.strip["state"] in ("off", "none")
 
 
-async def test_the_flowers_stop_and_the_countdown_buttons_come_back_as_clicks():
+async def test_the_flowers_button_and_the_countdown_buttons_come_back_as_clicks():
     import sys
 
     helper = ("import sys, json\n"
-              "print(json.dumps({'t':'click','do':'quit'}), flush=True)\n"
+              "print(json.dumps({'t':'click','do':'toggle'}), flush=True)\n"
               "print(json.dumps({'t':'click','do':'go_now','ref':'t1'}), flush=True)\n"
               "for l in sys.stdin:\n    if json.loads(l)['t'] == 'quit': break\n")
     bus = EventBus()
@@ -445,7 +445,7 @@ async def test_the_flowers_stop_and_the_countdown_buttons_come_back_as_clicks():
     proc = OverlayProcess(bus, argv=[sys.executable, "-c", helper])
     await proc.start()
     try:
-        assert (await asyncio.wait_for(clicks.get(), 5)).do == "quit"
+        assert (await asyncio.wait_for(clicks.get(), 5)).do == "toggle"
         ev = await asyncio.wait_for(clicks.get(), 5)
         assert (ev.do, ev.ref) == ("go_now", "t1")
     finally:

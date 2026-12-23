@@ -37,6 +37,7 @@ DELETE_WHAT = ("Delete 6 files for good\nInvoice 0911.pdf, Invoice 0912.pdf, Inv
 
 # name -> (messages, what else: a dict of options)
 STATES: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {
+    "paused": ([{"state": "none", "on": False}], {}),
     "listening": ([{"state": "listening"}], {}),
     "hearing": ([{"state": "listening"}, {"t": "mood", "mood": "hearing"}], {}),
     "hello": ([{"state": "hello", "text": "I'm listening. Just talk."}], {}),

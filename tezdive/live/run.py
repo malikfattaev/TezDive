@@ -247,17 +247,14 @@ async def _check(rt: LiveRuntime) -> None:
             rt.agent.bus.publish(AgentSaid(summary))
 
 
-async def _quit_button(rt: LiveRuntime, stop: asyncio.Event, *, control: bool) -> None:
-    """The stop in the flower on the screen ends TezDive, and the app that started us with it."""
-    from ..core.events import StripClicked
+async def _flower_button(bus: Any) -> None:
+    """Play and pause in the flower on the screen turn listening on and off."""
+    from ..core.events import HotkeyPressed, StripClicked
 
-    q = rt.agent.bus.subscribe(StripClicked)
-    while (await q.get()).do != "quit":
-        pass
-    if control:
-        sys.stdout.write(json.dumps({"t": "quit"}) + "\n")
-        sys.stdout.flush()
-    stop.set()
+    q = bus.subscribe(StripClicked)
+    while True:
+        if (await q.get()).do == "toggle":
+            bus.publish(HotkeyPressed("toggle"))
 
 
 async def _report(rt: LiveRuntime) -> None:
@@ -348,7 +345,7 @@ async def run_live(*, start_on: bool = True, control: bool = False, **kwargs: An
     rt = await build_live(on_line=line, **kwargs)
     line("double-tap Right Option to turn listening on or off; Ctrl-C to quit")
     stop = asyncio.Event()
-    side = [asyncio.create_task(_quit_button(rt, stop, control=control))]
+    side = [asyncio.create_task(_flower_button(rt.agent.bus))]
     if control:
         side += [asyncio.create_task(_control(rt, stop)), asyncio.create_task(_report(rt))]
     main = asyncio.create_task(rt.mode.run(start_on=start_on))
