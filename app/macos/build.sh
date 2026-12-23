@@ -9,8 +9,8 @@
 #   app/macos/build.sh --release      # for other Macs: Python and TezDive are inside the app, which
 #                                     # is left in app/macos/build/release/TezDive.app (not installed)
 #
-# Signed with your "Developer ID Application" certificate when there is one, so macOS keeps the
-# permissions across rebuilds; otherwise ad-hoc signed (permissions must be granted again after
+# Signed with your "Developer ID Application" or "Apple Development" certificate when there is one, so
+# macOS keeps the permissions across rebuilds; otherwise ad-hoc signed (permissions must be granted again after
 # each rebuild). A release is also signed for notarization: hardened runtime and time stamp.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -72,8 +72,8 @@ cat > "$STAGE/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSMicrophoneUsageDescription</key><string>TezDive listens for what you ask it to do while listening is turned on.</string>
-  <key>NSSpeechRecognitionUsageDescription</key><string>TezDive turns what you say into text while listening is turned on.</string>
+  <key>NSMicrophoneUsageDescription</key><string>TezDive слушает, что тебе нужно сделать, пока он включён.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>TezDive превращает твою речь в текст прямо на этом Маке.</string>
   $EXTRA
 </dict>
 </plist>
@@ -81,7 +81,12 @@ PLIST
 plutil -lint -s "$STAGE/Contents/Info.plist"
 [ $RELEASE = 0 ] || "$HERE/bundle-python.sh" "$STAGE/Contents/Resources/python"
 
-IDENTITY="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)"
+KIND="Developer ID Application"
+IDENTITY="$(security find-identity -v -p codesigning | sed -n "s/.*\"\($KIND: [^\"]*\)\".*/\1/p" | head -1)"
+if [ $RELEASE = 0 ] && [ -z "$IDENTITY" ]; then  # good enough for this Mac, and keeps the permissions too
+  KIND="Apple Development"
+  IDENTITY="$(security find-identity -v -p codesigning | sed -n "s/.*\"\($KIND: [^\"]*\)\".*/\1/p" | head -1)"
+fi
 SIGN=(codesign --force --sign "${IDENTITY:--}")
 ENTITLED=()
 if [ $RELEASE = 1 ] && [ -n "$IDENTITY" ]; then
@@ -103,7 +108,7 @@ for exe in "${HELPERS[@]}"; do
 done
 "${SIGN[@]}" ${ENTITLED[@]+"${ENTITLED[@]}"} --identifier "$BUNDLE_ID" "$STAGE"
 codesign --verify --deep --strict "$STAGE"
-if [ -n "$IDENTITY" ]; then echo "signed with: Developer ID Application"; else echo "ad-hoc signed (no Developer ID certificate found)"; fi
+if [ -n "$IDENTITY" ]; then echo "signed with: $KIND"; else echo "ad-hoc signed (no certificate found)"; fi
 
 if [ $INSTALL = 0 ]; then echo "built: $STAGE ($(du -sh "$STAGE" | cut -f1 | tr -d ' '))"; exit 0; fi
 if pgrep -xq TezDive; then osascript -e 'tell application id "'"$BUNDLE_ID"'" to quit' >/dev/null 2>&1 || pkill -x TezDive || true; sleep 1; fi
