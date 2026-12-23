@@ -41,20 +41,34 @@ def is_digital_silence(pcm: bytes) -> bool:
     return len(pcm) > 0 and not any(pcm)
 
 
-async def mic_problem(seconds: float = 0.6) -> str | None:
-    """Record a moment from the default microphone; return what is wrong, or None."""
-    def record() -> bytes:
+async def mic_problem(patience_s: float = 4.0) -> str | None:
+    """Open the default microphone and wait for its first sound (even a quiet room is never all
+    zeros); return what is wrong, or None. A microphone that has just been opened may give zeros for
+    a second or more: 0.6 s of them was taken for a blocked one at every start (23 Dec)."""
+    loop, sound = asyncio.get_running_loop(), asyncio.Event()
+
+    def heard(data: Any, _frames: int, _time: Any, _status: Any) -> None:
+        if not is_digital_silence(bytes(data)):
+            loop.call_soon_threadsafe(sound.set)
+
+    def listen() -> Any:
         import sounddevice as sd
 
-        data = sd.rec(int(seconds * 16000), samplerate=16000, channels=1, dtype="int16")
-        sd.wait()
-        return bytes(data)
+        stream = sd.RawInputStream(samplerate=16000, channels=1, dtype="int16", blocksize=480, callback=heard)
+        stream.start()
+        return stream
 
     try:
-        pcm = await asyncio.to_thread(record)
+        stream = await asyncio.to_thread(listen)
     except Exception as e:  # noqa: BLE001 - no device, PortAudio missing, ...
         return f"the microphone could not be opened: {type(e).__name__}: {e}"
-    return SILENT_MIC if is_digital_silence(pcm) else None
+    try:
+        await asyncio.wait_for(sound.wait(), patience_s)
+        return None
+    except TimeoutError:
+        return SILENT_MIC
+    finally:
+        await asyncio.to_thread(stream.close)
 
 
 @dataclass
