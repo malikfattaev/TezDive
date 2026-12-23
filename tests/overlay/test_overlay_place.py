@@ -1,45 +1,16 @@
 """Where the capsule, the cards and the countdown go, and which words stay in the capsule."""
 
-import pytest
 
 from tezdive.overlay.place import (
     blockers,
     choose_home,
-    desktop_only,
     homes,
     label_place,
-    menu_bar,
     ring,
 )
 
 SCREEN = 1512.0
-NOTCH = (663.5, 848.5)  # a 14-inch MacBook Pro
 VISIBLE = (0.0, 33.0, SCREEN, 880.0)  # under the menu bar, above the Dock
-
-
-def test_the_capsule_sits_beside_the_camera_and_never_over_a_menu_or_a_status_item():
-    bar = menu_bar(SCREEN, NOTCH, 300.0, 1250.0)
-    assert (bar.mode, bar.x) == ("right", 856.5) and bar.right_room == pytest.approx(1234 - 856.5)
-    # Chrome's menus reach the camera: the right side has room all the same
-    assert menu_bar(SCREEN, NOTCH, 650.0, 1100.0).mode == "right"
-    # status items up to the camera on the right, menus short: one piece on the left
-    bar = menu_bar(SCREEN, NOTCH, 200.0, 900.0)
-    assert (bar.mode, bar.x) == ("left", 216.0)
-    assert menu_bar(SCREEN, NOTCH, 650.0, 900.0).mode == "drop"
-
-
-def test_it_drops_below_only_with_nothing_but_desktop_there_or_without_a_menu_bar():
-    assert menu_bar(SCREEN, NOTCH, 300.0, 1250.0, desktop_under_camera=True).mode == "float"
-    assert menu_bar(SCREEN, None, 300.0, 1250.0, menu_bar_shown=False).mode == "drop"
-    under = (546.0, 33.0, 420.0, 110.0)
-    assert desktop_only(under, [(0, 600, 800, 300)])
-    assert not desktop_only(under, [(100, 40, 600, 500)])
-
-
-def test_without_a_notch_it_is_one_piece_in_the_middle_of_the_free_gap():
-    bar = menu_bar(1440.0, None, 400.0, 1100.0)
-    assert bar.mode == "middle" and bar.x == pytest.approx((416 + 1084) / 2) and bar.right_room == pytest.approx(668)
-    assert menu_bar(1440.0, None, 900.0, 1000.0).mode == "drop"
 
 
 def test_cards_go_to_the_sill_first_and_keep_off_tezdives_things_the_mouse_and_faces():

@@ -1,7 +1,5 @@
 """Where the overlay's pieces go. Plain sums, top-left origin, points.
 
-- `menu_bar`: the capsule inside the menu-bar height beside the camera, never over an app menu
-  or a status item; one piece when only one side has room; the drop when neither has.
 - `homes` and `choose_home`: a free place for a card, off TezDive's own things, faces, the mouse
   and the bottom of a full-screen video; the home of the last card is kept for 30 s.
 - `ring` and `label_place`: the countdown on the real button and the label beside it.
@@ -15,54 +13,6 @@ Box = tuple[float, float, float, float]  # x, y, w, h
 
 CLEAR = 24.0  # a card grown by this much on every side must touch nothing
 STICKY_S = 30.0  # the next card goes to the last card's home within this long
-BESIDE_MIN, ONE_MIN, NO_NOTCH_MIN = 140.0, 280.0, 120.0
-EDGE = 16.0  # kept from the app menus and the status items
-
-
-# ------------------------------------------------------------ the capsule in the menu bar
-@dataclass
-class Bar:
-    """Where the capsule goes. mode: right | left (of the camera) | middle (no notch: one piece in the free gap) | drop
-    (no room in the menu bar: below it) | float (nothing but desktop under the camera).
-    `left_room` / `right_room`: the widest each part may be; `x`: the left edge of a one-piece
-    capsule's room (or the middle of the gap for `middle`, the centre for drop and float)."""
-
-    mode: str
-    left_room: float = 0.0
-    right_room: float = 0.0
-    x: float = 0.0
-
-
-def menu_bar(screen_w: float, notch: tuple[float, float] | None, menus_right: float | None,
-             status_left: float | None, *, menu_bar_shown: bool = True,
-             desktop_under_camera: bool = False) -> Bar:
-    """`notch`: the camera housing's left and right edges; `menus_right`: the right end of the
-    front app's last menu; `status_left`: the left end of the first status item (None: not known
-    yet, then the screen's quarter is assumed)."""
-    menus = menus_right if menus_right is not None else 0.0
-    status = status_left if status_left is not None else screen_w * 0.75
-    if not menu_bar_shown:
-        return Bar("drop", x=(sum(notch) / 2) if notch else screen_w / 2)
-    if notch is not None:
-        left, right = notch
-        if desktop_under_camera:
-            return Bar("float", x=(left + right) / 2)
-        room_left = (left - 8.0) - (menus + EDGE)
-        room_right = (status - EDGE) - (right + 8.0)
-        if room_right >= BESIDE_MIN:
-            return Bar("right", right_room=room_right, x=right + 8.0)
-        if room_left >= ONE_MIN:
-            return Bar("left", left_room=room_left, x=menus + EDGE)
-        return Bar("drop", x=(left + right) / 2)
-    gap_l, gap_r = menus + EDGE, status - EDGE
-    if gap_r - gap_l < NO_NOTCH_MIN:
-        return Bar("drop", x=screen_w / 2)
-    return Bar("middle", right_room=gap_r - gap_l, x=(gap_l + gap_r) / 2)
-
-
-def desktop_only(area: Box, windows: list[Box]) -> bool:
-    """Nothing but desktop in `area` (the 420 x 110 under the camera)."""
-    return not any(_touch(area, w, 0.0) for w in windows)
 
 
 # ------------------------------------------------------------ cards
@@ -79,7 +29,7 @@ def _overlap(a: Box, b: Box, grow: float) -> float:
     return max(0.0, w) * max(0.0, h)
 
 
-def homes(w: float, h: float, visible: Box, menu_bottom: float, *, window: Box | None = None,
+def homes(w: float, h: float, visible: Box, capsule_bottom: float, *, window: Box | None = None,
           bars: list[float] | None = None) -> list[tuple[str, Box]]:
     """The homes in order: sill, top, bottom right, bottom left, top right, top left. `visible`:
     the screen without the menu bar and the Dock; `window` and `bars`: the front window and the
@@ -87,7 +37,7 @@ def homes(w: float, h: float, visible: Box, menu_bottom: float, *, window: Box |
     vx, vy, vw, vh = visible
     cx = vx + (vw - w) / 2
     bottom = vy + vh - 16.0 - h
-    top = menu_bottom + 10.0
+    top = capsule_bottom + 10.0
     if window is not None and bars and window[0] <= cx and cx + w <= window[0] + window[2]:
         near = [b for b in bars if window[1] <= b <= window[1] + 160.0]
         if near:

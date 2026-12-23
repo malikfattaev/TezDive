@@ -83,11 +83,9 @@ REAR_SHIFT = (-3.2, -2.6)  # your pointer, outlined behind TezDive's
 REAR_FROM = 18.0  # the rear outline is drawn only for pointers this tall or taller
 SCREEN_POINTER = 28.0  # TezDive's pointer on the screen (its box, as the boards draw it)
 
-CAPSULE_H, CAPSULE_ORB, CAPSULE_STOP = 29.0, 23.0, 18.0
-NO_NOTCH_H, NO_NOTCH_ORB = 22.0, 18.0
-FLOAT_ORB, FLOAT_H, FLOAT_STOP = 34.0, 30.0, 20.0
-DROP_H = 30.0
-FROM_CAMERA = 8.0  # the capsules keep this far from the camera housing
+CAPSULE_H, CAPSULE_ORB, CAPSULE_STOP, CAPSULE_TEXT = 34.0, 26.0, 20.0, 14.0
+CAPSULE_MOST = 560.0  # its greatest width
+CAPSULE_GAP = 8.0  # under the menu bar, or the top edge when there is none
 CARD_RADIUS, HEADER_ORB = 18.0, 18.0
 WIDTHS = {"answer": 420.0, "question": 400.0, "yes": 380.0, "trouble": 380.0,
           "send": 340.0, "pay": 360.0, "delete": 380.0, "post": 340.0, "act": 340.0, "history": 440.0}

@@ -54,7 +54,7 @@ o.history_piece.hide()
 o.handle({"t": "strip", "on": False, "state": "off", "text": "Off.", "hold": 1.6})
 assert not o.on
 o._expire(o._token)  # the goodbye's time is up
-assert o.msg["state"] == "none" and not (o.right.shown or o.float_orb.shown)
+assert o.msg["state"] == "none" and not (o.pill.shown)
 print("ok")
 """
 

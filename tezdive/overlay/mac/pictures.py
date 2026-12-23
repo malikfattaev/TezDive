@@ -3,7 +3,7 @@ and nothing is read from it. `python -m tezdive.overlay.mac.pictures DIR [NAME .
 
 For each state and each of light and dark it writes `{light,dark}-{state}.png` (the whole
 screen, a stand-in desktop of a 14-inch MacBook Pro, 1 point = 1 pixel) and
-`{light,dark}-{state}-bar-2x.png` (the menu bar round the camera, twice the size, as the boards'
+`{light,dark}-{state}-bar-2x.png` (the capsule, twice the size, as the boards'
 detail) and `{light,dark}-{state}-2x.png` (cards, the ring, drawings: twice the size).
 Not in the pictures: the blur behind the glass (the tint is), motion, the canvas (a web view).
 """
@@ -94,24 +94,15 @@ STATES: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {
     "teaching": ([{"state": "step", "text": "Step 2 · your turn"},
                   {"t": "teach", "x": 600, "y": 300, "w": 66, "h": 30, "text": "Click Share. I'll wait.", "step": 2}],
                  {"window": "mail"}),
-    "float": ([{"state": "step", "text": "Opening Mail"}], {"room": {"desktop_under_camera": True}}),
-    "drop": ([{"state": "question", "text": "Какой Саша?", "ref": "t1", "choices": ["Саша Ким, работа", "Саша Ли"]}],
-             {"room": {"menus_right": 650.0, "status_left": 900.0}}),
     "no-notch": ([{"state": "step", "text": "Opening Mail"}],
-                 {"screen": "plain", "room": {"status_left": 1198.0}}),
+                 {"screen": "plain"}),
     "no-notch-full-screen": ([{"state": "step", "text": "Pressing →"}],
-                             {"screen": "plain", "room": {"status_left": 1198.0, "menu_bar_shown": False}}),
+                             {"screen": "plain", "room": {"menu_bar_shown": False}}),
 }
 
 
 FINDER = ["Finder", "File", "Edit", "View", "Go", "Window", "Help"]
 MAIL = ["Mail", "File", "Edit", "View", "Mailbox", "Message", "Format", "Window", "Help"]
-
-
-def menus_end(menus: list[str]) -> float:
-    from .draw import width_of
-
-    return 22.0 + sum(width_of(w, 13.5, 700 if i == 0 else 400) + 19 for i, w in enumerate(menus)) - 19
 
 
 def desktop(o: Overlay, dark: bool, window: str, menus: list[str]) -> Any:
@@ -167,7 +158,7 @@ def render(o: Overlay, back: Any, path: Path, box: tuple[float, float, float, fl
     Quartz.CGContextTranslateCTM(ctx, -x, -(o.h - y - h))
     back.renderInContext_(ctx)
     o.paper_root.renderInContext_(ctx)
-    for piece in (o.right, o.float_orb, o.card, o.history_piece):
+    for piece in (o.pill, o.card, o.history_piece):
         if piece.shown and piece.layer is not None:
             px, py, _pw, ph = piece.frame
             Quartz.CGContextSaveGState(ctx)
@@ -190,10 +181,6 @@ def detail(o: Overlay) -> tuple[float, float, float, float] | None:
         boxes.append(o._tag_box)
     if o.out:
         boxes.append((o.pos[0] - 10, o.pos[1] - 10, 40, 40))
-    if o.float_orb.shown:
-        boxes += [o.float_orb.frame, o.right.frame]
-    if o.bar.mode == "drop" and o.right.shown:
-        boxes.append(o.right.frame)
     if not boxes:
         return None
     x0 = max(0.0, min(b[0] for b in boxes) - 40)
@@ -204,11 +191,11 @@ def detail(o: Overlay) -> tuple[float, float, float, float] | None:
 
 
 def bar_box(o: Overlay) -> tuple[float, float, float, float]:
-    """The menu bar round the camera (or the middle of it), as the boards' detail."""
-    shown = [p.frame for p in (o.right,) if p.shown] or [((o.w - 400) / 2, 0.0, 400.0, o.menu_h)]
+    """The capsule and the menu bar above it."""
+    shown = [p.frame for p in (o.pill,) if p.shown] or [((o.w - 400) / 2, 0.0, 400.0, o.menu_h)]
     x0 = max(0.0, min(f[0] for f in shown) - 60)
     x1 = min(o.w, max(f[0] + f[2] for f in shown) + 60)
-    return (x0, 0.0, x1 - x0, o.menu_h + 14)
+    return (x0, 0.0, x1 - x0, o.menu_h + 54)
 
 
 def main(folder: str, names: list[str]) -> int:
@@ -224,8 +211,7 @@ def main(folder: str, names: list[str]) -> int:
             if opts.get("screen"):
                 look["screen"] = opts["screen"]
             menus = MAIL if opts.get("window") in ("mail", "send") or opts.get("menus") == "mail" else FINDER
-            room = {"menus_right": menus_end(menus), "status_left": o.w - 18 - 104 - 120, **(opts.get("room") or {})}
-            look["room"] = room
+            look["room"] = opts.get("room") or {}
             o.handle(look)
             for m in msgs:
                 o.handle({"t": "strip", "on": True, **m} if "t" not in m else m)

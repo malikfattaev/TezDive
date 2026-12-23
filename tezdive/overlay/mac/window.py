@@ -3,8 +3,7 @@ message per line on stdin (see bridge.py) and prints {"t": "hotkey"} on stdout w
 is tapped twice, and clicks on its buttons.
 
 What it draws, and where:
-- the capsule, inside the menu-bar height beside the camera (`place.menu_bar`); below the camera
-  only when nothing but desktop is there, or as the drop when the menu bar has no room;
+- the capsule, in the middle at the top of the screen, just under the menu bar;
 - cards (answers, questions, a yes, trouble, the countdown's label) at a free home, off tab bars,
   faces, tags, canvas widgets, the pointer and TezDive's target; the home is kept for 30 s. A card
   without buttons goes see-through under the mouse and lets clicks through; Esc closes it;
@@ -39,7 +38,7 @@ import Quartz
 from PyObjCTools import AppHelper
 
 from .. import russian, style
-from ..place import Bar, blockers, choose_home, homes, label_place, menu_bar, ring
+from ..place import blockers, choose_home, homes, label_place, ring
 from ..style import Capsule, Card
 from .draw import (
     DEAD_S,
@@ -61,7 +60,7 @@ from .draw import (
     width_of,
     wrap,
 )
-from .room import MenuRoom, Room
+from .room import Room, ScreenRoom
 
 RIGHT_OPTION_KEYCODE = 61
 ESC_KEYCODE = 53
@@ -508,6 +507,18 @@ class Piece:
             self.alpha = alpha
             self._alpha(alpha, seconds)
 
+    def step_aside(self, seconds: float) -> None:
+        """Out of the way of a click under it, and back."""
+        self.set_alpha(0.0, 0.12)
+        if self.win is not None:
+            self.win.setIgnoresMouseEvents_(True)
+
+        def back() -> None:
+            self.set_alpha(1.0, 0.2)
+            if self.win is not None and self.shown:
+                self.win.setIgnoresMouseEvents_(not self.buttons)
+        AppHelper.callLater(seconds, back)
+
     def _alpha(self, alpha: float, seconds: float) -> None:
         if seconds > 0:
             AppKit.NSAnimationContext.beginGrouping()
@@ -564,15 +575,13 @@ class Overlay:
         self._tag_box: tuple[float, float, float, float] | None = None
 
         status = AppKit.NSStatusWindowLevel + 1  # over the menu bar, under open menus
-        self.right = Piece(self, status, "right")
-        self.float_orb = Piece(self, status, "orb")
+        self.pill = Piece(self, status, "capsule")
         self.card = Piece(self, AppKit.NSPopUpMenuWindowLevel - 1, "card")
         self.history_piece = Piece(self, AppKit.NSPopUpMenuWindowLevel - 1, "history")
         self.card.on_press = self._pressed
-        self.right.on_press = self._pressed
+        self.pill.on_press = self._pressed
 
         self.msg: dict[str, Any] = {"state": "none"}
-        self.bar = Bar("split")
         self.cap = Capsule()
         self.card_spec: Card | None = None
         self.history: list[str] = []
@@ -591,8 +600,8 @@ class Overlay:
         self._watching = False
         self._held = 0.0  # seconds a light card's clock was stopped by the mouse
         self._number: Any = None
-        self.room = MenuRoom(self.w, self.h, self._camera_area()) if not look else None
-        self._fake_room = Room(menus_right=420.0, status_left=1250.0)
+        self.room = ScreenRoom(self.w, self.h) if not look else None
+        self._fake_room = Room()
         self._looks()
         self._draw_buddy()
         if not look:
@@ -623,12 +632,6 @@ class Overlay:
             self.notch = (left.origin.x + left.size.width, right.origin.x)
             self.menu_h = max(self.menu_h, screen.safeAreaInsets().top)
         self.visible = (vf.origin.x, self.h - (vf.origin.y + vf.size.height), vf.size.width, vf.size.height)
-
-    def _camera_area(self) -> tuple[float, float, float, float] | None:
-        if self.notch is None:
-            return None
-        mid = sum(self.notch) / 2
-        return (mid - 210.0, self.menu_h, 420.0, 110.0)
 
     def _full_window(self, level: int, *, capturable: bool) -> Any:
         if self.look:
@@ -698,7 +701,7 @@ class Overlay:
             self.teach_off()
         elif t == "hands_off":
             self.card.hands_off()
-            self.right.hands_off()
+            self.pill.hands_off()
             emit({"t": "hands_off", "n": msg.get("n")})
         elif t == "look":
             self._forced.update({k: v for k, v in msg.items() if k not in ("t", "screen", "room")})
@@ -768,44 +771,30 @@ class Overlay:
         self._draw_card(False)
 
     # ------------------------------------------------------------ the capsule
-    def _answer_fits(self, msg: dict[str, Any], bar: Bar) -> bool:
+    def _answer_fits(self, msg: dict[str, Any]) -> bool:
         text = " ".join(str(msg.get("text") or "").split())
-        room = bar.right_room if bar.mode in ("right", "middle") else 380.0
-        return width_of(text, 13, 500) + 3 + 23 + 8 + 14 <= min(room, 380.0)
+        return width_of(text, style.CAPSULE_TEXT, 500) + 28 <= style.CAPSULE_MOST
+
+    def _capsule_top(self) -> float:
+        room = self._room()
+        full = room.fullscreen is not None and self.notch is None  # (a camera keeps its strip free)
+        return (self.menu_h if room.menu_bar_shown and not full else 0.0) + style.CAPSULE_GAP
 
     def _draw_capsule(self) -> None:
-        msg, room = self.msg, self._room()
-        bar = menu_bar(self.w, self.notch, room.menus_right, room.status_left, menu_bar_shown=room.menu_bar_shown, desktop_under_camera=room.desktop_under_camera)
-        if room.fullscreen is not None and self.notch is None:
-            bar = Bar("drop", x=self.w / 2)
-        self.bar = bar
-        fits = self._answer_fits(msg, bar) if msg.get("state") == "answer" else True
-        cap = russian.capsule(style.capsule(msg, answer_fits=fits))
-        self.cap = cap
+        msg = self.msg
+        fits = self._answer_fits(msg) if msg.get("state") == "answer" else True
+        self.cap = cap = russian.capsule(style.capsule(msg, answer_fits=fits))
         if cap.empty or not self.on and msg.get("state") == "none":
-            for p in (self.right, self.float_orb):
-                p.hide(0.1 if self.still else 0.2)
+            self.pill.hide(0.1 if self.still else 0.2)
             return
-        if bar.mode in ("right", "left"):
-            self._capsule_one(cap, min(bar.right_room if bar.mode == "right" else bar.left_room, 380.0),
-                              style.CAPSULE_H, style.CAPSULE_ORB, style.CAPSULE_STOP, 13.0,
-                              at=bar.x if bar.mode == "right" else None,
-                              right_end=self.notch[0] - style.FROM_CAMERA if bar.mode == "left" else None)
-            self.float_orb.hide()
-        elif bar.mode == "middle":
-            self._capsule_one(cap, min(bar.right_room, 560.0), style.NO_NOTCH_H, style.NO_NOTCH_ORB, 16.0, 12.5,
-                              centre=bar.x, top=max(1.0, (self.menu_h - style.NO_NOTCH_H) / 2))
-            self.float_orb.hide()
-        elif bar.mode == "float":
-            self._capsule_float(cap, bar.x)
-        else:  # the drop: below the menu bar (or the top edge)
-            top = (self.menu_h if room.menu_bar_shown else 0.0) + 6.0
-            self._capsule_one(cap, 560.0, style.DROP_H, 24.0, style.CAPSULE_STOP, 13.0, centre=bar.x, top=top)
-            self.float_orb.hide()
+        sheet = Sheet(self.scale)
+        w, h, stop = self._capsule_sheet(cap, sheet)
+        self._put_pill(sheet, w, h, (self.w - w) / 2, self._capsule_top(), self._stop_button(stop))
 
-    def _capsule_sheet(self, cap: Capsule, room: float, h: float, orb_size: float, stop: float, size: float,
-                       sheet: Sheet) -> tuple[float, tuple[float, float, float, float] | None]:
-        """The orb, the step and the stop. Returns (width, stop button rect)."""
+    def _capsule_sheet(self, cap: Capsule, sheet: Sheet) -> tuple[float, float, tuple[float, float, float, float] | None]:
+        """The orb, the step and the stop. Returns (width, height, stop button rect)."""
+        room, h, size = style.CAPSULE_MOST, style.CAPSULE_H, style.CAPSULE_TEXT
+        orb_size, stop = style.CAPSULE_ORB, style.CAPSULE_STOP
         x = 0.0
         c, mid = self.c, h / 2
         pad = (h - orb_size) / 2
@@ -820,7 +809,7 @@ class Overlay:
             sheet.add(o, x + pad, mid - orb_size / 2)
             x += pad + orb_size
             if not cap.text:
-                return x + pad, None
+                return x + pad, h, None
             x += 8.0
         else:
             x += 14.0
@@ -839,20 +828,18 @@ class Overlay:
             x += stop + 6.0
         else:
             x += 14.0 if cap.text else 0.0
-        return x, rect
+        return x, h, rect
 
-    def _put_piece(self, piece: Piece, sheet: Sheet, w: float, h: float, x: float, y: float,
-                   buttons: list[Any] | None = None, *, glass_on: bool = True) -> None:
-        content = Sheet(self.scale)
-        if glass_on:
-            content.add(glass(w, h, h / 2, self.c), 0, 0, w, h)
+    def _put_pill(self, sheet: Sheet, w: float, h: float, x: float, y: float, buttons: list[Any]) -> None:
+        piece, content = self.pill, Sheet(self.scale)
+        content.add(glass(w, h, h / 2, self.c), 0, 0, w, h)
         layer = content.layer(w, h)
         inner = sheet.layer(w, h)
         inner.setFrame_(Quartz.CGRectMake(0, 0, w, h))
         layer.addSublayer_(inner)
         was = piece.shown
         moved = piece.frame[:2] != (x, y)
-        piece.set(layer, w, h, h / 2, blur=glass_on, buttons=buttons)
+        piece.set(layer, w, h, h / 2, buttons=buttons)
         piece.place(x, y, 0.18 if was and moved else 0.0)
         piece.show(1.0, 0.1 if self.still else 0.2)
 
@@ -861,39 +848,10 @@ class Overlay:
             return []
         return [({"label": "Остановить", "do": "stop"}, rect)]
 
-    def _capsule_one(self, cap: Capsule, room: float, h: float, orb_size: float, stop: float, size: float, *,
-                     at: float | None = None, right_end: float | None = None, centre: float | None = None,
-                     top: float | None = None) -> None:
-        """The orb, the step and the stop."""
-        sheet = Sheet(self.scale)
-        w, rect = self._capsule_sheet(cap, room, h, orb_size, stop, size, sheet)
-        y = top if top is not None else max(1.0, (self.menu_h - h) / 2)
-        if at is not None:
-            left = at
-        elif right_end is not None:
-            left = right_end - w
-        else:
-            left = (centre if centre is not None else self.w / 2) - w / 2
-        self._put_piece(self.right, sheet, w, h, left, y, self._stop_button(rect))
-
-    def _capsule_float(self, cap: Capsule, centre: float) -> None:
-        """A's own look, only over bare desktop: the orb 8 below the camera, the capsule 6 under it."""
-        size = style.FLOAT_ORB
-        sheet = Sheet(self.scale)
-        sheet.add(orb(size, cap.glyph or "normal", self.c), 0, 0)
-        self._put_piece(self.float_orb, sheet, size, size, centre - size / 2, self.menu_h + 8.0, glass_on=False)
-        if not cap.text:
-            self.right.hide()
-            return
-        h = style.FLOAT_H
-        body = Capsule(text=cap.text, hint=cap.hint, stop=cap.stop)
-        self._capsule_one(body, 560.0, h, 0.0, style.FLOAT_STOP, 13.0, top=self.menu_h + 8.0 + size + 6.0,
-                          centre=centre)
-
     # ------------------------------------------------------------ the card
     def _draw_card(self, same: bool) -> None:
         msg = self.msg
-        fits = self._answer_fits(msg, self.bar) if msg.get("state") == "answer" else True
+        fits = self._answer_fits(msg) if msg.get("state") == "answer" else True
         spec = russian.card(style.card(msg, answer_fits=fits))
         key = (msg.get("state"), msg.get("ref"), msg.get("n"), msg.get("phase"))
         if spec is None or key == self._dismissed:
@@ -1046,7 +1004,7 @@ class Overlay:
             return x, y
         if not new and self.card.shown:
             return self.card.frame[:2]
-        options = homes(w, h, self.visible, self.menu_h, window=room.window, bars=room.bars)
+        options = homes(w, h, self.visible, self._capsule_top() + style.CAPSULE_H, window=room.window, bars=room.bars)
         mouse = self._mouse()
         block = blockers(things=self._things(avoid_also), faces=self._faces(), mouse=mouse,
                          fullscreen=room.fullscreen)
@@ -1074,11 +1032,9 @@ class Overlay:
                     self.card.show(1.0, 0.16)
                 AppHelper.callLater(0.12, back)
                 took = 0.12
-        for p in (self.right,):
-            if p.shown and y < self.menu_h + 4 and p.contains(x + w / 2, y + h / 2, 12):
-                p.set_alpha(0.0, 0.12)
-                AppHelper.callLater(1.0, p.set_alpha, 1.0, 0.2)
-                took = max(took, 0.12)
+        if self.pill.contains(x + w / 2, y + h / 2, 12):
+            self.pill.step_aside(1.0)
+            took = max(took, 0.12)
         return took
 
     # ------------------------------------------------------------ hover, Esc, history
@@ -1088,19 +1044,17 @@ class Overlay:
 
     def _watch(self) -> None:
         """Ten times a second while anything is up: see-through cards under the mouse, the
-        history after a rest on the capsule, the drop folding away from the pointer."""
+        history after a rest on the capsule."""
         now = time.monotonic()
-        busy = self.right.shown or self.card.shown or self.history_piece.shown or self.float_orb.shown
+        busy = self.pill.shown or self.card.shown or self.history_piece.shown
         if not busy:
             self._watching = False
             return
         spec = self.card_spec
         if self.card.shown and spec is not None and spec.light:
             self.card.set_alpha(0.12 if self._mouse_on(self.card) else 1.0, 0.12 if self._mouse_on(self.card) else 0.2)
-        on_capsule = any(self._mouse_on(p) for p in (self.right, self.float_orb))
-        if self.bar.mode == "drop" and self.right.shown:
-            self.right.set_alpha(0.0 if self._mouse_on(self.right, 20) else 1.0, 0.16)
-        elif on_capsule:
+        on_capsule = self._mouse_on(self.pill)
+        if on_capsule:
             if not self._rest_since:
                 self._rest_since = now
             if now - self._rest_since >= style.HISTORY_REST_S and not self.history_piece.shown and self.history:
@@ -1150,9 +1104,9 @@ class Overlay:
         inner_layer = sheet.layer(w, h)
         inner_layer.setFrame_(Quartz.CGRectMake(0, 0, w, h))
         layer.addSublayer_(inner_layer)
-        mid = sum(self.notch) / 2 if self.notch else self.w / 2
+        mid = self.w / 2
         self.history_piece.set(layer, w, h, style.CARD_RADIUS)
-        self.history_piece.place(mid - w / 2, self.menu_h + 8.0)
+        self.history_piece.place(mid - w / 2, self._capsule_top() + style.CAPSULE_H + 8.0)
         self.history_piece.show(1.0, 0.1 if self.still else 0.2)
         self._left_hist = time.monotonic()
 
@@ -1303,11 +1257,10 @@ class Overlay:
     # ------------------------------------------------------------ the second pointer
     def _seat_at(self) -> tuple[float, float]:
         """Where the pointer goes home: the orb in the capsule."""
-        p = self.float_orb if self.float_orb.shown else self.right
-        if p.shown:
-            x, y, _w, h = p.frame
+        if self.pill.shown:
+            x, y, _w, h = self.pill.frame
             return x + h / 2, y + h / 2
-        return ((self.notch[1] + 20) if self.notch else self.w / 2), self.menu_h / 2
+        return self.w / 2, self._capsule_top() + style.CAPSULE_H / 2
 
     def _draw_buddy(self) -> None:
         with moving(0):
