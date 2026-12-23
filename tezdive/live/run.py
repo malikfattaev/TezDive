@@ -8,7 +8,6 @@ import json
 import logging
 import os
 import re
-import signal
 import subprocess
 import sys
 import threading
@@ -210,13 +209,10 @@ def _stdin_lines() -> asyncio.Queue[str]:
 
 
 async def _control(rt: LiveRuntime, stop: asyncio.Event) -> None:
-    """Commands from the app that started us, one word per line on stdin: toggle, check, quit."""
+    """Commands from the app that started us, one word per line on stdin: toggle, quit."""
     from ..core.events import HotkeyPressed
 
     lines = _stdin_lines()
-    check: asyncio.Task[None] | None = None
-    # `kill -USR1` starts the check too: to compare two versions, somebody has to run it several times
-    asyncio.get_running_loop().add_signal_handler(signal.SIGUSR1, lines.put_nowait, "check")
     while True:
         raw = await lines.get()
         word = raw.strip().lower()
@@ -225,26 +221,6 @@ async def _control(rt: LiveRuntime, stop: asyncio.Event) -> None:
             return
         if word == "toggle":
             rt.agent.bus.publish(HotkeyPressed("toggle"))
-        if word == "check" and (check is None or check.done()):
-            check = asyncio.create_task(_check(rt))
-
-
-async def _check(rt: LiveRuntime) -> None:
-    """The check (see tezdive/bench), with listening off while it runs: it is not to hear the room."""
-    from ..bench import run
-    from ..core.events import AgentSaid
-
-    listening, summary = rt.mode.on, ""
-    await rt.mode.turn_off()
-    try:
-        summary = (await run(rt.agent, spend=os.environ.get("TEZDIVE_SPEND"))).summary()
-    except Exception:  # it is an extra: listening must come back whatever went wrong in it
-        log.exception("the check failed")
-    finally:
-        if listening:
-            await rt.mode.turn_on()
-        if summary:  # last: turning listening on clears what is shown
-            rt.agent.bus.publish(AgentSaid(summary))
 
 
 async def _flower_button(bus: Any) -> None:

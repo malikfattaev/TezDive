@@ -97,13 +97,7 @@ struct PanelView: View {
             .padding(.horizontal, 10).frame(height: 26)
             .background(Capsule().fill(.white.opacity(0.1)))
             if case .bad(let problem) = model.keyState { note(problem) }
-            if model.showsSettings {
-                HStack(spacing: 14) {
-                    Button("Открыть журнал", action: model.onOpenLog)
-                    Button("Проверка", action: model.onCheck)
-                }
-                .buttonStyle(WordButton()).padding(.top, 4)
-            }
+            if model.showsSettings { Button("Открыть журнал", action: model.onOpenLog).buttonStyle(WordButton()).padding(.top, 4) }
         }
         .padding(Style.inset)
     }
