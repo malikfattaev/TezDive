@@ -61,6 +61,19 @@ def cg_png(image: Any) -> bytes:
     return bytes(data)
 
 
+def cg_jpeg(image: Any, quality: float = 0.8) -> bytes:
+    """What the planner gets: a fifth of the size of a PNG, so it is sent that much sooner."""
+    Q = _quartz()
+    from Foundation import NSMutableData
+
+    data = NSMutableData.data()
+    dest = Q.CGImageDestinationCreateWithData(data, "public.jpeg", 1, None)
+    Q.CGImageDestinationAddImage(dest, image, {Q.kCGImageDestinationLossyCompressionQuality: quality})
+    if not Q.CGImageDestinationFinalize(dest):
+        raise RuntimeError("JPEG encoding failed")
+    return bytes(data)
+
+
 def main_display() -> tuple[int, float, float, int, int]:
     """(display id, width pt, height pt, width px, height px) of the main display."""
     Q = _quartz()
@@ -169,7 +182,7 @@ class SCKGrabber:
         fw, fh = int(Q.CGImageGetWidth(image)), int(Q.CGImageGetHeight(image))
         return Grab(width=fw, height=fh, points_width=pt_w,
                     thumb=cg_gray_thumbnail(image, self.thumb_size),
-                    encode=lambda: cg_png(image), taken_ms=taken, image=image)
+                    encode=lambda: cg_jpeg(image), taken_ms=taken, image=image)
 
 
 class LegacyGrabber:
@@ -196,7 +209,7 @@ class LegacyGrabber:
         small = cg_resize(image, w, h)
         return Grab(width=w, height=h, points_width=pt_w,
                     thumb=cg_gray_thumbnail(small, self.thumb_size),
-                    encode=lambda: cg_png(small), taken_ms=taken)
+                    encode=lambda: cg_jpeg(small), taken_ms=taken)
 
 
 class MacCapture:

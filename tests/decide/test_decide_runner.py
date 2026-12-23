@@ -362,13 +362,18 @@ async def test_described_target_without_pointer_or_not_found():
 
 async def test_screenshot_request_and_policy():
     planner = FakePlanner(["// screenshot\n", 'done "ok"'])
-    runner, _ = make(planner, screenshot_policy=ScreenshotPolicy(min_elements=0))
+    runner, _ = make(planner, screenshot_policy=ScreenshotPolicy(min_elements=0, first_look=False))
     await runner.run("x", "t")
     assert planner.calls[0].messages[-1].images == []
     assert planner.calls[1].messages[-1].images == [b"\x89PNG-fake"]
+    # a new request comes with a look at the screen; later turns only when something calls for it
+    planner = FakePlanner(["scroll down\n", 'done "ok"'])
+    runner, _ = make(planner, screenshot_policy=ScreenshotPolicy(min_elements=0))
+    await runner.run("x", "t")
+    assert [bool(c.messages[-1].images) for c in planner.calls] == [True, False]
     # canvas-like app: few elements -> frame on the first turn
     planner = FakePlanner(['done "ok"'])
-    runner, _ = make(planner, screenshot_policy=ScreenshotPolicy(min_elements=10))
+    runner, _ = make(planner, screenshot_policy=ScreenshotPolicy(min_elements=10, first_look=False))
     await runner.run("x", "t")
     assert planner.calls[0].messages[-1].images
 

@@ -41,6 +41,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..brain.memory import Memory
+from ..core import russian
 from ..core.events import (
     ActionFinished,
     ActionStarted,
@@ -139,14 +140,15 @@ half-sentence with nothing to act on. Write just: ignore
 - A QUESTION, AN OPINION OR A CHAT: answer it yourself, with done "<answer>", from what you know, what you \
 remember about them and what is on the screen. Open or click things only when the answer is really there. \
 Have a view: if they ask which, pick one and say why.
-- SOMETHING TO DO: do it, all of it. Fill gaps with sensible choices and with what you remember instead \
+- SOMETHING TO DO: do it, all of it, in the apps themselves: go there, click, type, send. When they want \
+another person or an AI in some app told something, first read what it is about on the screen, then write \
+that message in full in their name, with the details the reader needs. Fill gaps with sensible choices and with what you remember instead \
 of asking. If there is a clearly better way, or something they would want to know (it is closed, it \
 clashes, it is the wrong date), say so in the result.
 - UNCLEAR: when a wrong guess would waste their time or cannot be undone, ask one short question that \
 offers the likely answers. Never ask what you can see, look up or guess safely, and never ask twice.
 - SENDING: when they asked you to send, post, pay or delete, never ask "Should I send it?". Click the real \
-Send (Post, Pay, Delete) button: TezDive then counts down on it, where they can see it and stop it, and that \
-is their confirmation. Ask first only when you guessed who it goes to.
+Send (Post, Pay, Delete) button, or press the key that sends: TezDive itself stops there and gets their yes. Ask first only when you guessed who it goes to.
 
 How you talk: warm, plain, brief, like a capable person, in the language they use. say and done are read \
 on a small card of three lines: at most 30 words, the answer first. Never read their request back, never \
@@ -173,11 +175,13 @@ _IDLE_WAIT = re.compile(r"^\s*wait\s+(?:0|[1-9]\d?)\s*$")  # a wait of under 100
 _MAX_DRAFT_CALLS = 6  # about one utterance that has not led to anything
 # Work that goes on until the user says stop ("play it automatically", "keep going until I say
 # stop"): no turn limit, the step limit counts per planner answer, and it ends after quiet minutes.
-_CLEARING = re.compile(r"\b(?:clear|remove|erase|delete|wipe|hide|get rid|take (?:\w+ )?(?:off|down|away))\b",
+_CLEARING = re.compile(r"\b(?:clear|remove|erase|delete|wipe|hide|get rid|take (?:\w+ )?(?:off|down|away)|"
+                       r"убер\w+|убир\w+|сотр\w+|очист\w+|скрой|спрячь)\b",
                        re.IGNORECASE)
 _SIGNALS = re.compile(r"\bsignal\s*\(")
 _UNTIL_STOP = re.compile(
     r"\buntil i (?:say )?stop|\btill i (?:say )?stop|\bkeep (?:on )?(?:going|playing)\b|\bauto ?play|"
+    r"\bпока (?:я )?не (?:скажу|остановлю)|\bсам играй\b|\bбез остановки\b|"
     r"\bautomatic(?:ally)?\b|\bplay (?:it )?(?:by yourself|on your own)\b|\bnon-?stop\b|\bdon'?t stop\b",
     re.IGNORECASE)
 _CLOSING_KEY = re.compile(r"(?:^|\+)(?:w|q)$|alt\+f4|ctrl\+w", re.IGNORECASE)
@@ -231,7 +235,8 @@ def signal_line(ev: CanvasSignal) -> str:
 
 def is_stop_phrase(text: str) -> bool:
     t = re.sub(r"[^\w\s]", "", text.lower())
-    return " ".join(t.split()) in STOP_PHRASES
+    t = " ".join(t.split())
+    return t in STOP_PHRASES or russian.plain(t) in russian.STOP
 
 
 def _same_words(a: str, b: str) -> bool:
@@ -1823,7 +1828,7 @@ class TaskRunner:
             if snap is None or now_ms() - snap.taken_ms > self.fresh_snapshot_ms:
                 snap = await self._read()
             attach = taken is None and self.screenshot_policy.should_attach(
-                snap, requested=self._want_frame, after_failure=self._had_failure
+                snap, requested=self._want_frame, after_failure=self._had_failure, first=self._first_look
             )
             frame = taken or (await self._capture() if attach else None)
         self.timings.setdefault(aid, {})["observation"] = now_ms() - t0

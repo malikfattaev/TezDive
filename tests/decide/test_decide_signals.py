@@ -6,7 +6,14 @@ import asyncio
 
 from decide_fakes import ScriptedPlatform, fast_settler
 
-from tezdive.core.events import AgentSaid, CanvasSignal, Drawing, EventBus, OverlayReport, TaskStatus
+from tezdive.core.events import (
+    AgentSaid,
+    CanvasSignal,
+    Drawing,
+    EventBus,
+    OverlayReport,
+    TaskStatus,
+)
 from tezdive.core.types import Frame, now_ms
 from tezdive.decide.planners import FakePlanner
 from tezdive.decide.prompt import ScreenshotPolicy

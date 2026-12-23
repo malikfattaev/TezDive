@@ -81,7 +81,7 @@ Indentation shows nesting. After the first turn you only get changes: "+" added,
 
 TARGETS
   #e12              an element id from the latest screen (preferred)
-  @120,340          a screen point
+  @120,340          a screen point: the middle of what you see there in the screenshot
   "the blue Save button"   a description, found visually; ONLY when no element fits
 
 COMMANDS
@@ -96,7 +96,9 @@ Keys: {keys}, a-z, 0-9 and punctuation.{mac_keys}
 RULES
 - Write only commands. No prose, no markdown, no numbering, no code fences, no tags. Lines \
 that are not commands are ignored. Speak to the user only through say, ask or done.
-- Prefer #element targets. Use @x,y or a "description" only when no element in the tree fits.
+- Use the #id when the list has the element. When it does not (many chat, design, game and web apps \
+list little or nothing), work from the screenshot just as well: click @x,y on what you see. Never give \
+up on something because it is not in the list. One screenshot pixel is one point unless told otherwise.
 - Use only ids from the latest screen.
 - When you are confident, write several commands in a row (click a field, type, key enter). \
 Stop after a command whose result you must see first; you get the new screen next turn.
@@ -223,6 +225,7 @@ def build_system_prompt(platform_name: str = "macos", extra_rules: str = "") -> 
 
 _INTERACTIVE = {"button", "textfield", "link", "menuitem", "checkbox", "tab"}
 _CONTAINERS = {"list", "row"}
+_FRAMES = {"window", "group", "menubar", "menuitem"}  # say nothing about what a window shows
 _MAX_INDENT = 8
 _NAME_CHARS = 80
 _VALUE_CHARS = 60
@@ -407,13 +410,15 @@ def render_diff(
 @dataclass
 class ScreenshotPolicy:
     """When to send a frame with the tree. Frames cost tokens and capture time, so only:
+    - it is the first look at a new request ("this bug", "that chat" is something they see),
     - the tree is nearly empty (canvas apps, games, remote desktops, some Electron views),
     - the planner asked with `// screenshot`,
     - the previous command failed (the tree may not show why).
     """
 
-    min_elements: int = 6  # fewer meaningful elements than this means "probably a canvas"
+    min_elements: int = 12  # fewer meaningful elements than this means "probably a canvas"
     after_failure: bool = True
+    first_look: bool = True
     always: bool = False
 
     @staticmethod
@@ -421,13 +426,14 @@ class ScreenshotPolicy:
         return sum(
             1
             for e in snapshot.elements.values()
-            if e.name or e.value or e.role in _INTERACTIVE
+            if (e.name or e.value) and e.role not in _FRAMES
         )
 
     def should_attach(
-        self, snapshot: AXSnapshot | None, *, requested: bool = False, after_failure: bool = False
+        self, snapshot: AXSnapshot | None, *, requested: bool = False, after_failure: bool = False,
+        first: bool = False,
     ) -> bool:
-        if self.always or requested:
+        if self.always or requested or first and self.first_look:
             return True
         if after_failure and self.after_failure:
             return True
