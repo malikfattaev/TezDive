@@ -128,7 +128,6 @@ _VERBS = {
     "scroll", "type", "key", "open", "quit", "wait", "find", "show", "say", "ask", "done", "draw", "faces", "canvas", "window",
     "ignore", "remember", "forget", "screenshot", "set_volume", "playback",
 }
-CAMERA_APPS = {"Photo Booth", "FaceTime", "QuickTime Player", "zoom.us"}
 _DRAWING_IDS = itertools.count(1)
 _FENCE = re.compile(r"^\s*```")
 _CONVERSATION_RULE = """\
@@ -2006,10 +2005,6 @@ class TaskRunner:
             frame = taken or (await self._capture(0 if closely else _GLANCE_WIDTH) if attach else None)
         self.timings.setdefault(aid, {})["observation"] = now_ms() - t0
         self._want_frame = self._had_failure = False
-        if frame is None and first and snap.app in CAMERA_APPS:
-            # What matters is in the picture, and it is gone in a moment: a hand shown on "go"
-            # was down again by the time the planner had asked for a screenshot.
-            frame = await self._capture()
         self._first_look = self._first_look and early
         screen = self._screen()
         if self._sent is None or self._force_full:

@@ -237,8 +237,10 @@ def test_a_picture_comes_with_a_request_only_when_the_list_does_not_tell():
     policy = ScreenshotPolicy()
     chat = window(*((300, 50 * i, 400, 40) for i in range(16)))
     browser = window(*((40 * i, 0, 40, 40) for i in range(20)))  # its own buttons, and nothing of the page
-    assert policy.is_told(chat) and not policy.is_told(browser)
+    camera = window(*((100 * i, 740, 80, 50) for i in range(8)))  # a row of buttons under a live picture
+    assert policy.is_told(chat) and not policy.is_told(browser) and not policy.is_told(camera)
     assert not policy.should_attach(chat, first=True, words="ответь ему, что я еду")
     assert policy.should_attach(chat, first=True, words="что там на фотографии?")
     assert policy.should_attach(browser, first=True, words="ответь ему, что я еду")
+    assert policy.should_attach(camera, first=True, words="начинай по слову «давай»")
     assert not policy.should_attach(browser, words="что там на фотографии?")  # it has seen it by now
