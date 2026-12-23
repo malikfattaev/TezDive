@@ -89,7 +89,6 @@ CAPSULE_GAP = 8.0  # under the menu bar, or the top edge when there is none
 CARD_RADIUS, HEADER_ORB = 18.0, 18.0
 WIDTHS = {"answer": 420.0, "question": 400.0, "yes": 380.0, "trouble": 380.0,
           "send": 340.0, "pay": 360.0, "delete": 380.0, "post": 340.0, "act": 340.0, "history": 440.0}
-MOST_IN_CAPSULE = 40  # characters of a question or trouble in the capsule
 ANSWER_IN_CAPSULE = 48  # an answer this short goes in the capsule, if it fits the room
 ANSWER_LINES = 4
 HISTORY_REST_S = 0.35  # the pointer rests this long on the capsule: the history opens
@@ -102,7 +101,6 @@ class Capsule:
 
     glyph: str = ""
     text: str = ""
-    hint: str = ""
     stop: bool = False
     breathe: bool = False
 
@@ -114,15 +112,6 @@ class Capsule:
 def clip(text: str, most: int) -> str:
     text = " ".join(text.split())
     return text if len(text) <= most else text[: most - 1].rstrip(" ,.;:") + "…"
-
-
-def first_words(text: str, most: int = 28) -> str:
-    """The start of a long answer for the capsule, cut at a word."""
-    text = " ".join(text.split())
-    if len(text) <= most:
-        return text
-    cut = text[:most].rsplit(" ", 1)[0] or text[:most]
-    return cut.rstrip(" ,.;:") + "…"
 
 
 @dataclass
@@ -171,45 +160,17 @@ def seconds(left: float) -> int:
 
 
 def capsule(msg: dict[str, Any], *, answer_fits: bool = True) -> Capsule:
-    """The capsule for one overlay message (bridge.py). `answer_fits`: a short answer's measured
-    width fits the room beside the camera now."""
+    """The capsule for one overlay message (bridge.py): TezDive's pointer, with a stop button while
+    it works. It never says what is being done; the only words in it are a short answer
+    (`answer_fits`: measured, it fits)."""
     state = msg.get("state") or "none"
-    text = str(msg.get("text") or "")
     if state == "none":
         return Capsule()
-    if state == "listening":
-        return Capsule(glyph="normal", breathe=True)
-    if state == "hello":
-        return Capsule(glyph="normal", text="Getting ready" if text.startswith("Getting ready") else "I'm listening")
-    if state == "step":
-        return Capsule(glyph="normal", text=text, stop=True)
     if state == "answer":
-        short = len(text) <= ANSWER_IN_CAPSULE and answer_fits
-        return Capsule(glyph="normal" if not short else "", text=" ".join(text.split()) if short else first_words(text),
-                       stop=not short)
-    if state == "question":
-        return Capsule(glyph="normal", text=clip(text, MOST_IN_CAPSULE), stop=True)
-    if state == "yes":
-        return Capsule(glyph="normal", text="Waiting for your yes")
-    if state == "took_over":
-        return Capsule(glyph="hollow", text="You've got it", hint="· say carry on")
-    if state == "trouble":
-        return Capsule(glyph="fallen", text=clip(str(msg.get("title") or text), MOST_IN_CAPSULE))
-    if state == "stopped":
-        return Capsule(glyph="normal", text=clip(text, MOST_IN_CAPSULE) if text.startswith("Not ") else "Stopped")
-    if state == "off":
-        return Capsule(glyph="hollow", text="Off", hint="· ⌃⌥Space")
-    if state == "countdown":
-        act, phase = act_of(str(msg.get("what") or "")), msg.get("phase")
-        if phase == "paused":
-            return Capsule(glyph="normal", text="Paused", hint="· say go or cancel")
-        if phase == "done":
-            return Capsule(glyph="normal", text=act.done)
-        if phase == "cancelled":
-            return Capsule(glyph="normal", text=act.not_done)
-        return Capsule(glyph="normal", text=f"{act.doing} in {seconds(float(msg.get('left') or 0))}",
-                       hint="· say cancel", stop=True)
-    return Capsule(glyph="normal", text=clip(text, MOST_IN_CAPSULE))
+        text = " ".join(str(msg.get("text") or "").split())
+        return Capsule(text=text) if len(text) <= ANSWER_IN_CAPSULE and answer_fits else Capsule(glyph="normal")
+    glyph = {"took_over": "hollow", "off": "hollow", "trouble": "fallen"}.get(state, "normal")
+    return Capsule(glyph=glyph, stop=state == "step", breathe=state in ("listening", "hello"))
 
 
 # ------------------------------------------------------------ cards

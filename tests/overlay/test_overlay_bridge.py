@@ -439,8 +439,7 @@ def test_answers_are_kept_for_the_history():
     bridge.handle(SpeechFinal("what's next on my calendar", 1))
     bridge.handle(TaskStatus("t1", "running", "x"))
     bridge.handle(ActionStarted(Action(ActionKind.OPEN, text="Calendar")))
-    history = [m for m in sink.sent if m["t"] == "history"][-1]["items"]
-    assert history == ["Opening Calendar"]
+    assert not [m for m in sink.sent if m["t"] == "history"]  # what it does is not an answer
     bridge.handle(TaskStatus("t1", "done", "Design review at 3:30 with Priya and Tom, in Room 4."))
     history = [m for m in sink.sent if m["t"] == "history"][-1]["items"]
     assert history == ["Design review at 3:30 with Priya and Tom, in Room 4."]

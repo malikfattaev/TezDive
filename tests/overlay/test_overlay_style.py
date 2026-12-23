@@ -10,7 +10,6 @@ from tezdive.overlay.style import (
     card,
     colours,
     doing_text,
-    first_words,
 )
 
 
@@ -20,31 +19,22 @@ def test_frames_are_white_or_black_as_the_mac_is():
     assert colours(True, contrast=True)["text2"][3] == 0.8
 
 
-@pytest.mark.parametrize("msg, text, hint, glyph, stop", [
-    ({"state": "listening"}, "", "", "normal", False),
-    ({"state": "hello", "text": "I'm listening. Just talk."}, "I'm listening", "", "normal", False),
-    ({"state": "hello", "text": "Getting ready"}, "Getting ready", "", "normal", False),
-    ({"state": "step", "text": "Opening Mail"}, "Opening Mail", "", "normal", True),
-    ({"state": "answer", "text": "It's 18° and sunny"}, "It's 18° and sunny", "", "", False),
-    ({"state": "answer", "text": "Your next meeting is Design review at 3:30 with Priya and Tom, in Room 4."},
-     "Your next meeting is Design…", "", "normal", True),
-    ({"state": "question", "text": "Which Sam?"}, "Which Sam?", "", "normal", True),
-    ({"state": "yes", "title": "Pay?"}, "Waiting for your yes", "", "normal", False),
-    ({"state": "took_over"}, "You've got it", "· say carry on", "hollow", False),
-    ({"state": "trouble", "title": "Can't find Save", "text": "Point at it."}, "Can't find Save", "", "fallen", False),
-    ({"state": "stopped", "text": "Stopped. Nothing else will happen."}, "Stopped", "", "normal", False),
-    ({"state": "off", "text": "Off."}, "Off", "· ⌃⌥Space", "hollow", False),
-    ({"state": "countdown", "phase": "counting", "what": "Send to Maya Chen", "left": 6.2},
-     "Sending in 7", "· say cancel", "normal", True),
-    ({"state": "countdown", "phase": "counting", "what": "Pay ₹1,240.00 to FreshCart", "left": 6},
-     "Paying in 6", "· say cancel", "normal", True),
-    ({"state": "countdown", "phase": "paused", "what": "Delete 6 files"}, "Paused", "· say go or cancel", "normal", False),
-    ({"state": "countdown", "phase": "done", "what": "Send to Sam"}, "Sent", "", "normal", False),
-    ({"state": "countdown", "phase": "cancelled", "what": "Post to @tezdive"}, "Didn't post", "", "normal", False),
+@pytest.mark.parametrize("msg, glyph, stop", [
+    ({"state": "listening"}, "normal", False),
+    ({"state": "hello", "text": "Getting ready"}, "normal", False),
+    ({"state": "step", "text": "Opening Mail"}, "normal", True),
+    ({"state": "answer", "text": "Your next meeting is Design review at 3:30 with Priya and Tom, in Room 4."}, "normal", False),
+    ({"state": "question", "text": "Which Sam?"}, "normal", False),
+    ({"state": "yes", "title": "Pay?"}, "normal", False),
+    ({"state": "took_over"}, "hollow", False),
+    ({"state": "trouble", "title": "Can't find Save", "text": "Point at it."}, "fallen", False),
+    ({"state": "stopped", "text": "Stopped. Nothing else will happen."}, "normal", False),
+    ({"state": "off", "text": "Off."}, "hollow", False),
+    ({"state": "countdown", "phase": "counting", "what": "Send to Maya Chen", "left": 6.2}, "normal", False),
 ])
-def test_the_capsule_says_at_most_a_few_words(msg, text, hint, glyph, stop):
+def test_the_capsule_is_the_pointer_and_never_says_what_is_being_done(msg, glyph, stop):
     c = capsule(msg)
-    assert (c.text, c.hint, c.glyph, c.stop) == (text, hint, glyph, stop)
+    assert (c.text, c.glyph, c.stop) == ("", glyph, stop)
 
 
 def test_listening_is_the_orb_alone_breathing_and_nothing_is_shown_when_off():
@@ -56,8 +46,7 @@ def test_a_short_answer_stays_in_the_capsule_unless_it_does_not_fit_the_room():
     short = {"state": "answer", "text": "It's 18° and sunny", "hold": 4}
     assert card(short) is None
     assert card(short, answer_fits=False).body == "It's 18° and sunny"
-    assert capsule(short, answer_fits=False).text == "It's 18° and sunny"
-    assert first_words("one two three", 28) == "one two three"
+    assert capsule(short).text == "It's 18° and sunny" and not capsule(short, answer_fits=False).text
 
 
 def test_a_long_answer_is_a_card_without_buttons_that_goes_by_itself():

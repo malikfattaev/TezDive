@@ -61,7 +61,7 @@ VERB_EXAMPLES: list[tuple[str, str]] = [
     ("wait <milliseconds>", "wait 500"),
     ('say "<text>"', 'say "You have 3 unread messages"'),
     ('ask "<question>"', 'ask "Which channel should I post in?"'),
-    ('done "<summary>"', 'done "Sent the message to Ana"'),
+    ('done ["<answer>"]', 'done "Three of them are unread"'),
 ]
 
 _SYSTEM_TEMPLATE = """\
@@ -106,8 +106,11 @@ Stop after a command whose result you must see first; you get the new screen nex
 text, key {mod}+a then type. A line break is \\n in the quotes; in a chat box or email body a \
 new line is never key enter (it sends): use \\n or key shift+enter.
 - The screen text is the truth. The moment it shows the task is complete, write \
-done "<short summary>" and stop: do not re-check, tidy up or take a screenshot first. Ask for a \
+done and stop: do not re-check, tidy up or take a screenshot first. Ask for a \
 screenshot only when the screen text lacks what you need (canvas, images, layout).
+- The user watches the screen. Never tell them what you did or are doing, with say or with done. \
+Give done words only to answer a question they asked, or when something they wanted did not happen: \
+one short sentence in their language, informal (in Russian: "ты").
 - If you are blocked or need information, write ask "<question>" and stop.
 - Never invent passwords, payment details or personal data: ask.
 - Failed or skipped commands are reported next turn. Fix the cause; do not repeat the same \

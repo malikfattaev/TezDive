@@ -59,7 +59,7 @@ class Strip:
         self._ended: tuple[str, str, str] | None = None
         self._timers: dict[str, Any] = {}
         self.countdown: dict[str, Any] | None = None
-        self.history: list[str] = []  # answers, or the last step of what had none; oldest first
+        self.history: list[str] = []  # answers, oldest first
         self._new_request = True  # the next reply is to something new
 
     # ------------------------------------------------------------ timers
@@ -150,7 +150,6 @@ class Strip:
                 if text:
                     self._set_step(text)
                     self._last_step = text
-                    self._reply(text)
         elif isinstance(ev, ActionFinished):
             if not ev.result.ok and ev.result.error:
                 self._set_step("That didn't work. Trying another way")

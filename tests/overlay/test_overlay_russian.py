@@ -6,7 +6,7 @@ import pytest
 
 from tezdive.core.types import Action, ActionKind
 from tezdive.overlay import style
-from tezdive.overlay.russian import capsule, card, say
+from tezdive.overlay.russian import card, say
 from tezdive.overlay.wording import describe, trouble_for
 from tezdive.safety.card import card_for
 
@@ -27,16 +27,11 @@ def test_steps(action, label, said):
     assert say(describe(action, label)) == said
 
 
-@pytest.mark.parametrize("msg", [
-    {"state": "hello", "text": "Getting ready"}, {"state": "hello", "text": "I'm listening. Just talk."},
-    {"state": "step", "text": "Thinking"}, {"state": "yes", "title": "Send this message?"}, {"state": "took_over"},
-    {"state": "stopped", "text": "Stopped. Nothing else will happen."}, {"state": "off"},
-    *({"state": "countdown", "what": what, "phase": phase, "left": 5} for what in (
-        "Send", "Pay", "Buy", "Order", "Delete", "Remove", "Post", "Publish") for phase in ("counting", "paused", "done", "cancelled")),
-])
-def test_the_capsule_has_no_english_left(msg):
-    cap = capsule(style.capsule(msg))
-    assert not LATIN.search(f"{cap.text} {cap.hint}"), cap
+@pytest.mark.parametrize("phase", ["counting", "paused", "done", "cancelled"])
+@pytest.mark.parametrize("what", ["Send", "Pay", "Buy", "Order", "Delete", "Remove", "Post", "Publish"])
+def test_the_countdown_has_no_english_left(what, phase):
+    spec = card(style.card({"state": "countdown", "what": what, "phase": phase, "left": 5}))
+    assert not LATIN.search(" ".join([spec.title, spec.detail, spec.hint, *(b["label"] for b in spec.buttons)]).replace(what, "")), spec
 
 
 @pytest.mark.parametrize("reason", ["send: x", "submit: x", "post: x", "delete: x", "trash: x", "erase: x", "discard: x",

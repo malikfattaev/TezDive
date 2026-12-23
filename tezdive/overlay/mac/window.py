@@ -49,7 +49,6 @@ from .draw import (
     button,
     button_size,
     col,
-    cut,
     glass,
     moving,
     orb,
@@ -792,43 +791,25 @@ class Overlay:
         self._put_pill(sheet, w, h, (self.w - w) / 2, self._capsule_top(), self._stop_button(stop))
 
     def _capsule_sheet(self, cap: Capsule, sheet: Sheet) -> tuple[float, float, tuple[float, float, float, float] | None]:
-        """The orb, the step and the stop. Returns (width, height, stop button rect)."""
-        room, h, size = style.CAPSULE_MOST, style.CAPSULE_H, style.CAPSULE_TEXT
-        orb_size, stop = style.CAPSULE_ORB, style.CAPSULE_STOP
-        x = 0.0
-        c, mid = self.c, h / 2
-        pad = (h - orb_size) / 2
-        if cap.glyph:
-            o = orb(orb_size, cap.glyph, c)
-            if cap.breathe and not self.still:
-                breathe = Quartz.CAKeyframeAnimation.animationWithKeyPath_("opacity")
-                breathe.setValues_([1.0, 0.7, 1.0])
-                breathe.setDuration_(4.0)
-                breathe.setRepeatCount_(1e9)
-                o.addAnimation_forKey_(breathe, "breathe")
-            sheet.add(o, x + pad, mid - orb_size / 2)
-            x += pad + orb_size
-            if not cap.text:
-                return x + pad, h, None
-            x += 8.0
-        else:
-            x += 14.0
-        stop_room = 10.0 + stop + 6.0 if cap.stop else 14.0
-        hint_w = width_of(cap.hint, size, 500) + 6.0 if cap.hint else 0.0
-        text = cut(cap.text, max(40.0, room - x - stop_room - hint_w), size, 500)
-        x += sheet.text(text, x, mid, size, 500, c["text"])
-        if cap.hint and room - x - stop_room >= hint_w:
-            x += 6.0
-            x += sheet.text(cap.hint, x, mid, size, 500, c["text2"])
-        rect = None
-        if cap.stop:
-            x += 10.0
-            sheet.add(stop_glyph(stop, c), x, mid - stop / 2)
-            rect = (x - 3, mid - stop / 2 - 3, stop + 6, stop + 6)
-            x += stop + 6.0
-        else:
-            x += 14.0 if cap.text else 0.0
-        return x, h, rect
+        """The orb and the stop, or a short answer. Returns (width, height, stop button rect)."""
+        c, h, mid = self.c, style.CAPSULE_H, style.CAPSULE_H / 2
+        if not cap.glyph:
+            return 14 + sheet.text(cap.text, 14, mid, style.CAPSULE_TEXT, 500, c["text"]) + 14, h, None
+        size, stop = style.CAPSULE_ORB, style.CAPSULE_STOP
+        pad = (h - size) / 2
+        o = orb(size, cap.glyph, c)
+        if cap.breathe and not self.still:
+            breathe = Quartz.CAKeyframeAnimation.animationWithKeyPath_("opacity")
+            breathe.setValues_([1.0, 0.7, 1.0])
+            breathe.setDuration_(4.0)
+            breathe.setRepeatCount_(1e9)
+            o.addAnimation_forKey_(breathe, "breathe")
+        sheet.add(o, pad, pad)
+        if not cap.stop:
+            return h, h, None
+        x = pad + size + 6
+        sheet.add(stop_glyph(stop, c), x, mid - stop / 2)
+        return x + stop + 7, h, (x - 3, mid - stop / 2 - 3, stop + 6, stop + 6)
 
     def _put_pill(self, sheet: Sheet, w: float, h: float, x: float, y: float, buttons: list[Any]) -> None:
         piece, content = self.pill, Sheet(self.scale)

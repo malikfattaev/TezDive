@@ -107,7 +107,7 @@ def say(text: str) -> str:
 
 
 def capsule(cap: Capsule) -> Capsule:
-    return replace(cap, text=say(cap.text), hint=say(cap.hint))
+    return replace(cap, text=say(cap.text))
 
 
 @overload
