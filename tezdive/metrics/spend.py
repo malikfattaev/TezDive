@@ -16,7 +16,6 @@ log = logging.getLogger(__name__)
 
 # Dollars per million tokens.
 PRICES = {
-    "claude-haiku-5-5": {"input": 0.10, "cache_read": 0.01, "cache_write": 0.125, "cache_write_1h": 0.20, "output": 0.50},  # (prompts up to 100K)
     "claude-sonnet-5-5": {"input": 2.0, "cache_read": 0.10, "cache_write": 2.50, "cache_write_1h": 4.0, "output": 10.0},
 }
 

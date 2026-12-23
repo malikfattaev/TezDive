@@ -83,10 +83,6 @@ def speed_settings(model: str, effort: str = "", fast: bool = False) -> dict[str
         # made no difference to speed then, and "high" was less ready to call a task done early.
         effort = effort if effort in ("low", "medium", "high") else "high"
         kw["thinking"] = {"type": "between_tools"}  # this model's name for "no thinking"
-    elif model.startswith("claude-haiku-5-5"):
-        # "high" keeps to the instructions best, and is the most it takes with thinking off
-        effort = effort if effort in ("low", "medium", "high") else "high"
-        kw["thinking"] = {"type": "disabled"}
     current = re.match(r"claude-(?:opus|sonnet|haiku|fable|mythos)-5", model)
     if current:
         kw["output_config"] = {"effort": effort or "low"}

@@ -172,8 +172,6 @@ def test_hidden_thinking_is_turned_off_where_the_model_allows_it():
     assert speed_settings("claude-sonnet-5-5") == {"thinking": {"type": "between_tools"},
                                                    "output_config": {"effort": "high"}}
     assert speed_settings("claude-sonnet-5-5", "max")["output_config"] == {"effort": "high"}  # max is refused
-    assert speed_settings("claude-haiku-5-5") == {"thinking": {"type": "disabled"}, "output_config": {"effort": "high"}}
-    assert speed_settings("claude-haiku-5-5", "xhigh")["output_config"] == {"effort": "high"}  # refused without thinking
     # every other model rejects that setting; older ones know no effort at all
     assert speed_settings("claude-opus-5-5", fast=True) == {"output_config": {"effort": "low"}, "speed": "fast"}
     assert speed_settings("claude-haiku-4-5") == {}

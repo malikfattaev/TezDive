@@ -21,7 +21,6 @@ USAGE = {"input": 1000, "cache_read": 10_000, "cache_write": 2000, "output": 100
 def test_the_price_of_an_answer():
     assert spend.cost(MODEL, USAGE) == pytest.approx(0.009)
     assert spend.cost(MODEL, {"cache_write_1h": 1000}) == pytest.approx(0.004)
-    assert spend.cost("claude-haiku-5-5", USAGE) == pytest.approx(0.0005)
     assert spend.cost("another-model", USAGE) is None
 
 
