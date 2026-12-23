@@ -19,6 +19,7 @@ import SwiftUI
     var onOpenLog: () -> Void = {}
     var onLook: () -> Void = {}
     private var timer: Timer?
+    private let helper = DragHelper()
 
     var isReady: Bool { keyState == .good && missing == nil }
     var missing: Permission? { Permission.allCases.first { !granted.contains($0) } }
@@ -47,6 +48,7 @@ import SwiftUI
 
     func request(_ permission: Permission) {
         permission.request()
+        if permission != .microphone { helper.show(for: permission) }
         objectWillChange.send()
     }
 

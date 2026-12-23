@@ -61,7 +61,8 @@ struct PanelView: View {
                 }
             }
             if let waiting = Permission.allCases.first(where: { $0.wasAsked && !model.granted.contains($0) }) {
-                note("Включи TezDive в настройках macOS: \(waiting.settingsName)")
+                note(waiting == .microphone ? "Включи TezDive в настройках: \(waiting.settingsName)"
+                                           : "Перетащи TezDive в список \(waiting.settingsName)")
             }
         }
         .padding(.vertical, Style.inset).padding(.horizontal, 13)

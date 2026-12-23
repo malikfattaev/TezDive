@@ -50,7 +50,7 @@ enum Permission: String, CaseIterable, Identifiable {
 
     private var askedKey: String { "asked.\(rawValue)" }
 
-    /// Asked for already: macOS shows its question only once, so from now on it is the switch.
+    /// The user has been sent to allow it.
     var wasAsked: Bool { UserDefaults.standard.bool(forKey: askedKey) }
 
     private var settingsPane: String {
@@ -67,23 +67,14 @@ enum Permission: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The system's own question the first time; later the right page of System Settings.
+    /// macOS asks about the microphone itself. For the other two it only keeps a list in System
+    /// Settings, where the user drags the app in (DragHelper).
     func request() {
-        let first = !wasAsked
         UserDefaults.standard.set(true, forKey: askedKey)
-        guard first else { return openSettings() }
-        switch self {
-        case .microphone:
-            if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
-                AVCaptureDevice.requestAccess(for: .audio) { _ in }
-            } else {
-                openSettings()
-            }
-        case .accessibility:
-            let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-            _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
-        case .screenRecording:
-            if !CGRequestScreenCaptureAccess() { openSettings() }
+        if self == .microphone, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+            AVCaptureDevice.requestAccess(for: .audio) { _ in }
+        } else {
+            openSettings()
         }
     }
 
