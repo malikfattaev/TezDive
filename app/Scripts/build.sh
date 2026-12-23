@@ -31,7 +31,7 @@ for arg in "$@"; do
 done
 
 if [ $RELEASE = 0 ]; then
-  [ -x "$PROJECT/.venv/bin/tezdive" ] || { echo "no $PROJECT/.venv/bin/tezdive: install the project first (see README)"; exit 1; }
+  [ -x "$PROJECT/.venv/bin/tezdive" ] || { echo "no $PROJECT/.venv/bin/tezdive: install the project first (see docs/DEVELOPMENT.md)"; exit 1; }
 fi
 
 mkdir -p "$BUILD"
