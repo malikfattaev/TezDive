@@ -21,6 +21,11 @@ import AppKit
         model.onReady = { [weak self] in self?.begin() }
         model.onAskChanged = { [weak self] in self?.core.restart() }
         model.onOpenLog = { [weak self] in self.map { _ = NSWorkspace.shared.open(URL(fileURLWithPath: $0.core.logPath)) } }
+        model.onCheck = { [weak self] in
+            guard let self else { return }
+            if self.model.isOpen { self.panel?.toggle() }  // it works on the screen: the panel must not cover it
+            self.core.send("check")
+        }
         if let button = item.button {
             panel = Panel(model: model, under: button)
             button.target = self

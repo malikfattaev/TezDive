@@ -20,6 +20,7 @@ import SwiftUI
     var onReady: () -> Void = {}  // everything it needs is there, or the key is another one
     var onAskChanged: () -> Void = {}
     var onOpenLog: () -> Void = {}
+    var onCheck: () -> Void = {}  // run the same set of tasks and count how many came out right
     var onLook: () -> Void = {}
     private var timer: Timer?
     private let helper = DragHelper()
