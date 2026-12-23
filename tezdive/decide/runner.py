@@ -189,6 +189,8 @@ _UNTIL_STOP = re.compile(
     r"\bautomatic(?:ally)?\b|\bplay (?:it )?(?:by yourself|on your own)\b|\bnon-?stop\b|\bdon'?t stop\b",
     re.IGNORECASE)
 _CLOSING_KEY = re.compile(r"(?:^|\+)(?:w|q)$|alt\+f4|ctrl\+w", re.IGNORECASE)
+_TAKES_TEXT = {"textfield", "securetextfield"}
+_TEXT_SHOWS_MS = 600  # how long typed text may take to show in the tree
 _SENDS = {"send", "submit", "post"}  # kinds of actions that cannot be taken back once their words are out
 _HOLD_SEND_MS = 30_000  # the longest a message waits for somebody who goes on speaking
 _ENTER_KEY = re.compile(r"(?:^|\+)(?:enter|return)$", re.IGNORECASE)
@@ -682,6 +684,10 @@ class TaskRunner:
         self._ignored_at = 0  # how many of its words the planner had seen when it said "ignore"
         self.heard_ms = now_ms()  # when words last came in
         self._ignores = 0  # answers in a row that were only "ignore"
+        self._shot_scale = 1.0  # screen points per pixel of the screenshot the planner saw last
+        self._blind_typing: set[str] = set()  # programs that do not show where text goes
+        self._refused_at: tuple[str, int] | None = None  # the program and step where typing was refused last
+        self._unseen: dict[str, int] = {}  # program -> times in a row that typed text did not show
         self._ended: tuple[str, str] | None = None  # how the last answer ended the task, when more was said meanwhile
         self._shown = ""  # the unfinished words its last answer was about
         self._released = False  # those turned out to be all of the step
@@ -1082,7 +1088,7 @@ class TaskRunner:
                     continue
                 tr.transcript.append(raw)
                 try:
-                    action = parse_line(raw)
+                    action = self._parse(raw)
                 except ParseError as e:
                     self._feedback.append(f"PARSE ERROR: {raw} -> {e}")
                     continue
@@ -1230,7 +1236,7 @@ class TaskRunner:
             if self._steer_notes or self._cut_short:
                 return False
             try:
-                action = parse_line(raw)
+                action = self._parse(raw)
             except ParseError as e:
                 self._feedback.append(f"PARSE ERROR: {raw} -> {e}")
                 return False
@@ -1245,6 +1251,21 @@ class TaskRunner:
                     self._feedback.append("(the rest of your commands were not run; re-plan from the new screen)")
                 return False
         return True
+
+    def _parse(self, raw: str) -> Action | None:
+        """A line of the planner. Its @x,y are pixels of the screenshot it saw: they become screen
+        points here. (Left to the planner, it forgot to: a click went 170 points too high, and
+        what was typed next went nowhere, 23 Dec.)"""
+        action = parse_line(raw)
+        if action is None or self._shot_scale == 1.0:
+            return action
+        on_screen = lambda p: Point(p.x * self._shot_scale, p.y * self._shot_scale)
+        for t in (action.target, action.to):
+            if t is not None and t.point is not None:
+                t.point = on_screen(t.point)
+        action.points = [on_screen(p) for p in action.points]
+        action.raw = action.raw or raw
+        return action
 
     @staticmethod
     def _clean_line(line: str) -> str | None:
@@ -1340,6 +1361,10 @@ class TaskRunner:
                              "if not, send this first.", replan=True)
             if snap is not None and (snap := await self._still_there(action, decision.reason, snap, hits)) is None:
                 return _Exec(False, f"NOT RUN: {line} -> the screen changed while they were speaking: look again", replan=True)
+        if k == ActionKind.TYPE and action.target is None and not self._can_type(snap):
+            return _Exec(False, f"NOT RUN: {line} -> no text field has the focus, so the click before it missed. Click "
+                         "the field and type again. (If this program takes text anyway, repeat the line as it is.)",
+                         replan=True)
         # 4. perform
         self._take_down_left_overs()
         point, label, bounds = self._where(action, snap)
@@ -1369,11 +1394,45 @@ class TaskRunner:
         if not result.ok:
             self._had_failure = True
             return _Exec(False, f"FAILED: {line} -> {result.error or 'failed'}", replan=True)
+        if k == ActionKind.TYPE and action.text.strip() and not await self._text_shows(snap):
+            self._want_frame = True
+            return _Exec(False, f"UNSURE: {line} -> typed, but the text does not show in the list. Look at the "
+                         "screenshot: if it is there, go on (do not type it again); if not, click the field and "
+                         "type it again. Nothing after it was run.", replan=True)
         where = f" (hit #{hits[0]})" if hits else ""
         if k == ActionKind.SCROLL and self._latest is not None and same_tree(snap, self._latest):
             self._want_frame = True  # the tree does not show what it brought: look
             where += " (no element moved: the end is reached, or something else has to be scrolled)"
         return _Exec(True, f"ok: {line}{where}")
+
+    def _can_type(self, snap: AXSnapshot | None) -> bool:
+        """False when something that takes no text has the focus. Some programs draw their own
+        fields and never tell: repeating the line, with nothing done in between, says so."""
+        focused = next((e for e in snap.elements.values() if e.focused), None) if snap is not None else None
+        if snap is None or focused is None or focused.role in _TAKES_TEXT or snap.app in self._blind_typing:
+            return True
+        if self._refused_at == (snap.app, self.steps):
+            self._blind_typing.add(snap.app)
+            return True
+        self._refused_at = (snap.app, self.steps)
+        return False
+
+    async def _text_shows(self, before: AXSnapshot | None) -> bool:
+        """After typing: whether the window shows anything of it. Without this, Enter and done
+        followed text that had gone nowhere (23 Dec)."""
+        if before is None or before.app in self._blind_typing or not self.screenshot_policy.is_rich(before):
+            return True
+        until = now_ms() + _TEXT_SHOWS_MS
+        while self._latest is None or same_tree(before, self._latest):
+            if now_ms() > until:
+                self._unseen[before.app] = self._unseen.get(before.app, 0) + 1
+                if self._unseen[before.app] > 1:
+                    self._blind_typing.add(before.app)
+                return False
+            await asyncio.sleep(0.04)
+            await self._read()
+        self._unseen.pop(before.app, None)
+        return True
 
     async def _heard_out(self) -> bool:
         """Wait until they have stopped speaking. False when they have said more for this task: one
@@ -1892,10 +1951,11 @@ class TaskRunner:
             text = render_diff(diff_snapshots(before, worth_listing(snap)), snap, before=before,
                                budget_tokens=self.diff_budget_tokens, screen=screen)
         self._sent = snap
-        if frame is not None and abs(frame.scale - 1.0) > 0.01:
-            # @x,y is in screen points; say so when the image is not one pixel per point
-            text += (f"\n(The screenshot is {frame.width}x{frame.height} px. Multiply its pixel "
-                     f"coordinates by {frame.scale:.3f} to get @x,y screen points.)")
+        if frame is not None:
+            self._shot_scale = frame.scale if abs(frame.scale - 1.0) > 0.01 else 1.0
+        if frame is not None and self._shot_scale != 1.0:
+            text += (f"\n(The screenshot is {frame.width}x{frame.height} px: @x,y is a pixel of it. The list and "
+                     f"canvas pages are in screen points, {frame.scale:.3f} to a pixel.)")
         return text, ([frame.png] if frame is not None else [])
 
     def _compact_history(self) -> None:
@@ -1917,6 +1977,7 @@ class TaskRunner:
         if changed:
             self._force_full = True
             self._sent = None
+            self._shot_scale = 1.0  # the picture is forgotten too
 
     def _freshen_history(self) -> None:
         """At a new request: the cached prompt may have run out by now, and then a short one is

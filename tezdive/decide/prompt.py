@@ -78,7 +78,8 @@ Indentation shows nesting. After the first turn you only get changes: "+" added,
 
 TARGETS
   #e12              an element id from the latest screen (preferred)
-  @120,340          a screen point: the middle of what you see there in the screenshot
+  @120,340          a pixel of the latest screenshot: the middle of what you see there. Never worked \
+out from the list, whose [x,y] is in other units
 {described}
 COMMANDS
 {commands}
@@ -98,7 +99,7 @@ If one of them fails, done does not count and you get another turn. Stop without
 see the result to know what to do next, or to answer.
 - Use the #id when the latest list has the element. When it does not (many chat, design, game and web apps \
 list little or nothing), work from the screenshot just as well: click @x,y on what you see. Never give \
-up on something because it is not in the list. One screenshot pixel is one point unless told otherwise.
+up on something because it is not in the list.
 - When you are confident, write several commands in a row (click a field, type, key enter).
 - type inserts text at the focus: target a field with into, or click it first. To replace \
 text, key {mod}+a then type. A line break is \\n in the quotes; in a chat box or email body a \
@@ -120,9 +121,9 @@ command blindly.
 - The list is shortened on long pages. To READ something (a number, a date, a name), write \
 find "<label or word>" as the last command of your turn: next turn you get every \
 matching piece of text in the window and what follows it.
-- WINDOWS. Every open window has an id like #w3. window front #w3 goes to it: do that first \
 - "This chat", "here", "him", "write to them" with nobody named mean the front window as it is now, \
 whatever other windows are open: stay in it.
+- WINDOWS. Every open window has an id like #w3. window front #w3 goes to it: do that first \
 whenever something belongs in, or is to be read from, a window that is not the front one. \
 open "https://..." with the full address goes to a website, in a new tab of the FRONT window (never type \
 addresses into the address bar); for a page in its own window write window <place> "https://...". Places: \
@@ -340,6 +341,8 @@ def element_score(el: UIElement, screen: tuple[int, int] | None = None) -> float
         s -= 5
     elif b.w <= 0 or b.h <= 0:
         s -= 30
+    elif b.sliver:
+        s -= 60  # scrolled out of view: after whatever can be seen
     elif screen is not None:
         w, h = screen
         if b.x + b.w < 0 or b.y + b.h < 0 or b.x > w or b.y > h:
