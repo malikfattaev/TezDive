@@ -2,12 +2,12 @@
 # Build TezDive.app: a menu-bar app that owns the permissions and the shortcut, and runs the
 # TezDive core.
 #
-#   app/macos/build.sh                # for development: runs the core from this project's .venv;
+#   app/Scripts/build.sh                # for development: runs the core from this project's .venv;
 #                                     # builds and installs to /Applications/TezDive.app
-#   APP=~/Applications/TezDive.app app/macos/build.sh
-#   app/macos/build.sh --no-install   # the same, left in app/macos/build/TezDive.app
-#   app/macos/build.sh --release      # for other Macs: Python and TezDive are inside the app, which
-#                                     # is left in app/macos/build/release/TezDive.app (not installed)
+#   APP=~/Applications/TezDive.app app/Scripts/build.sh
+#   app/Scripts/build.sh --no-install   # the same, left in app/build/TezDive.app
+#   app/Scripts/build.sh --release      # for other Macs: Python and TezDive are inside the app, which
+#                                     # is left in app/build/release/TezDive.app (not installed)
 #
 # Signed with your "Developer ID Application" or "Apple Development" certificate when there is one, so
 # macOS keeps the permissions across rebuilds; otherwise ad-hoc signed (permissions must be granted again after
@@ -15,15 +15,16 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PROJECT="$(cd "$HERE/../.." && pwd)"
+SOURCE="$PROJECT/app"
 APP="${APP:-/Applications/TezDive.app}"
 BUNDLE_ID="${TEZDIVE_BUNDLE_ID:-app.tezdive.TezDive}"
-BUILD="$HERE/build"
+BUILD="$SOURCE/build"
 MIN_MACOS=14.0
 RELEASE=0
 INSTALL=1
 for arg in "$@"; do
   case "$arg" in
-    --release) RELEASE=1; INSTALL=0; BUILD="$HERE/build/release" ;;
+    --release) RELEASE=1; INSTALL=0; BUILD="$SOURCE/build/release" ;;
     --no-install) INSTALL=0 ;;
     *) echo "usage: build.sh [--release | --no-install]"; exit 2 ;;
   esac
@@ -37,26 +38,18 @@ mkdir -p "$BUILD"
 # Without a target, swiftc builds for the macOS of this Mac only.
 ARCH="$([ $RELEASE = 1 ] && echo arm64 || uname -m)"  # the bundled Python is Apple silicon only
 SWIFT=(swiftc -O -swift-version 5 -target "$ARCH-apple-macos$MIN_MACOS" -file-prefix-map "$PROJECT=.")
-"${SWIFT[@]}" -o "$BUILD/TezDive" "$HERE"/Sources/*.swift \
+"${SWIFT[@]}" -o "$BUILD/TezDive" "$SOURCE"/Sources/*/*.swift \
   -framework AppKit -framework AVFoundation -framework Carbon -framework ApplicationServices -framework Security
-"${SWIFT[@]}" -o "$BUILD/tezdive-mic" "$HERE"/Mic/main.swift -framework AVFoundation
-HELPERS=(tezdive-mic)
-if [ -f "$HERE/Speech/main.swift" ]; then  # Apple's own speech recognition
-  "${SWIFT[@]}" -o "$BUILD/tezdive-ear" "$HERE"/Speech/*.swift -framework AVFoundation -framework Speech
-  HELPERS+=(tezdive-ear)
-fi
+"${SWIFT[@]}" -o "$BUILD/tezdive-mic" "$SOURCE"/Helpers/Microphone/main.swift -framework AVFoundation
 
 STAGE="$BUILD/TezDive.app"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources"
-for exe in TezDive "${HELPERS[@]}"; do cp "$BUILD/$exe" "$STAGE/Contents/MacOS/$exe"; done
-[ ! -d "$HERE/Resources" ] || cp -R "$HERE/Resources/." "$STAGE/Contents/Resources/"
+for exe in TezDive tezdive-mic; do cp "$BUILD/$exe" "$STAGE/Contents/MacOS/$exe"; done
+cp "$SOURCE/Resources/AppIcon.icns" "$STAGE/Contents/Resources/"
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$PROJECT/pyproject.toml" | head -1)"
 EXTRA=""
 if [ $RELEASE = 0 ]; then EXTRA="<key>TezDiveProjectDir</key><string>$PROJECT</string>"; fi
-if [ -f "$STAGE/Contents/Resources/AppIcon.icns" ]; then
-  EXTRA="$EXTRA<key>CFBundleIconFile</key><string>AppIcon</string>"
-fi
 cat > "$STAGE/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -66,6 +59,7 @@ cat > "$STAGE/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>TezDive</string>
   <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
   <key>CFBundleExecutable</key><string>TezDive</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>${TEZDIVE_BUILD_NUMBER:-1}</string>
@@ -73,7 +67,6 @@ cat > "$STAGE/Contents/Info.plist" <<PLIST
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>TezDive слушает, что тебе нужно сделать, пока он включён.</string>
-  <key>NSSpeechRecognitionUsageDescription</key><string>TezDive превращает твою речь в текст прямо на этом Маке.</string>
   $EXTRA
 </dict>
 </plist>
@@ -94,7 +87,7 @@ if [ $RELEASE = 1 ] && [ -n "$IDENTITY" ]; then
   if "${SIGN[@]}" --timestamp "$BUILD/tezdive-mic" 2>/dev/null; then SIGN+=(--timestamp)
   else SIGN+=(--timestamp=none); echo "WARNING: no time stamp (offline?): this build cannot be notarized"; fi
   SIGN+=(--options runtime)
-  ENTITLED=(--entitlements "$HERE/Entitlements/microphone.entitlements")
+  ENTITLED=(--entitlements "$SOURCE/Resources/TezDive.entitlements")
 fi
 # From the inside out: each signature covers what is already signed below it.
 if [ $RELEASE = 1 ]; then
@@ -103,9 +96,7 @@ if [ $RELEASE = 1 ]; then
     || { cat "$BUILD/codesign.log"; exit 1; }
   "${SIGN[@]}" ${ENTITLED[@]+"${ENTITLED[@]}"} --identifier "$BUNDLE_ID.core" "$PY/bin/python3.12"
 fi
-for exe in "${HELPERS[@]}"; do
-  "${SIGN[@]}" ${ENTITLED[@]+"${ENTITLED[@]}"} --identifier "$BUNDLE_ID.${exe#tezdive-}" "$STAGE/Contents/MacOS/$exe"
-done
+"${SIGN[@]}" ${ENTITLED[@]+"${ENTITLED[@]}"} --identifier "$BUNDLE_ID.mic" "$STAGE/Contents/MacOS/tezdive-mic"
 "${SIGN[@]}" ${ENTITLED[@]+"${ENTITLED[@]}"} --identifier "$BUNDLE_ID" "$STAGE"
 codesign --verify --deep --strict "$STAGE"
 if [ -n "$IDENTITY" ]; then echo "signed with: $KIND"; else echo "ad-hoc signed (no certificate found)"; fi

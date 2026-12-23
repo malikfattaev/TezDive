@@ -73,19 +73,14 @@ final class Core {
         guard !isRunning else { return nil }
         guard let key = Keychain.get() else { return "Нет ключа API" }
         guard let p = Core.tezdive(["live", "--control", "--platform", "macos", "--planner", "anthropic:claude-sonnet-5-5",
-                                    "--talker", "anthropic:claude-haiku-5-5", "--stt", "apple"]
+                                    "--talker", "anthropic:claude-haiku-5-5"]
                                    + (listening ? [] : ["--start-off"])) else {
             return "Не нашёл ядро в \(Core.projectDir)"
         }
         var env = p.environment ?? [:]
-        let programs = Bundle.main.bundlePath + "/Contents/MacOS"
         env[Keychain.key] = key
-        env["TEZDIVE_LANGUAGES"] = "ru"
-        env["TEZDIVE_APPLE_LOCALE"] = "ru-RU"
         env["TEZDIVE_DONT_ASK"] = Ask.turnedOff
-        env["TEZDIVE_MIC_HELPER"] = programs + "/tezdive-mic"  // the microphone with echo cancellation
-        env["TEZDIVE_EAR_HELPER"] = programs + "/tezdive-ear"  // speech recognition on this Mac
-        env["TEZDIVE_RESOURCES"] = Bundle.main.resourcePath
+        env["TEZDIVE_MIC_HELPER"] = Bundle.main.bundlePath + "/Contents/MacOS/tezdive-mic"  // the microphone with echo cancellation
         p.environment = env
 
         let stdin = Pipe(), stdout = Pipe()
@@ -150,7 +145,7 @@ final class Core {
     /// Ask the provider whether `key` works; `done` gets what is wrong, or nil. The key goes to the
     /// core through a pipe and is not saved.
     static func checkKey(_ key: String, done: @escaping (String?) -> Void) {
-        guard let p = tezdive(["check-key", "anthropic"]) else { return done("Не нашёл ядро в \(projectDir)") }
+        guard let p = tezdive(["check-key"]) else { return done("Не нашёл ядро в \(projectDir)") }
         let stdin = Pipe(), stdout = Pipe()
         p.standardInput = stdin
         p.standardOutput = stdout

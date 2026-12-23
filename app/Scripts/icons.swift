@@ -1,5 +1,5 @@
 // Draws Resources/AppIcon.icns: TezDive's pointer on black. Run it again only when the drawing changes:
-//   swift app/macos/Tools/icons.swift        (from the repo root)
+//   swift app/Scripts/icons.swift        (from the repo root)
 import AppKit
 
 func png(_ side: Int) -> Data {
@@ -33,6 +33,6 @@ for points in [16, 32, 128, 256, 512] {
     try! png(points * 2).write(to: set.appendingPathComponent("icon_\(points)x\(points)@2x.png"))
 }
 let task = try! Process.run(URL(fileURLWithPath: "/usr/bin/iconutil"),
-                            arguments: ["-c", "icns", set.path, "-o", "app/macos/Resources/AppIcon.icns"])
+                            arguments: ["-c", "icns", set.path, "-o", "app/Resources/AppIcon.icns"])
 task.waitUntilExit()
 try! FileManager.default.removeItem(at: set)

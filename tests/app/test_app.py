@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-APP = Path(__file__).resolve().parents[2] / "app/macos"
+APP = Path(__file__).resolve().parents[2] / "app"
 
 
 def test_the_icon_has_every_size() -> None:
@@ -19,7 +19,7 @@ def test_the_icon_has_every_size() -> None:
 
 
 def test_what_it_shows_is_in_russian() -> None:
-    for source in (APP / "Sources").glob("*.swift"):
+    for source in (APP / "Sources").rglob("*.swift"):
         for text in re.findall(r'(?:Text|Button|title:|withTitle:|return) ?\(?"([^"\\]*)"', source.read_text()):
             words = re.findall(r"[A-Za-z]{3,}", text.replace("TezDive", "").replace("API", ""))
             assert not words or re.fullmatch(r"[\w.]+", text), (source.name, text)  # (a symbol or a key name)
@@ -28,4 +28,4 @@ def test_what_it_shows_is_in_russian() -> None:
 @pytest.mark.macos
 @pytest.mark.skipif(sys.platform != "darwin" or not shutil.which("swiftc"), reason="needs swiftc on a Mac")
 def test_it_compiles() -> None:
-    subprocess.run(["swiftc", "-typecheck", "-swift-version", "5", *map(str, (APP / "Sources").glob("*.swift"))], check=True)
+    subprocess.run(["swiftc", "-typecheck", "-swift-version", "5", *map(str, (APP / "Sources").rglob("*.swift"))], check=True)

@@ -57,7 +57,6 @@ import AppKit
         askItems = Ask.allCases.map { ($0, add($0.title, #selector(changeAsk(_:)), to: askMenu)) }
         ask.submenu = askMenu
         menu.addItem(ask)
-        add("Имена и слова…", #selector(editVocabulary), to: menu)
         add("Ключ и разрешения…", #selector(openSetup), to: menu)
         add("Журнал", #selector(openLog), to: menu)
         menu.addItem(.separator())
@@ -107,7 +106,7 @@ import AppKit
     private var status: String {
         if let trouble { return trouble }
         switch state {
-        case "starting": return "Запускаюсь…"
+        case "starting": return step == "download" ? "Скачиваю распознавание речи, один раз" : "Запускаюсь…"
         case "stopped", "off": return "Не слушаю"
         case "confirm": return "Жду твоё «да»"
         case "working", "thinking", "acting": return step.isEmpty ? "Работаю" : step.count > 48 ? step.prefix(47) + "…" : step
@@ -139,7 +138,7 @@ import AppKit
     }
 
     private func startCore(listening: Bool) {
-        (state, trouble) = ("starting", nil)
+        (state, step, trouble) = ("starting", "", nil)
         if let problem = core.start(listening: listening) { (state, trouble) = ("stopped", problem) }
         render()
     }
@@ -165,21 +164,4 @@ import AppKit
 
     @objc private func openSetup() { setup.show() }
     @objc private func openLog() { NSWorkspace.shared.open(URL(fileURLWithPath: core.logPath)) }
-
-    /// Names the recogniser should expect, one per line.
-    @objc private func editVocabulary() {
-        let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/tezdive/vocabulary.txt")
-        if !FileManager.default.fileExists(atPath: url.path) {
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? "# Имена и слова, которые я слышу неправильно, по одному на строку.\n".write(to: url, atomically: true, encoding: .utf8)
-        }
-        NSWorkspace.shared.open([url], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"),
-                                configuration: NSWorkspace.OpenConfiguration())
-    }
 }
-
-let app = NSApplication.shared
-let delegate = MainActor.assumeIsolated { AppDelegate() }
-app.delegate = delegate
-app.setActivationPolicy(.accessory)
-app.run()
