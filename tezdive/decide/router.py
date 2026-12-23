@@ -26,6 +26,7 @@ from ..core.protocol import CHROME_PROFILE, format_action
 from ..core.types import (
     SCROLL_SCREEN,
     SCROLL_TO_END,
+    VOLUME_STEP,
     Action,
     ActionKind,
     AXSnapshot,
@@ -142,6 +143,13 @@ def names_known_to_rules() -> set[str]:
     """Apps and sites that can be opened on hearing the name, without checking that they exist."""
     return {*_SITES, *_BROWSER_NAMES, *(b.lower() for b in _BROWSER_NAMES.values()), *_SOLO_APP_OK, *_MULTI_APP_OK}
 
+
+# ---- the computer's sound
+_VOLUME = re.compile(r"^(?:set|turn|put)\s+(?:the\s+)?(?:volume|sound)\s+(?:to\s+(?P<to>\d{1,3})%?|"
+                     r"(?P<way>up|down)(?:\s+(?:by\s+(?P<by>\d{1,3})%?|(?P<much>a\s+bit|a\s+little|a\s+lot)))?)$", re.IGNORECASE)
+_MUTE = re.compile(r"^(?P<verb>mute|unmute)(?:\s+(?:the\s+)?(?:sound|volume|computer|mac|it))?$", re.IGNORECASE)
+_PLAYBACK = re.compile(r"^(?:(?P<verb>pause|resume)(?:\s+(?:the\s+)?(?:playback|video|music|song|it))?|"
+                       r"(?P<which>next|previous)\s+(?:track|song|video))$", re.IGNORECASE)
 
 # ---- typing
 _TYPE = re.compile(r"^(?:type\s+in|type\s+out|write\s+out|type)\s+(?P<text>.+)$", re.IGNORECASE | re.DOTALL)
@@ -425,7 +433,7 @@ class RuleRouter(IntentRouter):
     def _route_one(self, text: str, snap: AXSnapshot | None) -> RouteResult:
         if not text:
             return RouteResult([], 0.0, "")
-        for fn in (self._scroll, self._shortcut, self._nav, self._type, self._press_key,
+        for fn in (self._scroll, self._sound, self._shortcut, self._nav, self._type, self._press_key,
                    self._extras, self._quit, self._open, self._click):
             r = fn(text, snap)
             if r is not None:
@@ -451,6 +459,21 @@ class RuleRouter(IntentRouter):
         return RouteResult(
             [Action(ActionKind.SCROLL, direction=d, amount=amt, raw=f"scroll {d} {amt}")], 1.0, "scroll"
         )
+
+    def _sound(self, text: str, snap: AXSnapshot | None) -> RouteResult | None:
+        if m := _VOLUME.match(text):
+            way = (m.group("way") or "").lower()
+            much = {"bit": VOLUME_STEP // 2, "little": VOLUME_STEP // 2, "lot": VOLUME_STEP * 2}.get(
+                (m.group("much") or "").lower().split(" ")[-1], VOLUME_STEP)
+            action = Action(ActionKind.VOLUME, direction=way, amount=min(100, int(m.group("to") or m.group("by") or much)))
+        elif m := _MUTE.match(text):
+            action = Action(ActionKind.VOLUME, direction=m.group("verb").lower())
+        elif m := _PLAYBACK.match(text):
+            verb = (m.group("verb") or m.group("which")).lower()
+            action = Action(ActionKind.PLAYBACK, text={"resume": "play"}.get(verb, verb))
+        else:
+            return None
+        return RouteResult([action], 1.0, "sound")
 
     def _shortcut(self, text: str, snap: AXSnapshot | None) -> RouteResult | None:
         for pat, name, mac, other in _SHORTCUTS:

@@ -40,7 +40,7 @@ CONTINUE = {"продолжай", "продолжи", "дальше", "дава�
 NOISE = {"", "ну", "а", "э", "и", "так", "вот", "это", "эм", "мм", "ммм", "ээ", "хм", "спасибо", "ок", "окей", "ладно",
          "ага", "угу", "привет", "алло", "але", "пока", "да", "пожалуйста", "ну вот", "ну да", "ну так", "значит", "короче",
          "типа", "продолжение следует", "субтитры", "я", "то есть", "ясно", "понятно", "хорошо", "да да", "так так",
-         "блин", "щас", "сейчас", "секунду"}
+         "блин", "щас", "сейчас", "секунду", "я сказал", "я сказала", "я говорю"}
 ACK_WORDS = {
     "о", "а", "ага", "угу", "да", "ок", "окей", "ладно", "хорошо", "отлично", "супер", "класс", "круто", "идеально",
     "прекрасно", "замечательно", "интересно", "нормально", "норм", "четко", "красиво", "красава", "молодец", "спасибо",
@@ -274,6 +274,13 @@ class AppNames:
         return best[1] if best[0] >= need and (best[0] == 1.0 or best[0] - second >= 0.05) else None
 
 
+    def heard_in(self, text: str) -> dict[str, str]:
+        """Names in a sentence (a capital letter, not at its start) that sound like a program."""
+        names = [m.group() for m in re.finditer(r"\b[А-ЯЁ][а-яё]{2,}", text)
+                 if re.search(r"[^\s.?!…]\s*$", text[:m.start()])]
+        return {said: name for said in names if (name := self.find(said)) is not None}
+
+
 # ------------------------------------------------------------ commands
 _POLITE_START = re.compile(rf"^{POLITE}", re.IGNORECASE)
 _LEAD_START = re.compile(rf"^(?:(?:{LEADING})\b[\s,]+)+", re.IGNORECASE)
@@ -294,7 +301,7 @@ _TO_END = re.compile(
 _GO = r"зайди|заходи|зайти|перейди|переходи|перейти|переключись|переключайся|переключиться|иди"
 _OPEN = re.compile(
     r"^(?:(?P<open>открой|открывай|открыть|запусти|запускай|запустить|открой-ка)|"
-    rf"(?P<go>{_GO})\s+(?:в|во|на|к))\s+(?:мне\s+|мой\s+|мою\s+|мои\s+)?"
+    rf"(?P<go>{_GO})(?:\s+\w+){{0,2}}?\s+(?:в|во|на|к))\s+(?:мне\s+|мой\s+|мою\s+|мои\s+)?"
     r"(?:приложени\w+\s+|программ\w+\s+|сайт\s+)?(?P<name>.+?)(?:\s+(?:приложение|программу))?$")
 _QUIT = re.compile(
     r"^(?:заверши|завершить|завершай|закрой|закрыть|закрывай|выключи|выруби|вырубай)\s+(?:работу\s+)?"
@@ -350,6 +357,25 @@ _PHRASES: list[tuple[re.Pattern[str], str]] = [
         (r"(?:на |перейди на |переключись на )?предыдущ\w+ вкладк\w+", "previous tab"),
         (r"(?:сделай |сними )?скриншот(?: экрана)?(?: на рабочий стол)?", "take a screenshot"),
     )]
+# Volume and playback. The words come in any order ("потише сделай", "на 10% громкости поставь"), so it
+# is one of these commands when all of them are about the sound or say nothing.
+_SAYS_NOTHING = (r"а|и|ну|на|до|в|во|с|по|мне|тут|там|здесь|это|этом?|его|ее|же|ты|я|сказал|сказала|говорю|просил|просила|"
+                 r"пожалуйста|давай|теперь|сейчас|только|просто|быстро|алло|блин")
+_PLAYED = r"видео|видос\w*|ролик\w*|трейлер\w*|фильм\w*|музык\w*|песн\w*|трек\w*|клип\w*|подкаст\w*|ютуб\w*"
+_SET = r"сделай|сделать|поставь|поставить|установи|выстави"
+_LESS = r"тише|потише|убавь|убавить|уменьши|снизь|опусти"
+_MORE = r"громче|погромче|прибавь|прибавить|увеличь|подними|добавь"
+_BIT = r"чуть|чуточку|немного|немножко|слегка|капельку"
+_LOT = r"сильно|намного|гораздо|очень|совсем"
+_ENDS = {"максимум": 100, "полную": 100, "половину": 50, "минимум": 10}
+_TENS = {"десять": 10, "двадцать": 20, "тридцать": 30, "сорок": 40, "пятьдесят": 50, "шестьдесят": 60, "семьдесят": 70,
+         "восемьдесят": 80, "девяносто": 90, "сто": 100}
+_VOLUME_WORDS = re.compile(
+    rf"(?:{_SAYS_NOTHING}|{_PLAYED}|{_SET}|{_LESS}|{_MORE}|{_BIT}|{_LOT}|{'|'.join([*_ENDS, *_TENS])}|\d{{1,3}}|процент\w*|еще|"
+    r"громкост\w*|звук\w*|включи|верни|выключи|отключи|убери|заглуши)")
+_PLAYBACK_WORDS = re.compile(
+    rf"(?:{_SAYS_NOTHING}|{_PLAYED}|{_SET}|пауз\w*|нажми|останови|приостанови|сними|убери|продолж\w+|включи|запусти|обратно|"
+    r"снова|дальше|следующ\w+|предыдущ\w+)")
 _TYPE = re.compile(r"^(?:напечатай|печатай|введи|вводи|набери)\s+(?P<text>.+)$", re.IGNORECASE | re.DOTALL)
 _ASKS_TO_WRITE = re.compile(
     r"^(?:\w+\s+){0,2}?(?:письм|ответ|сообщени|стих|текст|пост|комментари|заметк|список|рассказ|отзыв|описани|пароль|логин|"
@@ -398,6 +424,46 @@ def _combo(text: str) -> str | None:
     return " ".join([*mods, key]) if key else None
 
 
+def _volume(words: list[str]) -> str | None:
+    if not all(_VOLUME_WORDS.fullmatch(w) for w in words):
+        return None
+
+    def said(pattern: str) -> bool:
+        return any(re.fullmatch(pattern, w) for w in words)
+
+    way = "down" if said(_LESS) else "up" if said(_MORE) else ""
+    if not said(r"громкост\w*|звук\w*|(?:по)?(?:тише|громче)|заглуши"):
+        return None
+    level = next((int(w) if w.isdigit() else _TENS.get(w, _ENDS.get(w)) for w in words
+                  if w.isdigit() or w in _TENS or w in _ENDS), None)
+    if level is not None:
+        by = way and "до" not in words and not said("поставь|поставить|установи|выстави|" + "|".join(_ENDS))
+        return f"turn the volume {way} by {level}" if by else f"set the volume to {level}" if level <= 100 else None
+    if way:
+        return f"turn the volume {way}" + (" a bit" if said(_BIT) else " a lot" if said(_LOT) else "")
+    if said("выключи|отключи|убери|заглуши"):
+        return "mute the sound"
+    return "unmute the sound" if said("включи|верни") else None
+
+
+def _playback(words: list[str]) -> str | None:
+    if not all(_PLAYBACK_WORDS.fullmatch(w) for w in words):
+        return None
+
+    def said(pattern: str) -> bool:
+        return any(re.fullmatch(pattern, w) for w in words)
+
+    if said(r"пауз\w*"):
+        return "resume playback" if said("сними|убери") else "pause playback"
+    if not said(_PLAYED):
+        return None
+    if said("останови|приостанови"):
+        return "pause playback"
+    if said(r"следующ\w+|предыдущ\w+"):
+        return "next track" if said(r"следующ\w+") else "previous track"
+    return "resume playback" if said(r"продолж\w+|обратно|снова|дальше") else None
+
+
 def to_english(text: str, apps: AppNames | None = None) -> str | None:
     """The English command a short Russian one means, or None: then it is not for the rules."""
     if not is_russian(text):
@@ -409,6 +475,9 @@ def to_english(text: str, apps: AppNames | None = None) -> str | None:
     for pattern, english in _PHRASES:
         if pattern.match(low):
             return english
+    words = low.replace("%", " процентов").replace("-", " ").split()
+    if (sound := _volume(words) or _playback(words)) is not None:
+        return sound
     if m := _TO_END.match(low):
         end = m.group("end") or m.group("end2")
         return "scroll to the bottom" if end.startswith(("кон", "низ")) else "scroll to the top"

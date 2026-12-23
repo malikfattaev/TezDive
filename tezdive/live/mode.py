@@ -310,8 +310,7 @@ class LiveMode:
                     paused = ev.stable.split() == ev.text.split()
                     if paused:
                         rest = self._as_open(cutter.pending(ev.stable), cutter.given)
-                        if self.conductor.is_move(rest) or (
-                                len(rest.split()) >= 2 and self.conductor.quick(rest)):
+                        if self.conductor.is_move(rest) or self.conductor.quick(rest):
                             await self._step(cutter.take_pending(ev.stable), cutter, began)
                     # the rest needs the planner: let it see the words as they come, so that it
                     # can open what is already clear

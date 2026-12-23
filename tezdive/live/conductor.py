@@ -575,8 +575,8 @@ class Conductor:
             decision, arg = "told", clause
         elif await self._dismissed(clause):
             decision, arg = "dismiss", "overlay cleared"
-        elif is_noise(clause):
-            decision, arg = "ignore", "noise"
+        elif is_noise(clause) or earlier and self.opens_something(clause) and self._route(clause) == self._route(earlier[-1]):
+            decision, arg = "ignore", "noise"  # (or the same page named twice in one breath)
         elif is_stop_phrase(clause) or self.is_move(clause):
             decision, arg = await self._decide(clause)
         else:
@@ -629,7 +629,11 @@ class Conductor:
         """True when the rules can do this at the first pause, before the speaker has certainly
         finished: not typing (more words may follow), nor keys that send, delete or close, nor
         opening something not known to exist ("open the last", of "open the last message")."""
-        actions = self._route(clause) if is_command(clause) or moves_in(clause) else []
+        actions = self._route(clause)
+        if actions and all(a.kind in (ActionKind.VOLUME, ActionKind.PLAYBACK) for a in actions):
+            return True  # ("ещё потише" begins with no verb)
+        if len(clause.split()) < 2 or not is_command(clause) and not moves_in(clause):
+            return False
         if actions and all(a.kind == ActionKind.OPEN for a in actions):
             return self.opens_something(clause)
         return bool(actions) and not any(
