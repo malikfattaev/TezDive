@@ -118,7 +118,7 @@ _BULLET = re.compile(r"^\s*(?:[-*•]|\d{1,2}[.)])\s+")
 _TAG = re.compile(r"</?[A-Za-z_][\w:.-]*(?:\s[^<>]*)?>")
 _VERBS = {
     "click", "double_click", "doubleclick", "right_click", "rightclick", "move", "hover", "drag",
-    "scroll", "type", "key", "open", "wait", "find", "show", "say", "ask", "done", "draw", "faces", "canvas", "window",
+    "scroll", "type", "key", "open", "quit", "wait", "find", "show", "say", "ask", "done", "draw", "faces", "canvas", "window",
     "ignore", "remember", "forget", "screenshot", "profile",
 }
 CAMERA_APPS = {"Photo Booth", "FaceTime", "QuickTime Player", "zoom.us"}
@@ -844,13 +844,16 @@ class TaskRunner:
                 usage=getattr(self.planner, "last_usage", None),
                 final=list(tr.final) if tr.final else None,
             )
-            if tr.final is None and tr.transcript and all(_IDLE_WAIT.match(t) for t in tr.transcript):
+            idle = tr.final is None and bool(tr.transcript) and all(_IDLE_WAIT.match(t) for t in tr.transcript)
+            if idle:
                 # "wait 0" with nothing else: there is nothing to do until they say more. As a
                 # command it ran at once and asked again, eleven times in 11 s while a queued
                 # step waited behind it (16 Dec). It is "done for now".
                 tr.final = ("done", "")
             if gated:
-                ending = tr.final
+                # Waiting for the rest of their words is no answer to them: "Ладно, заверши Telegram" was
+                # whole when it wrote "wait 0", and nothing was done (23 Dec).
+                ending = None if idle else tr.final
                 # look again at the same words only when something was done that changed the
                 # screen; an answer whose lines all wait for the end learns nothing new by it
                 again = again + 1 if tr.again and (self.steps > ran_before or self._want_frame) else 0
@@ -1091,7 +1094,7 @@ class TaskRunner:
                     self._ignores = 0
                 if self._gated and action.kind in (ActionKind.WAIT, ActionKind.SAY):
                     continue
-                if skipped and action.kind not in _META and action.kind not in (ActionKind.OPEN, ActionKind.WINDOW):
+                if skipped and action.kind not in _META and action.kind not in (ActionKind.OPEN, ActionKind.QUIT, ActionKind.WINDOW):
                     self._feedback.append(f"NOT RUN: {raw} and what followed; look where you are first")
                     return tr
                 if self._gated and (self._held or not self._may_run_early(action)

@@ -58,6 +58,7 @@ VERB_EXAMPLES: list[tuple[str, str]] = [
     ("faces", "faces"),
     ('window <place|front|close> [#w3|"app"|"url"]', 'window top-left "https://maps.google.com"'),
     ('show <target> "<what to do>"', 'show #e12 "Click Format to open the text styles"'),
+    ('quit ["<app>"]', 'quit "Telegram"'),
     ("wait <milliseconds>", "wait 500"),
     ('say "<text>"', 'say "You have 3 unread messages"'),
     ('ask "<question>"', 'ask "Which channel should I post in?"'),
@@ -140,7 +141,7 @@ whenever something belongs in, or is to be read from, a window that is not the f
 not cycle with key {mod}+`). open "https://..." adds a tab to the FRONT window; for a page in \
 its own window write window <place> "https://...", which opens it there. Places: full left \
 right top bottom top-left top-right bottom-left bottom-right center minimize; they and close \
-also take #w3 or an app name. Four pages in four corners is four such lines in one turn; use \
+also take #w3 or an app name. To end a program use quit, never its menu ("Log out" is not it). Four pages in four corners is four such lines in one turn; use \
 windows that are already open and empty first. Never drag windows.
 - FILES. Only when the user asks for one, screenshot "desktop" saves the whole screen as a PNG \
 (on the Desktop, named by the time; or give a path) and tells you its path next turn. To send it, attach that file in the app: its \

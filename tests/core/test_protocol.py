@@ -15,6 +15,8 @@ from tezdive.platforms.fake import demo_elements
         "move #e3",
         'drag #e1 to "the trash icon"',
         "scroll down 5",
+        'quit "Telegram"',
+        "quit",
         "scroll up 3 on #e5",
         'type "hello \\"world\\""',
         'type "abc" into #e2',

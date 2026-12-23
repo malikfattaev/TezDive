@@ -354,6 +354,10 @@ class MacPlatform(Platform):
                 self.driver.scroll(w1, w2, point)
             elif k == ActionKind.TYPE:
                 point = self._type(action, snapshot)
+            elif k == ActionKind.QUIT or k == ActionKind.KEY and action.text.replace(" ", "") == "cmd+q":
+                ok, msg = self.opener.quit(action.text if k == ActionKind.QUIT else "")
+                if not ok:
+                    return result(False, msg)
             elif k == ActionKind.KEY:
                 self.driver.key(combo_to_keystroke(action.text), self._kb_pid(snapshot))
             elif k == ActionKind.OPEN:

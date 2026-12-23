@@ -65,6 +65,8 @@ def describe(action: Action, label: str = "") -> str:
         if "://" in action.text or re.fullmatch(r"[\w-]+(\.[\w-]+)+(/\S*)?", action.text):
             return f"Going to {clip(site_name(action.text), 48)}"
         return f"Opening {clip(action.text, 48)}"
+    if k == ActionKind.QUIT:
+        return f"Quitting {clip(action.text, 48)}" if action.text else "Quitting the app"
     if k == ActionKind.SCROLL:
         return f"Scrolling {action.direction or 'down'}"
     if k == ActionKind.WAIT:

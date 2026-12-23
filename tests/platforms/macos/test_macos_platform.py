@@ -108,6 +108,10 @@ class FakeOpener:
         self.calls.append(target)
         return self.result
 
+    def quit(self, name=""):
+        self.calls.append(("quit", name))
+        return self.result
+
 
 class FakeCapture:
     def __init__(self):
@@ -228,6 +232,16 @@ async def test_pointer_actions(mac):
         ("scroll", -450, 0, Point(7, 7)),
         ("scroll", 0, -160, Point(110, 20)),
     ]
+
+
+async def test_a_program_is_ended_by_the_system_not_by_the_keys(mac):
+    p, _, drv, opn = mac
+    for line in ('quit "Telegram"', "quit", "key cmd+q"):
+        assert (await p.perform(parse_line(line), None)).ok
+    assert opn.calls == [("quit", "Telegram"), ("quit", ""), ("quit", "")] and drv.calls == []
+    opn.result = (False, "Notes was told to quit and is still open")
+    r = await p.perform(parse_line("key cmd+q"), None)
+    assert not r.ok and "still open" in r.error
 
 
 async def test_key(mac):

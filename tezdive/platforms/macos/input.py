@@ -9,6 +9,7 @@ source's user data and per event) so the input tap can drop our own events.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import time
 from collections.abc import Callable
@@ -162,8 +163,25 @@ BROWSERS = frozenset({
 })
 
 
+def _names_of(app: Any) -> list[str]:
+    """What an app is called: on this Mac ("Калькулятор") and by its file ("Calculator")."""
+    url = app.bundleURL()
+    file = str(url.lastPathComponent() or "").removesuffix(".app") if url is not None else ""
+    return [n for n in (str(app.localizedName() or "").strip("\u200e "), file) if n]
+
+
+def _is_running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    return True
+
+
 class AppOpener:
-    """OPEN: activate/launch an app by name, or open a URL or file (blocking)."""
+    """OPEN and QUIT: activate/launch an app by name, open a URL or file, end an app (blocking)."""
 
     def __init__(self, frontmost_name: Callable[[], str], *, poll_ms: float = 20.0) -> None:
         self.frontmost_name = frontmost_name
@@ -196,6 +214,32 @@ class AppOpener:
             return True, f"Chrome profile {name!r}"
         return False, f"Chrome did not come to the front within {timeout_s:g}s"
 
+    def quit(self, name: str = "", timeout_s: float = 2.0) -> tuple[bool, str]:
+        """End an app the way "Quit" in the Dock does: it may still ask about unsaved work. Pressing
+        cmd+q is not enough: Telegram did nothing with it three times (23 Dec)."""
+        import Quartz as Q
+        from AppKit import NSRunningApplication
+
+        name = name.strip() or self.frontmost_name()
+        # NSWorkspace's list stands still in a process with no run loop; the window list does not
+        pids = {int(w["kCGWindowOwnerPID"]) for w in Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionAll, 0) or ()}
+        apps = [a for a in map(NSRunningApplication.runningApplicationWithProcessIdentifier_, pids) if a is not None]
+        apps.sort(key=lambda a: int(a.activationPolicy()))  # programs with a Dock icon first
+        app = next((a for fuzzy in (False, True) for a in apps if any(
+            app_name_matches(name, n, fuzzy=fuzzy) for n in _names_of(a))), None)
+        if app is None:
+            return False, f"{name} is not running"
+        if str(app.bundleIdentifier()) == "com.apple.finder":
+            return False, "the Finder always runs; close its windows instead"
+        pid = int(app.processIdentifier())
+        app.terminate()
+        deadline = time.monotonic() + timeout_s
+        while _is_running(pid):
+            if time.monotonic() >= deadline:
+                return False, f"{name} was told to quit and is still open: it may be asking something"
+            time.sleep(self.poll_ms / 1000)
+        return True, ""
+
     def open(self, target: OpenTarget, timeout_s: float = 5.0) -> tuple[bool, str]:
         from AppKit import NSURL, NSWorkspace
 
@@ -215,8 +259,6 @@ class AppOpener:
         if target.kind == "profile":
             return self._profile(target.value, timeout_s)
         if target.kind == "file":
-            import os
-
             path = os.path.expanduser(target.value)
             ok = ws.openURL_(NSURL.fileURLWithPath_(path))
             return (True, "") if ok else (False, f"could not open {path}")

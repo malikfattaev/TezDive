@@ -92,6 +92,8 @@ class FakePlatform(Platform):
                 self.elements[fid].value += action.text
         if action.kind == ActionKind.OPEN:
             self.app = action.text
+        if action.kind == ActionKind.QUIT:
+            self.app = "Finder"
         return ActionResult(True, action.id, resolved_point=point, started_ms=start, finished_ms=now_ms())
 
     # the human

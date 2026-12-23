@@ -152,6 +152,11 @@ def parse_line(line: str) -> Action | None:
         name = _unquote(args[0])
         return Action(ActionKind.OPEN, text=name if name is not None else args[0], raw=raw)
 
+    if verb == "quit":
+        if len(args) > 1:
+            raise ParseError(f'use: quit ["<app>"]: {raw}')
+        return Action(ActionKind.QUIT, text=(_unquote(args[0]) or args[0]) if args else "", raw=raw)
+
     if verb == "show":
         # show #e12 "Click Format, then Bold"   |   show "Nothing to click here: just watch"
         if len(args) == 2:
@@ -382,6 +387,8 @@ def format_action(a: Action) -> str:
         return f"profile {json.dumps(a.text.removeprefix(CHROME_PROFILE))}"
     if k == ActionKind.OPEN:
         return f"open {json.dumps(a.text)}"
+    if k == ActionKind.QUIT:
+        return f"quit {json.dumps(a.text)}" if a.text else "quit"
     if k == ActionKind.SCREENSHOT:
         return f"screenshot {json.dumps(a.text)}" if a.text else "screenshot"
     if k == ActionKind.SHOW:
@@ -429,7 +436,7 @@ _PARAM = re.compile(
     re.IGNORECASE | re.DOTALL)
 _INVOKE_END = re.compile(r"<\s*/\s*invoke\s*>", re.IGNORECASE)
 _WRAPPER = re.compile(r"^\s*<\s*/?\s*(?:antml:)?function_calls\s*>\s*$", re.IGNORECASE)
-_TEXT_VERBS = {"type", "say", "ask", "done", "find", "open", "show", "remember", "forget", "screenshot", "profile"}
+_TEXT_VERBS = {"type", "say", "ask", "done", "find", "open", "quit", "show", "remember", "forget", "screenshot", "profile"}
 _CALL_VERBS = _TEXT_VERBS | {"click", "double_click", "doubleclick", "right_click", "rightclick", "move",
                              "hover", "drag", "scroll", "key", "wait", "draw", "faces", "window"}  # (canvas is a block, never a tool call)
 

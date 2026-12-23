@@ -245,6 +245,13 @@ async def test_what_was_held_back_runs_once_the_words_turn_out_to_be_all():
         assert all("STILL SPEAKING" in t for t in planner.seen)  # and no further call was needed
 
 
+async def test_waiting_for_more_words_is_not_an_answer_when_there_are_none():
+    """23 Dec: "Чётко. Ладно, заверши Telegram" was whole already, "wait 0" was taken for done."""
+    async with Session(Planner([("", True, "wait 0"), ("", False, 'quit "Mail"\ndone')])) as s:
+        await s.say("So the thing with the mail program is that it has to go away")
+        assert s.lines == ['quit "Mail"']
+
+
 async def test_held_lines_are_dropped_when_more_is_said():
     planner = Planner([("not write", True, "wait 0"), ("the report", True, 'open "Mail"\ntype "hello"'),
                        ("", False, 'done "It is open."')])
@@ -256,7 +263,7 @@ async def test_held_lines_are_dropped_when_more_is_said():
 
 @pytest.mark.parametrize("line", [
     'open "tel:+911234567890"', 'open "shortcuts://run-shortcut?name=x"', 'open "~/Documents/a.command"',
-    "window close #w2", "key cmd+q", "click #e4", 'remember "x"',
+    "window close #w2", "key cmd+q", 'quit "Mail"', "click #e4", 'remember "x"',
 ])
 async def test_lines_that_wait_for_the_end_of_the_step(line):
     async with Session(Planner([("", True, line), ("", False, 'done "ok"')])) as s:

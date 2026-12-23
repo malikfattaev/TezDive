@@ -59,6 +59,8 @@ _SCROLL_TO = re.compile(
 )
 _PAGE = re.compile(r"^(?:press\s+|hit\s+)?page\s+(?P<dir>up|down)$", re.IGNORECASE)
 
+_QUIT = re.compile(r"^(?:quit|exit|close|shut\s+down)\s+(?:the\s+)?(?P<name>.+?)(?:\s+(?:app|program))?$", re.IGNORECASE)
+
 # ---- navigation
 _BACK = re.compile(r"^(?:go|navigate|move)\s+back(?:\s+a\s+page|\s+one\s+page)?$|^back$|^previous page$", re.IGNORECASE)
 _FORWARD = re.compile(r"^(?:go|navigate|move)\s+forward(?:\s+a\s+page|\s+one\s+page)?$|^forward$|^next page$", re.IGNORECASE)
@@ -416,7 +418,7 @@ class RuleRouter(IntentRouter):
         if not text:
             return RouteResult([], 0.0, "")
         for fn in (self._scroll, self._shortcut, self._nav, self._type, self._press_key,
-                   self._extras, self._open, self._click):
+                   self._extras, self._quit, self._open, self._click):
             r = fn(text, snap)
             if r is not None:
                 return r
@@ -497,6 +499,17 @@ class RuleRouter(IntentRouter):
                                     "facebook", "instagram", "twitter", "user"}:
                 return RouteResult([Action(ActionKind.OPEN, text=CHROME_PROFILE + name)], 0.95, "chrome_profile")
         return None
+
+    def _quit(self, text: str, snap: AXSnapshot | None) -> RouteResult | None:
+        """Only a program that has a window now: "close the photo" is for the planner."""
+        m = _QUIT.match(text)
+        if not m:
+            return None
+        there = [w.app.strip("\u200e ") for w in snap.windows] if snap is not None else []
+        said = m.group("name").strip()
+        meant = {said.casefold(), (russian.AppNames(there).find(said) or "").casefold()}
+        name = next((a for a in there if a.casefold() in meant), None)
+        return RouteResult([Action(ActionKind.QUIT, text=name, raw=f'quit "{name}"')], 1.0, "quit") if name else None
 
     def _open(self, text: str, snap: AXSnapshot | None) -> RouteResult | None:
         m = _OPEN.match(text)

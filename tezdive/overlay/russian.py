@@ -82,7 +82,7 @@ _PATTERNS: list[tuple[re.Pattern[str], object]] = [(re.compile(p, re.DOTALL), r)
     (r"Clicking (.+)", r"Нажимаю «\1»"), (r"Double-clicking ?(.*)", r"Двойной клик \1"),
     (r"Right-clicking ?(.*)", r"Правый клик \1"), (r"Pointing at (.+)", r"Показываю «\1»"), (r"Dragging ?(.*)", r"Тащу \1"),
     (r"Typing “(.*)”", r"Печатаю «\1»"), (r"Pressing (.+)", r"Жму \1"), (r"Opening Chrome as (.+)", r"Открываю Chrome: \1"),
-    (r"Opening (.+)", r"Открываю \1"), (r"Going to (.+)", r"Иду на \1"), (r"Looking for “(.+)”", r"Ищу «\1»"),
+    (r"Quitting the app", "Завершаю программу"), (r"Quitting (.+)", r"Завершаю \1"), (r"Opening (.+)", r"Открываю \1"), (r"Going to (.+)", r"Иду на \1"), (r"Looking for “(.+)”", r"Ищу «\1»"),
     (r"I got stuck.*", "Застрял."), (r"Pay (.+)\?", r"Оплатить \1?"),
     (r"(.+) \(I can't see the address\)", r"\1 (адреса не видно)"),
     (r"Saved the screenshot as (.+)", r"Сохранил снимок: \1"),

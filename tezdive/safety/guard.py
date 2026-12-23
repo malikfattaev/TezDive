@@ -29,7 +29,7 @@ _DENIED_TEXT = re.compile(
 
 def refusal(action: Action, snapshot: AXSnapshot | None) -> str:
     """Why this action is not allowed in an unattended run, or "" if it is."""
-    if action.kind == ActionKind.OPEN or (action.kind == ActionKind.WINDOW and (action.text or action.target)):
+    if action.kind in (ActionKind.OPEN, ActionKind.QUIT) or (action.kind == ActionKind.WINDOW and (action.text or action.target)):
         target = action.text.strip()
         if action.target is not None and snapshot is not None:
             win = next((w for w in snapshot.windows if w.id == action.target.element), None)

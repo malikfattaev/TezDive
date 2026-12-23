@@ -3,7 +3,7 @@
 import pytest
 
 from tezdive.core.russian import AppNames, sound, to_english
-from tezdive.core.types import ActionKind
+from tezdive.core.types import ActionKind, AXSnapshot, WindowInfo
 from tezdive.decide.intent import clear_intent, dictating, risky
 from tezdive.decide.router import RuleRouter
 from tezdive.decide.runner import is_stop_phrase
@@ -61,6 +61,16 @@ def test_the_same_sound_in_both_alphabets():
 ])
 def test_simple_commands_need_no_model(said, raw):
     assert [a.raw for a in router().route(said, None).actions] == [raw]
+
+
+@pytest.mark.parametrize("said, ends", [
+    ("Чётко. Ладно, заверши Telegram.", "Telegram"), ("Заверши Telegram, пожалуйста.", "Telegram"), ("закрой телегу", "Telegram"),
+    ("заверши приложение телеграм полностью", "Telegram"), ("закрой калькулятор", "Калькулятор"),
+    ("закрой хром", None), ("закрой фото", None), ("закрой это", None),  # not open now: for the planner
+])
+def test_a_program_with_a_window_is_ended_at_once(said, ends):
+    screen = AXSnapshot("Telegram", "", {}, windows=[WindowInfo("w1", "\u200eTelegram"), WindowInfo("w2", "Калькулятор")])
+    assert [(a.kind, a.text) for a in router().route(said, screen).actions] == ([(ActionKind.QUIT, ends)] if ends else [])
 
 
 def test_typing_keeps_the_words_as_they_were_said():

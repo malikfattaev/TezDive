@@ -44,7 +44,7 @@ def test_system_prompt_uses_ctrl_off_mac_and_extra_rules():
 
 def test_system_prompt_is_small():
     # it is sent (cached) every turn: keep it small (cached: drawing, faces, canvas, windows took it past 1.5k)
-    assert estimate_tokens(build_system_prompt()) < 2900
+    assert estimate_tokens(build_system_prompt()) < 2960
 
 
 # ---------------------------------------------------------------- rendering

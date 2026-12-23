@@ -160,7 +160,7 @@ class RuleSafetyGate(SafetyGate):
             self._typed = action.text
         elif action.kind == ActionKind.KEY and action.text.lower().replace(" ", "") in _BOX_KEYS:
             self._typed, self._box = "", True
-        elif action.kind in _CLICK_KINDS or action.kind in (ActionKind.OPEN, ActionKind.WINDOW):
+        elif action.kind in _CLICK_KINDS or action.kind in (ActionKind.OPEN, ActionKind.QUIT, ActionKind.WINDOW):
             self._typed, self._box = "", False
 
     def _note_recipients(self, snap: AXSnapshot) -> None:
@@ -537,6 +537,8 @@ class RuleSafetyGate(SafetyGate):
             return f"Press {pretty}{where}"
         if k == ActionKind.OPEN:
             return f"Open '{_quote(action.text)}'"
+        if k == ActionKind.QUIT:
+            return f"Quit '{_quote(action.text)}'" if action.text else f"Quit the app{where}"
         if k == ActionKind.WAIT:
             return f"Wait {action.amount} ms"
         if k == ActionKind.SAY:
