@@ -168,6 +168,7 @@ async def build_live(
     stt: str = "auto",  # auto | soniox | apple | whisper: see choose_speech
 ) -> LiveRuntime:
     from ..agent import build_agent
+    from ..core.russian import AppNames
     from ..decide.planners import make_planner
     from ..hear.audio import MicSource
     from ..hear.stream import StreamingSpeech
@@ -178,11 +179,9 @@ async def build_live(
     line = on_line or (lambda text: print(text, file=sys.stderr, flush=True))
     agent = build_agent(platform=platform, planner=planner, latency_log=latency_log, overlay=overlay)
     agent.conversation = True  # every request continues one conversation
-    if not os.environ.get("TEZDIVE_CONFIRM_MODE") and hasattr(agent.safety, "countdown_s"):
-        # The owner's choice (2026-12-16): a risky step is done after a 10 s count on the overlay
-        # that any word, hand movement or "no" stops. Without the overlay, with VoiceOver on, or
-        # for a recipient the user did not name, the gate still asks for the yes.
-        agent.safety.mode = "countdown"
+    installed = app_names(400)
+    if hasattr(agent.router, "apps"):
+        agent.router.apps = AppNames(installed)  # "атокс" is the Atox on this Mac
     if remember:
         from ..brain import Memory
 
@@ -197,7 +196,7 @@ async def build_live(
     talk = make_planner(talker) if talker else agent.planner
     with contextlib.suppress(Exception):
         await talk.warm()
-    conductor = Conductor(agent, agent.bus, talker=talk, safety=agent.safety, apps=app_names(400))
+    conductor = Conductor(agent, agent.bus, talker=talk, safety=agent.safety, apps=installed)
     rt = LiveRuntime(agent, None, conductor)
 
     want_omni = voice in ("auto", "minicpm") or eyes

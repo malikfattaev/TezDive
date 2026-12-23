@@ -11,14 +11,16 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
+from ..core import russian as ru
+
 _VERBS = (
     "open|close|go|click|press|type|write|send|search|find|make|create|start|stop|scroll|select|"
     "copy|paste|cut|save|delete|remove|switch|play|pause|reply|compose|download|upload|launch|"
     "show|hide|move|rename|add|turn|set|run|check|read|tell|look|navigate|visit|zoom|quit|"
     "minimize|maximise|maximize|share|attach|forward|archive|mute|unmute|call|join|book|order|put|"
     "take|get|give|do|try|use|change|fix|undo|redo|drag|resize|arrange|summari[sz]e|translate|"
-    "explain|list|count|compare|fill|enter|insert|schedule|draft|post|like|follow|subscribe"
-)
+    "explain|list|count|compare|fill|enter|insert|schedule|draft|post|like|follow|subscribe|"
+) + ru.COMMAND
 # A separator, in order of preference: a sequencing phrase, a sentence end followed by more
 # words, or a bare "and" that is followed by a command verb.
 _SEPARATOR = re.compile(
@@ -26,20 +28,23 @@ _SEPARATOR = re.compile(
     # a sentence end counts only when what follows starts like a request: recognisers put full
     # stops after fragments too ("In Safari. Open the article..." is one request, not two)
     rf"|(?:[.?!]\s+(?=(?:{_VERBS}|and|then|also|next|now|please|can|could|would|what|which|why|how|where|who|when)\b))"
-    rf"|(?:,?\s+and\s+(?:also\s+|then\s+)?(?=(?:{_VERBS})\b))",
+    rf"|(?:,?\s+and\s+(?:also\s+|then\s+)?(?=(?:{_VERBS})\b))"
+    rf"|{ru.SEPARATOR}",
     re.IGNORECASE,
 )
 _STARTS_WITH_VERB = re.compile(rf"^(?:{_VERBS})\b", re.IGNORECASE)
-_LEADING = re.compile(r"^(?:and\s+then|and\s+also|and|then|also|next|after\s+that)\b[\s,]*", re.IGNORECASE)
+_LEADING = re.compile(
+    rf"^(?:(?:and\s+then|and\s+also|and|then|also|next|after\s+that)\b[\s,]*|(?:(?:{ru.LEADING})\b[\s,]*)+)", re.IGNORECASE)
 _POLITE = re.compile(
     r"^(?:(?:hi|hey|hello|yes|ok|okay|so|um|uh|please|(?:let'?s\s+)?(?:just\s+)?do\s+(?:one|a)\s+thing)(?:[\s,.!:]+|$))*"
-    r"(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?|please\s+|i\s+want\s+you\s+to\s+|i\s+need\s+you\s+to\s+)?",
+    r"(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?|please\s+|i\s+want\s+you\s+to\s+|i\s+need\s+you\s+to\s+)?"
+    + ru.POLITE,
     re.IGNORECASE,
 )
-_PRONOUN = re.compile(r"\b(?:it|that|this|them|those|him|her|there|one)\b", re.IGNORECASE)
+_PRONOUN = re.compile(r"\b(?:it|that|this|them|those|him|her|there|one|" + ru.PRONOUN + r")\b", re.IGNORECASE)
 
 
-_FILLER = re.compile(r"(?:(?<=^)|(?<=[\s,.;!?—-]))(?:uh+|um+|erm+|hmm+|uhm+|mm+)(?:[,.…—-]+|\b)\s*", re.IGNORECASE)
+_FILLER = re.compile(r"(?:(?<=^)|(?<=[\s,.;!?—-]))(?:uh+|um+|erm+|hmm+|uhm+|mm+|" + ru.FILLER + r")(?:[,.…—-]+|\b)\s*", re.IGNORECASE)
 
 
 def strip_fillers(text: str) -> str:
@@ -76,7 +81,7 @@ _TALKS_ABOUT_IT = re.compile(
 def talks_about_it(text: str) -> bool:
     """"I will open YouTube", "I was telling Amit to open Chrome": about doing it, to somebody
     else. Such words may still be a request, but not one to act on before the end is heard."""
-    return bool(_TALKS_ABOUT_IT.search(text))
+    return bool(_TALKS_ABOUT_IT.search(text) or ru.TALKS_ABOUT_IT.search(text))
 
 
 def _letters(text: str) -> str:
@@ -98,17 +103,17 @@ def needs_context(clause: str) -> bool:
 # next command word when the recogniser wrote no punctuation ("open Chrome start YouTube").
 # Words that are as often nouns ("open Notes list") are left out.
 _NEXT_WORDS = (r"and|then|next|after\s+that|open|close|go|start|launch|search|find|make|create|"
-               r"type|write|play|switch|show|click|press|scroll|send|put|take|turn|tell|read|navigate|visit")
+               r"type|write|play|switch|show|click|press|scroll|send|put|take|turn|tell|read|navigate|visit|" + ru.NEXT_WORDS)
 _OPEN_END = re.compile(rf"[,.;:!?]+\s+(?=\S)|\s+(?=(?:{_NEXT_WORDS})\b)", re.IGNORECASE)
-_NEXT = re.compile(rf"(?:{_NEXT_WORDS}|please|now|for\s+me)\b", re.IGNORECASE)
+_NEXT = re.compile(rf"(?:{_NEXT_WORDS}|please|now|for\s+me|пожалуйста|сейчас)\b", re.IGNORECASE)
 
 
 def _ends_at(words: list[str], end: int) -> bool:
     """A step may end after word `end` - 1: the text ends there, or a mark or a new step follows."""
     return end >= len(words) or words[end - 1][-1:] in ",.;:!?" or bool(_NEXT.match(" ".join(words[end:end + 3])))
-_DICTATING = re.compile(r"^(?:type|write)\b", re.IGNORECASE)
+_DICTATING = re.compile(rf"^(?:type|write|{ru.DICTATING})\b", re.IGNORECASE)
 _AFTER_DICTATION = re.compile(
-    r"(?:press|hit|click|select|copy|cut|save|send|submit|delete|undo|make|close)\b", re.IGNORECASE)
+    r"(?:press|hit|click|select|copy|cut|save|send|submit|delete|undo|make|close|" + ru.AFTER_DICTATION + r")\b", re.IGNORECASE)
 
 
 _OPEN_ENDINGS = {
@@ -116,7 +121,7 @@ _OPEN_ENDINGS = {
     "for", "of", "with", "without", "on", "in", "at", "from", "into", "about", "by", "as", "than", "the", "a",
     "an", "my", "your", "our", "his", "her", "their", "these", "those", "some", "any", "is", "are", "was", "be",
     "can", "could", "should", "would", "will", "want", "need", "lets", "um", "uh", "er", "like",
-}
+} | ru.OPEN_ENDINGS
 
 
 def looks_unfinished(text: str) -> bool:
@@ -229,7 +234,7 @@ class ClauseCutter:
             rest = self._rest(stable)
             m = _SEPARATOR.search(rest)
             while m is not None and _DICTATING.match(tidy(rest[:m.start()])) and m.end() < len(rest) \
-                    and re.fullmatch(r",?\s+and\s+", m.group(0), re.IGNORECASE) \
+                    and re.fullmatch(r",?\s+(?:and|и)\s+|,\s+", m.group(0), re.IGNORECASE) \
                     and not _AFTER_DICTATION.match(rest, m.end()):
                 m = _SEPARATOR.search(rest, m.end())  # "type open the door and go home": one text
             if m is None or m.end() >= len(rest):

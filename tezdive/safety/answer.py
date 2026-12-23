@@ -11,6 +11,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..core import russian
 from ..core.types import Action, ActionKind, now_ms
 from .card import category
 
@@ -67,6 +68,8 @@ class Question:
     def meaning(self, text: str) -> str:
         """"full" (a yes that says to what), "bare" (a yes), "no", or "" (none of these)."""
         said = plain(text)
+        if (means := russian.yes_to(said, self.verbs)):
+            return means
         verbs = "|".join(self.verbs)
         if verbs and re.fullmatch(rf"(?:yes|yeah|yep|okay|ok|haan) (?:please )?(?:{verbs}) it", said) \
                 or "send" in self.verbs and said in ("haan bhejo", "हाँ भेजो", "हां भेजो"):
@@ -91,7 +94,7 @@ class Question:
         if means == "no":
             return "no"
         said = plain(text)
-        if said in _FILLER:
+        if said in _FILLER or said in russian.YES_FILLER:
             return ""  # "okay" is said to everybody; the count acts by itself anyway
         goes = means in ("full", "bare") or said in _GO or "send" in self.verbs and said in _SEND_NOW
         after = (now_ms() if began_ms is None else began_ms) - self.asked_ms

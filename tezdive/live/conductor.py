@@ -22,6 +22,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..core import russian as ru
 from ..core.events import (
     ActionStarted,
     AgentSaid,
@@ -47,12 +48,12 @@ from .clauses import is_command, needs_context, talks_about_it, tidy
 log = logging.getLogger("tezdive.live")
 
 _NO = {"no", "nope", "dont", "do not", "cancel", "no dont", "not now", "no thanks", "deny",
-       "nahi", "nahin", "mat bhejo", "nahi mat bhejo", "ruko", "rehne do", "band karo", "chhodo"}
-_CONTINUE = {"continue", "carry on", "go on", "resume", "keep going", "go ahead", "continue please"}
+       "nahi", "nahin", "mat bhejo", "nahi mat bhejo", "ruko", "rehne do", "band karo", "chhodo"} | ru.NO
+_CONTINUE = {"continue", "carry on", "go on", "resume", "keep going", "go ahead", "continue please"} | ru.CONTINUE
 # What speech recognisers write for silence, breathing or background noise.
 _NOISE = {"", "you", "thank you", "thanks", "thanks for watching", "bye", "okay", "ok", "hmm", "um",
           "uh", "so", "the", "i", "oh", "and", "but", "well", "like", "then", "also", "or", "hi",
-          "hello", "hey", "and then", "and also", "so yeah", "yeah", "please", "now", "for me"}
+          "hello", "hey", "and then", "and also", "so yeah", "yeah", "please", "now", "for me"} | ru.NOISE
 # Remarks that are not requests: "looks good", "yeah, interesting", "oh nice". Each used to
 # cost a model call and hold up the next real request.
 _ACK_WORDS = {
@@ -60,9 +61,9 @@ _ACK_WORDS = {
     "perfect", "awesome", "amazing", "excellent", "interesting", "fine", "wow", "lovely", "super",
     "looks", "look", "sounds", "seems", "this", "that", "it", "its", "thats", "is", "so", "very",
     "really", "pretty", "well", "done", "thanks", "thank", "you", "got", "i", "see", "hmm", "cheers",
-}
+} | ru.ACK_WORDS
 _ACK_CORE = {"good", "great", "nice", "cool", "perfect", "awesome", "amazing", "excellent", "interesting",
-             "fine", "wow", "lovely", "super", "thanks", "thank", "see", "alright", "done"}
+             "fine", "wow", "lovely", "super", "thanks", "thank", "see", "alright", "done"} | ru.ACK_CORE
 # keys that only move about: page and scroll ends, back and forward, tabs, zoom
 _HARMLESS_KEYS = {"pageup", "pagedown", "cmd+up", "cmd+down", "ctrl+home", "ctrl+end",
                   "ctrl+tab", "ctrl+shift+tab", "cmd+=", "cmd+-", "ctrl+=", "ctrl+-"}
@@ -71,8 +72,8 @@ _HEAVY_KEY = re.compile(r"(?:^|\+)(?:enter|delete|backspace|w|q|x)$")
 # beginnings of requests whose words are for someone else ("type open the door").
 _EARLY = re.compile(
     r"\b(?:open|start|launch|visit|play|go|take|bring|show|find|search|look|google|put|place|move|arrange|split|switch|"
-    r"tabs?|windows?|side|scroll|maps?|left|right|top|bottom|website|page)\b", re.IGNORECASE)
-_DICTATED = re.compile(r"(?:type|write|dictate|say|reply|tell|send|message|text|email|mail|post|note|ask)\b", re.IGNORECASE)
+    r"tabs?|windows?|side|scroll|maps?|left|right|top|bottom|website|page|" + ru.EARLY + r")\b", re.IGNORECASE)
+_DICTATED = re.compile(r"(?:type|write|dictate|say|reply|tell|send|message|text|email|mail|post|note|ask|" + ru.DICTATED + r")\b", re.IGNORECASE)
 _TURNS_BACK = re.compile(r"[,.;]\s+(?:no|wait|stop|actually|don'?t|not|sorry)\b", re.IGNORECASE)
 _BRACKETED = re.compile(r"^\s*[\[(][^\])]*[\])]\s*$")  # [BLANK_AUDIO], (music)
 
@@ -91,7 +92,7 @@ Write the instruction or answer in plain words. No quotes, no explanations, one 
 
 
 def normalise(text: str) -> str:
-    return " ".join(re.sub(r"[^\w\s]", "", text.lower()).split())
+    return " ".join(re.sub(r"[^\w\s]", "", text.lower().replace("ё", "е")).split())
 
 
 def is_noise(text: str) -> bool:
@@ -113,7 +114,8 @@ _CORRECTION = re.compile(
 
 def is_correction(text: str) -> bool:
     """True when the user is redirecting what is being done now, which should interrupt it."""
-    return bool(_CORRECTION.search(normalise(text)))
+    words = normalise(text)
+    return bool(_CORRECTION.search(words) or ru.CORRECTION.search(words))
 
 
 _DISMISS = re.compile(
@@ -137,6 +139,8 @@ def is_dismissal(text: str) -> bool:
     """True for "take that off the screen" in any of the ways people say it. Only meaningful
     while something of TezDive's is on the overlay; "close this window" is not one."""
     words = normalise(text)
+    if ru.DISMISS.match(words):
+        return True
     if not _DISMISS.match(words):
         return False
     # "close" or "remove" alone could mean anything; "clear it", "take that off" could not
@@ -145,7 +149,7 @@ def is_dismissal(text: str) -> bool:
 
 def is_got_it(text: str) -> bool:
     """True when the user says they can manage from here (ends a teaching walkthrough)."""
-    return bool(_GOT_IT.match(normalise(text)))
+    return bool(_GOT_IT.match(normalise(text)) or ru.GOT_IT.match(normalise(text)))
 
 
 def closest_choice(said: str, choices: list[str]) -> str | None:
@@ -484,7 +488,7 @@ class Conductor:
                 or getattr(self.agent, "planner", None) is None \
                 or self._confirming or self._asked or self.queue or talks_about_it(text):
             return False
-        correction = is_correction(text) or bool(_TURNS_BACK.search(text))
+        correction = is_correction(text) or bool(_TURNS_BACK.search(text) or ru.TURNS_BACK.search(text))
         if self.drafting:
             if not correction and len(new.split()) < 5 and not self._names_something(new):
                 return False  # "Okay, in second,": wait for the rest of it

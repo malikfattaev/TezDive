@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 
+from ..core import russian
 from ..core.interfaces import IntentRouter, RouteResult
 from ..core.keys import parse_combo
 from ..core.protocol import CHROME_PROFILE, format_action
@@ -41,6 +42,7 @@ _PREFIX = re.compile(
 )
 _SUFFIX = re.compile(r"(?:[,]?\s+(?:please|for me|now|thanks|thank you))+$", re.IGNORECASE)
 _TRAIL_PUNCT = re.compile(r"[\s.!?,;]+$")
+_RUSSIAN_SPLIT = re.compile(russian.SEPARATOR, re.IGNORECASE)
 _SPLIT = re.compile(r"\s*,?\s*(?:\band\s+then\b|\bthen\b|;)\s*", re.IGNORECASE)
 
 # ---- scroll
@@ -340,6 +342,7 @@ class RuleRouter(IntentRouter):
 
     def __init__(self, platform_name: str = "macos", known_apps: set[str] | None = None) -> None:
         self.platform_name = platform_name
+        self.apps = russian.AppNames()  # programs on this Mac, found by how their name sounds
         self.mod = mod_key(platform_name)
         self.is_mac = self.mod == "cmd"
         self.known_apps = {a.lower(): a for a in known_apps} if known_apps else None
@@ -352,7 +355,26 @@ class RuleRouter(IntentRouter):
             a.raw = format_action(a)  # what a planner would have written, for logs/transcripts
         return res
 
+    def _route_russian(self, utterance: str, snapshot: AXSnapshot | None) -> RouteResult:
+        """Each Russian command as the English one it means; all of them must be known."""
+        nothing = RouteResult([], 0.0, "")
+        if (english := russian.to_english(utterance, self.apps)) is not None:
+            return self._route_one(english, snapshot)
+        parts = [p for p in _RUSSIAN_SPLIT.split(utterance) if p.strip()]
+        actions: list[Action] = []
+        rules: list[str] = []
+        for part in parts if len(parts) > 1 else []:
+            english = russian.to_english(part, self.apps)
+            r = self._route_one(english, snapshot) if english is not None else nothing
+            if not r.actions:
+                return nothing
+            actions.extend(r.actions)
+            rules.append(r.rule)
+        return RouteResult(actions, 0.9, "+".join(rules)) if actions else nothing
+
     def _route(self, utterance: str, snapshot: AXSnapshot | None) -> RouteResult:
+        if russian.is_russian(utterance) and not _TYPE.match(self._clean(utterance)):
+            return self._route_russian(utterance, snapshot)
         text = self._clean(utterance)
         if not text:
             return RouteResult([], 0.0, "")
