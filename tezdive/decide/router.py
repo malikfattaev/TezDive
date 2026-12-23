@@ -23,7 +23,15 @@ from ..core import russian
 from ..core.interfaces import IntentRouter, RouteResult
 from ..core.keys import parse_combo
 from ..core.protocol import CHROME_PROFILE, format_action
-from ..core.types import SCROLL_SCREEN, Action, ActionKind, AXSnapshot, Target, UIElement
+from ..core.types import (
+    SCROLL_SCREEN,
+    SCROLL_TO_END,
+    Action,
+    ActionKind,
+    AXSnapshot,
+    Target,
+    UIElement,
+)
 from .prompt import mod_key
 
 _NUMBER_WORDS = {
@@ -428,10 +436,11 @@ class RuleRouter(IntentRouter):
         if m := _PAGE.match(text):
             return self._key("page" + m.group("dir").lower(), "page")
         if m := _SCROLL_TO.match(text):
+            # (not a key: Cmd+Down is something else in many programs, and moves the cursor in a text)
             end = m.group("end").lower()
-            combo = ("cmd+up" if end == "top" else "cmd+down") if self.is_mac else (
-                "ctrl+home" if end == "top" else "ctrl+end")
-            return self._key(combo, "scroll_to_" + end)
+            d = "up" if end == "top" else "down"
+            return RouteResult([Action(ActionKind.SCROLL, direction=d, amount=SCROLL_TO_END,
+                                       raw=f"scroll {d} {SCROLL_TO_END}")], 1.0, "scroll_to_" + end)
         m = _SCROLL.match(text)
         if not m:
             return None

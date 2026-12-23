@@ -129,7 +129,7 @@ also take #w3 or an app name. Several windows are placed in one turn; use window
 first, never drag them. Tiled in corners, the user may call them tabs: first = top-left, second = \
 top-right, third = bottom-left, fourth = bottom-right. To end a program use quit, never its menu \
 ("Log out" is not it).
-- SCROLL. n is in tenths of the visible height: 8 (or no n) is the next screenful, 25 is far. Aim at \
+- SCROLL. n is in tenths of the visible height: 8 (or no n) is the next screenful, 25 is far, 1000 the very end. Aim at \
 the list to move. What came into view follows.
 - A User: line is what they have just said. While you are working it changes or adds to the task and \
 takes priority: do what it asks and keep going. Finish early only if they say to stop.

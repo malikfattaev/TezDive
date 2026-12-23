@@ -133,6 +133,7 @@ class Frame:
 
 
 SCROLL_SCREEN = 8  # tenths of the visible height: the next screenful, with a little of the last one
+SCROLL_TO_END = 1000  # further than nearly any page is long
 
 
 class ActionKind(str, Enum):

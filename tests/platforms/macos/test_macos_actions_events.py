@@ -64,8 +64,8 @@ def test_scroll_deltas(direction, amount, expected):
 @pytest.mark.parametrize("total", [0, 7, -49, 790, -792, 20_001])
 def test_a_scroll_is_many_small_steps_that_add_up(total):
     steps = scroll_steps(total)
-    assert sum(steps) == total and len(steps) <= 100
-    assert abs(total) > 5000 or max(map(abs, steps)) <= 50
+    assert sum(steps) == total and len(steps) <= 200
+    assert abs(total) > 10_000 or max(map(abs, steps)) <= 50
 
 
 def test_where_the_wheel_is_turned():

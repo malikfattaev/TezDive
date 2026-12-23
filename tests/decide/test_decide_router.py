@@ -49,8 +49,8 @@ def lines(router: RuleRouter, utterance: str) -> list[str]:
         ("can you scroll up please", ["scroll up 8"]),
         ("page down", ["key pagedown"]),
         ("Page up", ["key pageup"]),
-        ("scroll to the top", ["key cmd+up"]),
-        ("go to the bottom of the page", ["key cmd+down"]),
+        ("scroll to the top", ["scroll up 1000"]),
+        ("go to the bottom of the page", ["scroll down 1000"]),
         # navigation
         ("go back", ["key cmd+["]),
         ("Go back a page", ["key cmd+["]),
@@ -150,7 +150,7 @@ def test_routes(utterance, expected):
         ("go back", ["key alt+left"]),
         ("go forward", ["key alt+right"]),
         ("new tab", ["key ctrl+t"]),
-        ("scroll to the top", ["key ctrl+home"]),
+        ("scroll to the top", ["scroll up 1000"]),
         ("save", ["key ctrl+s"]),
     ],
 )

@@ -51,7 +51,7 @@ def test_the_same_sound_in_both_alphabets():
 @pytest.mark.parametrize("said, raw", [
     ("листай вниз", "scroll down 8"), ("пролистай чуть-чуть вверх", "scroll up 3"), ("Прокрути вниз сильно.", "scroll down 25"),
     ("ниже", "scroll down 8"), ("полистай ещё", "scroll down 8"), ("листай вниз пять раз", "scroll down 40"),
-    ("листай в самый конец", "key cmd+down"), ("промотай в начало", "key cmd+up"),
+    ("листай в самый конец", "scroll down 1000"), ("промотай в начало", "scroll up 1000"),
     ("назад", "key cmd+["), ("вернись назад", "key cmd+["), ("обнови страницу", "key cmd+r"),
     ("Скопируй это", "key cmd+c"), ("вставь сюда", "key cmd+v"), ("выдели всё", "key cmd+a"),
     ("новая вкладка", "key cmd+t"), ("закрой вкладку, пожалуйста", "key cmd+w"), ("нажми энтер", "key enter"),

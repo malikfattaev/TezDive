@@ -89,7 +89,7 @@ def scroll_deltas(direction: str, amount: int, area: Rect) -> tuple[int, int]:
     raise ValueError(f"bad scroll direction {direction!r}")
 
 
-def scroll_steps(total: int, step: int = 50, most: int = 100) -> list[int]:
+def scroll_steps(total: int, step: int = 50, most: int = 200) -> list[int]:
     """`total` in small pieces, like a finger on the trackpad: a program may count one event as one
     notch of the wheel however much it asks for (Telegram moved by 66 points for 3 and for 15)."""
     n = min(most, max(1, math.ceil(abs(total) / step)))
