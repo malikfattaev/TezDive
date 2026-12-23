@@ -35,6 +35,7 @@ final class Core {
         return FileManager.default.isExecutableFile(atPath: path) ? path : nil
     }()
 
+    private static let model = "anthropic:claude-haiku-5-5"
     private static let projectDir = (Bundle.main.object(forInfoDictionaryKey: "TezDiveProjectDir") as? String) ?? ""
 
     /// A process that runs `tezdive <arguments>`, or nil when there is no core to run.
@@ -72,7 +73,7 @@ final class Core {
     func start(listening: Bool) -> String? {
         guard !isRunning else { return nil }
         guard let key = Keychain.get() else { return "Нет ключа API" }
-        guard let p = Core.tezdive(["live", "--control", "--platform", "macos", "--planner", "anthropic:claude-sonnet-5-5"]
+        guard let p = Core.tezdive(["live", "--control", "--platform", "macos", "--planner", Core.model]
                                    + (listening ? [] : ["--start-off"])) else {
             return "Не нашёл ядро в \(Core.projectDir)"
         }
