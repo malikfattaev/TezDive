@@ -1,0 +1,86 @@
+import AppKit
+import SwiftUI
+
+/// What the panel shows, and what its buttons do.
+@MainActor final class PanelModel: ObservableObject {
+    enum KeyState: Equatable { case missing, checking, good, bad(String) }
+
+    @Published var isListening = false
+    @Published var isStarting = false
+    @Published var status = ""  // what it is doing, or what is wrong; empty when there is nothing to say
+    @Published var key = ""
+    @Published var keyState: KeyState = Keychain.get() == nil ? .missing : .good
+    @Published var granted = Permission.granted
+    @Published var showsSettings = false
+
+    var onToggle: () -> Void = {}
+    var onReady: () -> Void = {}  // everything it needs is there, or the key is another one
+    var onAskChanged: () -> Void = {}
+    var onOpenLog: () -> Void = {}
+    var onLook: () -> Void = {}
+    private var timer: Timer?
+
+    var isReady: Bool { keyState == .good && missing == nil }
+    var missing: Permission? { Permission.allCases.first { !granted.contains($0) } }
+    var showsKey: Bool { showsSettings || keyState != .good }
+
+    /// Permissions are given in System Settings, so look again and again while the panel is open.
+    func watch(_ on: Bool) {
+        timer?.invalidate()
+        timer = nil
+        guard on else { return }
+        look()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.look() }
+        }
+    }
+
+    private func look() {
+        onLook()
+        Permission.lookAgainAtScreen()
+        let now = Permission.granted
+        guard now != granted else { return }
+        let wasReady = isReady
+        granted = now
+        if isReady, !wasReady { onReady() }
+    }
+
+    func request(_ permission: Permission) {
+        permission.request()
+        objectWillChange.send()
+    }
+
+    func ask(_ kind: Ask) -> Binding<Bool> {
+        Binding(get: { kind.isOn }, set: { [weak self] on in
+            self?.objectWillChange.send()
+            kind.isOn = on
+            self?.onAskChanged()
+        })
+    }
+
+    func pasteKey() {
+        key = NSPasteboard.general.string(forType: .string) ?? ""
+        if key.isEmpty { keyState = .bad("Сначала скопируй ключ") } else { saveKey() }
+    }
+
+    func saveKey() {
+        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, keyState != .checking else { return }
+        keyState = .checking
+        Core.checkKey(key) { [weak self] problem in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if let problem {
+                    self.keyState = .bad(problem)
+                } else if Keychain.set(key) {
+                    self.key = ""
+                    self.keyState = .good
+                    self.showsSettings = false
+                    if self.isReady { self.onReady() }
+                } else {
+                    self.keyState = .bad("Связка ключей не сохранила ключ")
+                }
+            }
+        }
+    }
+}

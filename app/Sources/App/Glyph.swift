@@ -1,11 +1,5 @@
 import AppKit
 
-enum Theme {
-    static var appIcon: NSImage? {
-        (Bundle.main.resourceURL?.appendingPathComponent("AppIcon.icns")).flatMap(NSImage.init(contentsOf:))
-    }
-}
-
 /// The menu-bar picture: TezDive's pointer. Outlined when off, solid when it listens, with a mark
 /// at its side for what is going on. Drawn by the system in the bar's own colour.
 enum Glyph: String {

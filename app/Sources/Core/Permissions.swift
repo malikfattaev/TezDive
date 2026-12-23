@@ -9,9 +9,9 @@ enum Permission: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .microphone: return "Микрофон"
-        case .accessibility: return "Управление"
-        case .screenRecording: return "Экран"
+        case .microphone: return "ГОЛОС"
+        case .accessibility: return "КЛИКИ"
+        case .screenRecording: return "ЭКРАН"
         }
     }
 
@@ -23,9 +23,18 @@ enum Permission: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The page of System Settings › Privacy & Security, as macOS calls it.
+    var settingsName: String {
+        switch self {
+        case .microphone: return "«Микрофон»"
+        case .accessibility: return "«Универсальный доступ»"
+        case .screenRecording: return "«Запись экрана»"
+        }
+    }
+
     var symbol: String {
         switch self {
-        case .microphone: return "mic.fill"
+        case .microphone: return "mic"
         case .accessibility: return "cursorarrow.click.2"
         case .screenRecording: return "macwindow"
         }
@@ -35,7 +44,7 @@ enum Permission: String, CaseIterable, Identifiable {
         switch self {
         case .microphone: return AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
         case .accessibility: return AXIsProcessTrusted()
-        case .screenRecording: return CGPreflightScreenCaptureAccess()
+        case .screenRecording: return CGPreflightScreenCaptureAccess() || Permission.screenIsAllowed
         }
     }
 
@@ -78,10 +87,33 @@ enum Permission: String, CaseIterable, Identifiable {
         }
     }
 
+    static var granted: Set<Permission> { Set(allCases.filter(\.isGranted)) }
     static var allGranted: Bool { allCases.allSatisfy(\.isGranted) }
+
+    // MARK: the screen
+
+    static let screenQuestion = "--can-see-the-screen"
+    private static var screenIsAllowed = false
+    private static var screenCheck: Process?
+
+    /// macOS tells a running program about the screen only once, at its start, so a new copy of this
+    /// one is asked. The core, which does the looking, is a new process too.
+    static func lookAgainAtScreen() {
+        guard screenRecording.wasAsked, !screenRecording.isGranted, screenCheck == nil else { return }
+        let check = Process()
+        check.executableURL = Bundle.main.executableURL
+        check.arguments = [screenQuestion]
+        check.terminationHandler = { p in
+            DispatchQueue.main.async {
+                screenIsAllowed = p.terminationStatus == 0
+                screenCheck = nil
+            }
+        }
+        if (try? check.run()) != nil { screenCheck = check }
+    }
 }
 
-func relaunch() {
+@MainActor func relaunch() {
     let task = Process()
     task.executableURL = URL(fileURLWithPath: "/bin/sh")
     task.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.1; done; open \"$0\"", Bundle.main.bundlePath,

@@ -1,9 +1,10 @@
 import AppKit
 
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let core = Core()
-    private let setup = SetupWindow()
+    private let model = PanelModel()
+    private var panel: Panel?
     private var hotKey: HotKey?
 
     private var state = "stopped"  // the core's own word, or: starting, stopped
@@ -11,26 +12,38 @@ import AppKit
     private var trouble: String?   // why it can't go on; cleared when it can
     private var hearing = false
 
-    private let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let toggleItem = NSMenuItem(title: "", action: #selector(toggle), keyEquivalent: " ")
-    private var askItems: [(Ask, NSMenuItem)] = []
-
     func applicationDidFinishLaunching(_ notification: Notification) {
-        buildMenu()
         NSApp.mainMenu = editMenu()
         hotKey = HotKey { [weak self] in MainActor.assumeIsolated { self?.toggle() } }
         core.onMessage = { [weak self] m in MainActor.assumeIsolated { self?.handle(m) } }
         core.onExit = { [weak self] in MainActor.assumeIsolated { self?.coreStopped() } }
-        setup.onDone = { [weak self] in self?.begin() }
+        model.onToggle = { [weak self] in self?.toggle() }
+        model.onReady = { [weak self] in self?.begin() }
+        model.onAskChanged = { [weak self] in self?.core.restart() }
+        model.onOpenLog = { [weak self] in self.map { _ = NSWorkspace.shared.open(URL(fileURLWithPath: $0.core.logPath)) } }
+        if let button = item.button {
+            panel = Panel(model: model, under: button)
+            button.target = self
+            button.action = #selector(clicked)
+            button.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        }
         render()
-        if isReady { startCore(listening: true) } else { setup.show() }
+        if isReady { startCore(listening: true) } else { showPanelWhenIconIsThere() }
     }
 
     func applicationWillTerminate(_ notification: Notification) { core.stop() }
 
-    /// Opening the app again while it runs: there is no window to bring forward, so show this one.
+    private func showPanelWhenIconIsThere(tries: Int = 60) {
+        if tries > 0, let button = item.button, !Panel.isPlaced(button) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.showPanelWhenIconIsThere(tries: tries - 1) }
+        } else {
+            panel?.show()
+        }
+    }
+
+    /// Opening the app again while it runs: there is no window to bring forward, so show the panel.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        setup.show()
+        panel?.show()
         return false
     }
 
@@ -38,36 +51,6 @@ import AppKit
 
     private func begin() {
         if core.isRunning { core.restart() } else { startCore(listening: true) }
-    }
-
-    // MARK: menu
-
-    private func buildMenu() {
-        let menu = NSMenu()
-        menu.delegate = self
-        menu.autoenablesItems = false
-        statusLine.isEnabled = false
-        menu.addItem(statusLine)
-        toggleItem.target = self
-        toggleItem.keyEquivalentModifierMask = [.control, .option]
-        menu.addItem(toggleItem)
-        menu.addItem(.separator())
-        let ask = NSMenuItem(title: "Спрашивать перед", action: nil, keyEquivalent: "")
-        let askMenu = NSMenu()
-        askItems = Ask.allCases.map { ($0, add($0.title, #selector(changeAsk(_:)), to: askMenu)) }
-        ask.submenu = askMenu
-        menu.addItem(ask)
-        add("Ключ и разрешения…", #selector(openSetup), to: menu)
-        add("Журнал", #selector(openLog), to: menu)
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Выйти", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        item.menu = menu
-    }
-
-    @discardableResult private func add(_ title: String, _ action: Selector, to menu: NSMenu) -> NSMenuItem {
-        let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
-        item.target = self
-        return item
     }
 
     /// Never seen for a menu-bar app, but without it ⌘V would not paste a key into the field.
@@ -86,8 +69,6 @@ import AppKit
         }
         return main
     }
-
-    func menuWillOpen(_ menu: NSMenu) { render() }
 
     // MARK: what it shows
 
@@ -115,9 +96,9 @@ import AppKit
     }
 
     private func render() {
-        toggleItem.title = isOn ? "Не слушать" : "Слушать"
-        statusLine.title = status
-        for (ask, item) in askItems { item.state = ask.isOn ? .on : .off }
+        model.isListening = isOn || state == "starting"
+        model.isStarting = state == "starting"
+        model.status = trouble != nil || step != "" && state != "listening" || ["starting", "confirm"].contains(state) ? status : ""
         item.button?.image = glyph.image
         item.button?.toolTip = "TezDive: \(status)"
         item.button?.setAccessibilityLabel("TezDive: \(status)")
@@ -150,18 +131,10 @@ import AppKit
 
     // MARK: actions
 
-    @objc private func toggle() {
-        if !isReady { return setup.show() }
+    @objc private func clicked() { panel?.toggle() }
+
+    private func toggle() {
+        if !isReady { panel?.show(); return }
         if core.isRunning { core.send("toggle") } else { startCore(listening: true) }
     }
-
-    @objc private func changeAsk(_ sender: NSMenuItem) {
-        guard let ask = askItems.first(where: { $0.1 === sender })?.0 else { return }
-        ask.isOn.toggle()
-        core.restart()
-        render()
-    }
-
-    @objc private func openSetup() { setup.show() }
-    @objc private func openLog() { NSWorkspace.shared.open(URL(fileURLWithPath: core.logPath)) }
 }
