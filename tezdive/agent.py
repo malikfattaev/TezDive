@@ -474,10 +474,10 @@ class Agent(AgentControl):
             self._tidy_later()
 
     def _learn_from(self, task: _Task, runner: object, result: TaskOutcome) -> None:
-        """Think the task over afterwards, in the background. Only work of some length teaches
-        anything, and a task the user stopped says little."""
-        if self.memory is None or self.planner is None or result.steps < 5 \
-                or result.state not in ("done", "failed"):
+        """Think the task over afterwards, in the background. Only long work, or work that failed, teaches
+        anything (each time costs as much as several requests), and a task the user stopped says little."""
+        if self.memory is None or self.planner is None or result.state not in ("done", "failed") \
+                or result.steps < (12 if result.state == "done" else 5):
             return
         from .brain.reflect import reflect
 

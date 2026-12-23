@@ -42,7 +42,7 @@ async def reflect(planner: Planner, memory: Memory, request: str, steps: list[st
     """Returns what was saved, for the log."""
     story = f"The user asked: {request}\n\nWhat was done:\n" + "\n".join(steps[-60:]) + f"\n\nHow it ended: {outcome}"
     reply = ""
-    async for chunk in planner.stream([ChatMessage("system", SYSTEM), ChatMessage("user", story[:12000])],
+    async for chunk in planner.stream([ChatMessage("system", SYSTEM), ChatMessage("user", story[:6000])],
                                       max_tokens=500):
         reply += chunk
     saved = []
