@@ -86,7 +86,10 @@ class FakeDriver:
     def drag(self, a, b):
         self.calls.append(("drag", a, b))
 
-    def scroll(self, w1, w2, at=None):
+    def location(self):
+        return Point(7, 7)
+
+    def scroll(self, w1, w2, at):
         self.calls.append(("scroll", w1, w2, at))
 
     def key(self, ks, pid=None):
@@ -222,8 +225,8 @@ async def test_pointer_actions(mac):
         ("click", Point(35, 45), "right", 1),
         ("move", Point(5, 5)),
         ("drag", Point(140, 60), Point(300, 300)),
-        ("scroll", -5, 0, None),
-        ("scroll", 0, -2, Point(110, 20)),
+        ("scroll", -450, 0, Point(7, 7)),
+        ("scroll", 0, -160, Point(110, 20)),
     ]
 
 

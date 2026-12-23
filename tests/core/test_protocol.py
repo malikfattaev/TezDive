@@ -52,7 +52,7 @@ def test_errors(bad):
 
 def test_scroll_defaults():
     a = parse_line("scroll down")
-    assert a.kind == ActionKind.SCROLL and a.amount == 3 and a.direction == "down"
+    assert a.kind == ActionKind.SCROLL and a.amount == 8 and a.direction == "down"
 
 
 def test_line_assembler_streams():

@@ -31,22 +31,22 @@ def lines(router: RuleRouter, utterance: str) -> list[str]:
     "utterance,expected",
     [
         # scroll
-        ("scroll down", ["scroll down 3"]),
-        ("Scroll up.", ["scroll up 3"]),
-        ("scroll down a lot", ["scroll down 10"]),
-        ("scroll down a little bit", ["scroll down 1"]),
-        ("scroll up a bit", ["scroll up 1"]),
-        ("scroll down 5", ["scroll down 5"]),
-        ("scroll down by 7", ["scroll down 7"]),
-        ("scroll up 4 times", ["scroll up 4"]),
-        ("scroll down five", ["scroll down 5"]),
-        ("scroll the page down", ["scroll down 3"]),
-        ("scroll right", ["scroll right 3"]),
-        ("swipe left twice", ["scroll left 2"]),
-        ("scroll down more", ["scroll down 3"]),
-        ("please scroll down, thanks", ["scroll down 3"]),
-        ("Hey TezDive, scroll down.", ["scroll down 3"]),
-        ("can you scroll up please", ["scroll up 3"]),
+        ("scroll down", ["scroll down 8"]),
+        ("Scroll up.", ["scroll up 8"]),
+        ("scroll down a lot", ["scroll down 25"]),
+        ("scroll down a little bit", ["scroll down 3"]),
+        ("scroll up a bit", ["scroll up 3"]),
+        ("scroll down 5", ["scroll down 40"]),
+        ("scroll down by 7", ["scroll down 56"]),
+        ("scroll up 4 times", ["scroll up 32"]),
+        ("scroll down five", ["scroll down 40"]),
+        ("scroll the page down", ["scroll down 8"]),
+        ("scroll right", ["scroll right 8"]),
+        ("swipe left twice", ["scroll left 16"]),
+        ("scroll down more", ["scroll down 8"]),
+        ("please scroll down, thanks", ["scroll down 8"]),
+        ("Hey TezDive, scroll down.", ["scroll down 8"]),
+        ("can you scroll up please", ["scroll up 8"]),
         ("page down", ["key pagedown"]),
         ("Page up", ["key pageup"]),
         ("scroll to the top", ["key cmd+up"]),
@@ -214,7 +214,7 @@ def test_known_apps_makes_open_strict():
 
 
 def test_helpers():
-    assert parse_amount(None) == 3 and parse_amount("a lot") == 10 and parse_amount("by 2") == 2
+    assert parse_amount(None) == 8 and parse_amount("a lot") == 25 and parse_amount("by 2") == 16
     assert parse_amount("to the end") is None
     assert natural_combo("command shift t") == "cmd+shift+t"
     assert natural_combo("the enter key") == "enter"

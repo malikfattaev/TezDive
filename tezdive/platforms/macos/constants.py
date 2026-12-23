@@ -49,7 +49,6 @@ kCGSessionEventTap = 1
 kCGHeadInsertEventTap = 0
 kCGEventTapOptionListenOnly = 1
 kCGScrollEventUnitPixel = 0
-kCGScrollEventUnitLine = 1
 kCGEventSourceStatePrivate = -1
 kCGEventSourceStateCombinedSessionState = 0
 kCGEventSourceStateHIDSystemState = 1

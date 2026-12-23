@@ -115,7 +115,7 @@ YT, GM = 'open "https://www.youtube.com"', 'open "https://mail.google.com"'
     ("Open Chrome and start YouTube.", ['open "Chrome"', YT], 4),
     ("open Chrome and then Gmail", ['open "Chrome"', GM], 4),
     ("Okay, can you open Safari, open Gmail, and then open YouTube?", ['open "Safari"', GM, YT], 6),
-    ("So let's do one thing, open my notes, um, and scroll down.", ['open "Notes"', "scroll down 3"], 10),
+    ("So let's do one thing, open my notes, um, and scroll down.", ['open "Notes"', "scroll down 8"], 10),
     ("Open Chrome, please.", ['open "Chrome"'], 3),
 ])
 async def test_simple_steps_run_by_rule_while_the_rest_is_said(text, lines, first_by):
@@ -128,7 +128,7 @@ async def test_simple_steps_run_by_rule_while_the_rest_is_said(text, lines, firs
 
 @pytest.mark.parametrize("text, line", [
     ("Close the tab.", "key cmd+w"),
-    ("Scroll down.", "scroll down 3"),
+    ("Scroll down.", "scroll down 8"),
     ("Open YouTube.", YT),
     ("Type hello there.", 'type "hello there"'),
     ("type open the door and go home", 'type "open the door and go home"'),
@@ -385,7 +385,7 @@ async def test_going_back_to_a_page_is_not_a_repeat():
 
 
 async def test_nothing_is_typed_after_an_open_that_was_skipped():
-    async with Session(InTurn([GM, GM + '\nscroll down 3', "wait 0"])) as s:
+    async with Session(InTurn([GM, GM + '\nscroll down 8', "wait 0"])) as s:
         said = "Open the report from Ana, the left one"
         for text in (said, said + ", on the right side", said + ", on the right side, at the top"):
             s.bus.publish(SpeechPartial(text, 1, stable=text))

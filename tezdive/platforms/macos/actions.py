@@ -3,11 +3,12 @@ OPEN classification. No PyObjC."""
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 
 from ...core.protocol import CHROME_PROFILE
-from ...core.types import AXSnapshot, Point, Target, UIElement
+from ...core.types import AXSnapshot, Point, Rect, Target, UIElement
 
 # Element roles where an accessibility press beats a synthetic click (faster, works in background).
 PRESSABLE_ROLES = frozenset({"button", "checkbox", "menuitem", "tab", "link"})
@@ -40,19 +41,42 @@ def resolve_point(target: Target | None, snapshot: AXSnapshot | None) -> Point:
     if target.element:
         el = element_for(target, snapshot)
         assert el is not None
-        if el.bounds is None:
+        bounds = snapshot.visible(el) if snapshot is not None else el.bounds
+        if bounds is None:
             raise TargetError(f"#{el.id} has no bounds")
-        return el.bounds.center
+        return bounds.center
     raise TargetError("description targets are resolved by the pointer model, not the platform")
 
 
-def scroll_deltas(direction: str, amount: int) -> tuple[int, int]:
-    """(wheel1, wheel2) line deltas for CGEventCreateScrollWheelEvent.
+def scroll_area(target: Target | None, snapshot: AXSnapshot | None, pointer: Point,
+                screen: tuple[int, int]) -> tuple[Point, Rect]:
+    """Where to turn the wheel, and what is seen there. With no target: under the pointer when it is
+    over the front window, else in the middle of that window."""
+    whole = Rect(0, 0, *screen)
+    frame = snapshot.frame if snapshot is not None else None
+    area = (frame.overlap(whole) if frame else None) or whole
+    if target is None:
+        return (pointer if area.contains(pointer) else area.center), area
+    if snapshot is None or not target.element:
+        return resolve_point(target, snapshot), area
+    el, point = element_for(target, snapshot), None
+    while el is not None:  # a row or a button does not scroll: what it lies in does
+        seen = el.bounds.overlap(area) if el.bounds is not None else None
+        point = point or (seen.center if seen else None)
+        if seen is not None and seen.h >= area.h / 4:
+            return point or seen.center, seen
+        el = snapshot.elements.get(el.parent or "")
+    return point or area.center, area
+
+
+def scroll_deltas(direction: str, amount: int, area: Rect) -> tuple[int, int]:
+    """(wheel1, wheel2) in points for CGEventCreateScrollWheelEvent.
 
     wheel1 is vertical (positive = scroll up / content moves down), wheel2 horizontal
-    (positive = scroll left). `amount` is in lines; non-positive amounts become 1.
+    (positive = scroll left). `amount` is in tenths of `area`; non-positive amounts become 1.
     """
-    n = max(1, int(amount or 0))
+    size = area.h if direction.lower() in ("up", "down") else area.w
+    n = round(max(1, int(amount or 0)) * size / 10)
     d = direction.lower()
     if d == "up":
         return n, 0
@@ -63,6 +87,13 @@ def scroll_deltas(direction: str, amount: int) -> tuple[int, int]:
     if d == "right":
         return 0, -n
     raise ValueError(f"bad scroll direction {direction!r}")
+
+
+def scroll_steps(total: int, step: int = 50, most: int = 100) -> list[int]:
+    """`total` in small pieces, like a finger on the trackpad: a program may count one event as one
+    notch of the wheel however much it asks for (Telegram moved by 66 points for 3 and for 15)."""
+    n = min(most, max(1, math.ceil(abs(total) / step)))
+    return [round(total * (i + 1) / n) - round(total * i / n) for i in range(n)]
 
 
 def drag_path(a: Point, b: Point, steps: int) -> list[Point]:

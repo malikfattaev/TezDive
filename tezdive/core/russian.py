@@ -344,7 +344,7 @@ def _amount(text: str | None) -> str | None:
     """"" for the usual, "a bit", "a lot", "3"; None when it is something else ("до комментариев")."""
     if not text:
         return ""
-    t = re.sub(r"^(?:на|еще|примерно)\s+|\s+(?:раза?|раз|строк\w*|экран\w*|страниц\w*)$", "", text).strip()
+    t = re.sub(r"^(?:на|еще|примерно)\s+|\s+(?:раза?|раз|экран\w*|страниц\w*)$", "", text).strip()
     if t in ("еще", "страницу", "экран", "дальше", ""):
         return ""
     if t in ("чуть-чуть", "чуть чуть", "чуть", "немного", "немножко", "слегка", "капельку"):

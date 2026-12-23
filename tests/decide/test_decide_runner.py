@@ -367,10 +367,12 @@ async def test_screenshot_request_and_policy():
     assert planner.calls[0].messages[-1].images == []
     assert planner.calls[1].messages[-1].images == [b"\x89PNG-fake"]
     # a new request comes with a look at the screen; later turns only when something calls for it
-    planner = FakePlanner(["scroll down\n", 'done "ok"'])
+    planner = FakePlanner(["click #e3\n", "scroll down\n", 'done "ok"'])
     runner, _ = make(planner, screenshot_policy=ScreenshotPolicy(min_elements=0))
     await runner.run("x", "t")
-    assert [bool(c.messages[-1].images) for c in planner.calls] == [True, False]
+    # a scroll is made to see something, so its picture comes unasked, and so does "nothing moved"
+    assert [bool(c.messages[-1].images) for c in planner.calls] == [True, False, True]
+    assert "no element moved" in planner.calls[2].messages[-1].text
     # canvas-like app: few elements -> frame on the first turn
     planner = FakePlanner(['done "ok"'])
     runner, _ = make(planner, screenshot_policy=ScreenshotPolicy(min_elements=10, first_look=False))

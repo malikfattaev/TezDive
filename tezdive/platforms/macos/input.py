@@ -24,6 +24,7 @@ from .actions import (
     drag_steps,
     pick_profile,
     plan_typing,
+    scroll_steps,
     utf16_len,
 )
 from .eventfilter import OwnEventFilter
@@ -39,12 +40,13 @@ class InputDriver:
     """Posts CGEvents (blocking; call from a worker thread)."""
 
     def __init__(self, own: OwnEventFilter, *, marker: int = C.TEZDIVE_EVENT_MARKER,
-                 drag_step_ms: float = 8.0, type_chunk_delay_ms: float = 0.0,
+                 drag_step_ms: float = 8.0, scroll_step_ms: float = 8.0, type_chunk_delay_ms: float = 0.0,
                  flags_changed_for_modifiers: bool = True,
                  clock: Callable[[], float] = now_ms) -> None:
         self.own = own
         self.marker = marker
         self.drag_step_ms = drag_step_ms
+        self.scroll_step_ms = scroll_step_ms  # one screen refresh: seen as a movement, not a jump
         self.type_chunk_delay_ms = type_chunk_delay_ms
         self.flags_changed_for_modifiers = flags_changed_for_modifiers
         self.clock = clock
@@ -110,19 +112,17 @@ class InputDriver:
             self._mouse(C.kCGEventLeftMouseDragged, p, C.kCGMouseButtonLeft, 1)
         self._mouse(C.kCGEventLeftMouseUp, b, C.kCGMouseButtonLeft, 1)
 
-    def scroll(self, wheel1: int, wheel2: int, at: Point | None = None) -> None:
+    def scroll(self, wheel1: int, wheel2: int, at: Point) -> None:
+        """Points, not lines: how far a line goes is up to each program."""
         Q = self._q()
-        if at is not None:
-            self.move(at)
-        create2 = getattr(Q, "CGEventCreateScrollWheelEvent2", None)  # macOS 13+, not variadic
-        if create2 is not None:
-            ev = create2(self._src, C.kCGScrollEventUnitLine, 2, int(wheel1), int(wheel2), 0)
-        else:
-            ev = Q.CGEventCreateScrollWheelEvent(self._src, C.kCGScrollEventUnitLine, 2,
-                                                 int(wheel1), int(wheel2))
-        where = at or self.location()
-        Q.CGEventSetLocation(ev, Q.CGPointMake(where.x, where.y))
-        self._post(ev, where)
+        self.move(at)
+        for i, step in enumerate(scroll_steps(wheel1 or wheel2)):
+            if i and self.scroll_step_ms:
+                time.sleep(self.scroll_step_ms / 1000)
+            ev = Q.CGEventCreateScrollWheelEvent2(self._src, C.kCGScrollEventUnitPixel, 2,
+                                                  step if wheel1 else 0, 0 if wheel1 else step, 0)
+            Q.CGEventSetLocation(ev, Q.CGPointMake(at.x, at.y))
+            self._post(ev, at)
 
     # ------------------------------------------------------------ keyboard
     def key(self, stroke: KeyStroke | str, pid: int | None = None) -> None:

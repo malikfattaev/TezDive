@@ -24,7 +24,7 @@ from __future__ import annotations
 import json
 import re
 
-from .types import Action, ActionKind, Point, Target
+from .types import SCROLL_SCREEN, Action, ActionKind, Point, Target
 
 
 class ParseError(ValueError):
@@ -117,7 +117,7 @@ def parse_line(line: str) -> Action | None:
             raise ParseError(f"use: scroll <up|down|left|right> [n] [on <target>]: {raw}")
         direction = args[0].lower()
         rest = args[1:]
-        amount = 3
+        amount = SCROLL_SCREEN
         if rest and rest[0].isdigit():
             amount = int(rest[0])
             rest = rest[1:]

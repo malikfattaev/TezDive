@@ -37,6 +37,7 @@ from .actions import (
     classify_open,
     element_for,
     resolve_point,
+    scroll_area,
     scroll_deltas,
 )
 from .eventfilter import InputEventMapper, MoveThrottle, OwnEventFilter
@@ -348,8 +349,8 @@ class MacPlatform(Platform):
                 point = resolve_point(action.to, snapshot)
                 self.driver.drag(a, point)
             elif k == ActionKind.SCROLL:
-                w1, w2 = scroll_deltas(action.direction or "down", action.amount)
-                point = resolve_point(action.target, snapshot) if action.target else None
+                point, area = scroll_area(action.target, snapshot, self.driver.location(), self.screen_size())
+                w1, w2 = scroll_deltas(action.direction or "down", action.amount, area)
                 self.driver.scroll(w1, w2, point)
             elif k == ActionKind.TYPE:
                 point = self._type(action, snapshot)

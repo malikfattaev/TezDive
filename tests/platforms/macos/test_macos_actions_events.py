@@ -13,7 +13,9 @@ from tezdive.platforms.macos.actions import (
     drag_steps,
     plan_typing,
     resolve_point,
+    scroll_area,
     scroll_deltas,
+    scroll_steps,
     utf16_len,
 )
 from tezdive.platforms.macos.eventfilter import (
@@ -52,16 +54,42 @@ def test_resolve_point():
 
 @pytest.mark.parametrize(
     "direction,amount,expected",
-    [("up", 3, (3, 0)), ("down", 5, (-5, 0)), ("left", 2, (0, 2)), ("right", 1, (0, -1)),
-     ("DOWN", 0, (-1, 0)), ("down", -4, (-1, 0))],
+    [("up", 3, (300, 0)), ("down", 8, (-800, 0)), ("left", 2, (0, 80)), ("right", 1, (0, -40)),
+     ("DOWN", 0, (-100, 0)), ("down", -4, (-100, 0))],
 )
 def test_scroll_deltas(direction, amount, expected):
-    assert scroll_deltas(direction, amount) == expected
+    assert scroll_deltas(direction, amount, Rect(0, 0, 400, 1000)) == expected
+
+
+@pytest.mark.parametrize("total", [0, 7, -49, 790, -792, 20_001])
+def test_a_scroll_is_many_small_steps_that_add_up(total):
+    steps = scroll_steps(total)
+    assert sum(steps) == total and len(steps) <= 100
+    assert abs(total) > 5000 or max(map(abs, steps)) <= 50
+
+
+def test_where_the_wheel_is_turned():
+    """23 Dec: a chat's list was 3829 points long, its middle 941 above the screen: nothing moved."""
+    snap = AXSnapshot("Чат", "Чат", {
+        "w": UIElement("w", "window", bounds=Rect(0, 34, 1710, 990)),
+        "l": UIElement("l", "list", bounds=Rect(611, -2856, 1099, 3829)),
+        "row": UIElement("row", "row", bounds=Rect(611, 300, 1099, 40), parent="l"),
+        "gone": UIElement("gone", "text", bounds=Rect(611, -900, 1099, 40))})
+    on = lambda name: scroll_area(Target(element=name), snap, Point(5, 5), (1710, 1107))
+    point, area = on("l")
+    assert area == Rect(611, 34, 1099, 939) and area.contains(point)
+    assert resolve_point(Target(element="l"), snap) == point
+    assert on("row") == (Point(1160.5, 320), area)  # turned over the row, as far as its list goes
+    assert on("gone")[1] == Rect(0, 34, 1710, 990)
+    # with no target: the part of the window under the pointer, or the window when it is elsewhere
+    assert scroll_area(None, snap, Point(300, 500), (1710, 1107))[0] == Point(300, 500)
+    assert scroll_area(None, snap, Point(300, 5), (1710, 1107))[0] == Point(855, 529)
+    assert scroll_area(None, None, Point(300, 5), (1710, 1107)) == (Point(300, 5), Rect(0, 0, 1710, 1107))
 
 
 def test_scroll_bad_direction():
     with pytest.raises(ValueError):
-        scroll_deltas("sideways", 1)
+        scroll_deltas("sideways", 1, Rect(0, 0, 10, 10))
 
 
 def test_drag_path():

@@ -101,7 +101,7 @@ from .prompt import (
     render_diff,
     render_snapshot,
 )
-from .settle import Settler
+from .settle import Settler, same_tree
 
 log = logging.getLogger(__name__)
 
@@ -1342,6 +1342,10 @@ class TaskRunner:
             self._had_failure = True
             return _Exec(False, f"FAILED: {line} -> {result.error or 'failed'}", replan=True)
         where = f" (hit #{hits[0]})" if hits else ""
+        if k == ActionKind.SCROLL:
+            self._want_frame = True  # it was to see what is there; asking for the picture costs a turn
+            if self._latest is not None and same_tree(snap, self._latest):
+                where += " (no element moved: the end is reached, or something else has to be scrolled)"
         return _Exec(True, f"ok: {line}{where}")
 
     async def _perform(self, action: Action, snap: AXSnapshot | None) -> ActionResult:
@@ -1400,9 +1404,8 @@ class TaskRunner:
         if t is None:
             return None, "", None
         if t.element and snap is not None and (el := snap.elements.get(t.element)) is not None:
-            b = el.bounds
-            centre = Point(b.x + b.w / 2, b.y + b.h / 2) if b is not None else None
-            return centre, el.name or el.role, b
+            b = snap.visible(el)
+            return b.center if b is not None else None, el.name or el.role, b
         return t.point, "", None
 
     async def _execute_meta(self, action: Action, line: str) -> _Exec:

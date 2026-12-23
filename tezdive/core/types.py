@@ -39,6 +39,11 @@ class Rect:
     def contains(self, p: Point) -> bool:
         return self.x <= p.x <= self.x + self.w and self.y <= p.y <= self.y + self.h
 
+    def overlap(self, other: Rect) -> Rect | None:
+        x, y = max(self.x, other.x), max(self.y, other.y)
+        w, h = min(self.x + self.w, other.x + other.w) - x, min(self.y + self.h, other.y + other.h) - y
+        return Rect(x, y, w, h) if w > 0 and h > 0 else None
+
 
 # ---------------------------------------------------------------- perception
 
@@ -86,6 +91,17 @@ class AXSnapshot:
     pid: int | None = None
     windows: list[WindowInfo] = field(default_factory=list)  # every window on screen, front first
 
+    @property
+    def frame(self) -> Rect | None:
+        """The front window."""
+        return next((el.bounds for el in self.elements.values() if el.role == "window" and el.bounds), None)
+
+    def visible(self, el: UIElement) -> Rect | None:
+        """The part of `el` inside the window: a chat's list is as long as all its messages, and its
+        middle can lie far above the screen. All of it when none is inside (a menu beside the window)."""
+        frame = self.frame
+        return el.bounds if el.bounds is None or frame is None else el.bounds.overlap(frame) or el.bounds
+
 
 @dataclass
 class AXDiff:
@@ -114,6 +130,9 @@ class Frame:
 
 
 # ---------------------------------------------------------------- actions
+
+
+SCROLL_SCREEN = 8  # tenths of the visible height: the next screenful, with a little of the last one
 
 
 class ActionKind(str, Enum):
@@ -158,7 +177,7 @@ class Action:
     target: Target | None = None
     to: Target | None = None  # drag destination
     text: str = ""  # TYPE text, KEY combo ("cmd+shift+t"), OPEN app/url, SAY/ASK/DONE message
-    amount: int = 0  # SCROLL clicks (positive = down) or WAIT milliseconds
+    amount: int = 0  # SCROLL tenths of the visible height, or WAIT milliseconds
     direction: str = ""  # SCROLL: up/down/left/right
     raw: str = ""  # the planner line this came from
     id: str = ""  # set by the runner, e.g. "a17"

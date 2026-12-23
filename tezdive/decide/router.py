@@ -23,16 +23,16 @@ from ..core import russian
 from ..core.interfaces import IntentRouter, RouteResult
 from ..core.keys import parse_combo
 from ..core.protocol import CHROME_PROFILE, format_action
-from ..core.types import Action, ActionKind, AXSnapshot, Target, UIElement
+from ..core.types import SCROLL_SCREEN, Action, ActionKind, AXSnapshot, Target, UIElement
 from .prompt import mod_key
 
 _NUMBER_WORDS = {
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
     "nine": 9, "ten": 10, "a couple": 2, "a couple of": 2, "a few": 3, "once": 1, "twice": 2,
 }
-_SCROLL_A_LOT = 10
-_SCROLL_A_BIT = 1
-_DEFAULT_SCROLL = 3
+_SCROLL_A_LOT = 25  # tenths of what is seen, as in Action.amount
+_SCROLL_A_BIT = 3
+_MOST_SCROLLS = 20
 _MAX_REPEAT = 20
 
 _PREFIX = re.compile(
@@ -263,18 +263,19 @@ def _norm_space(s: str) -> str:
 
 
 def parse_amount(text: str | None) -> int | None:
-    """'5', '5 times', 'by 5', 'a lot', 'a bit', 'three' -> clicks; None if unrecognised."""
+    """'5', '5 times', 'by 5', 'three' (screenfuls), 'a lot', 'a bit' -> tenths of the visible
+    height; None if unrecognised."""
     if not text:
-        return _DEFAULT_SCROLL
+        return SCROLL_SCREEN
     t = text.lower().strip()
     t = re.sub(r"^(?:by|about|like)\s+", "", t)
-    t = re.sub(r"\s+(?:times|lines|clicks|notches|steps|more)$", "", t).strip()
+    t = re.sub(r"\s+(?:times|screens|pages|more)$", "", t).strip()
     if t in {"", "more", "some", "again"}:
-        return _DEFAULT_SCROLL
+        return SCROLL_SCREEN
     if t.isdigit():
-        return max(1, min(int(t), 50))
+        return max(1, min(int(t), _MOST_SCROLLS)) * SCROLL_SCREEN
     if t in _NUMBER_WORDS:
-        return _NUMBER_WORDS[t]
+        return _NUMBER_WORDS[t] * SCROLL_SCREEN
     if re.fullmatch(r"(?:a\s+)?(?:lot|bunch|ton|lots|way\s+(?:up|down)|a\s+lot|far|much|loads)", t):
         return _SCROLL_A_LOT
     if re.fullmatch(r"(?:a\s+)?(?:little(?:\s+bit)?|bit|tad|touch|smidge)|slightly|a\s+little\s+bit", t):

@@ -47,7 +47,7 @@ VERB_EXAMPLES: list[tuple[str, str]] = [
     ("right_click <target>", "right_click #e5"),
     ("move <target>", "move #e3"),
     ("drag <target> to <target>", "drag #e4 to #e9"),
-    ("scroll <up|down|left|right> [n] [on <target>]", "scroll down 5 on #e5"),
+    ("scroll <up|down|left|right> [n] [on <target>]", "scroll down 8 on #e5"),
     ('type "<text>" [into <target>]', 'type "hello world" into #e2'),
     ("key <combo>", "key {mod}+shift+t"),
     ('open "<app name or url>"', 'open "Slack"'),
@@ -187,6 +187,8 @@ acting turn after turn; write done only when they say stop or it is over.
 next turn you get #face1, #face2 ... left to right, usable as draw targets (draw label #face1 \
 "Sam"); the label follows the face. You cannot tell who anyone is: names come only from the \
 user, and when it is unclear which face gets which name, ask ("Are you on the left or right?").
+- SCROLL. n is in tenths of the visible height: 8 (or no n) is the next screenful, 25 is far. Aim at \
+the list to move. A screenshot follows.
 - To go to a website, write open "https://..." with the full address. Do not type addresses \
 into the browser's address bar: autocomplete changes them.
 - When the user says something while you are working, it changes or adds to the task: do \
