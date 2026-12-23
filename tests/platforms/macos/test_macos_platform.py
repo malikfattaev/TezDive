@@ -435,3 +435,26 @@ def test_a_window_is_found_by_the_page_it_shows():
     assert found("notes") == 2 and found("Safari") == 7
     assert found("https://www.youtube.com") is None and found("https://www.google.com") is None
     assert found("https://drive.google.com") is None and found("") is None
+
+
+def test_a_browser_is_asked_for_its_page_whatever_it_is_called():
+    from tezdive.platforms.macos.ax import asks_first
+
+    class Running:
+        def __init__(self, file, ident):
+            self.file, self.ident = file, ident
+
+        def bundleURL(self):
+            return self if self.file else None
+
+        def lastPathComponent(self):
+            return self.file
+
+        def bundleIdentifier(self):
+            return self.ident
+
+    web = ("Any Browser", "Safari")  # what macOS lists as opening web pages
+    assert asks_first(Running("Any Browser.app", "org.example.browser"), web)
+    assert asks_first(Running("Keynote.app", "com.apple.iWork.Keynote"), web)
+    assert not asks_first(Running("Notes.app", "com.apple.Notes"), web)
+    assert not asks_first(Running("", None), web)

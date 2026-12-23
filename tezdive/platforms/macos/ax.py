@@ -30,17 +30,20 @@ _BIG_CONTAINERS = frozenset({"AXTable", "AXOutline", "AXList", "AXBrowser", "AXG
 _BIG_CHILD_COUNT = 50
 
 
-# Browsers built on Chromium: they hide the web page from accessibility until asked.
-CHROMIUM_BROWSERS = frozenset({
-    "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.dev", "com.google.Chrome.canary",
-    "org.chromium.Chromium", "com.brave.Browser", "com.microsoft.edgemac", "com.vivaldi.Vivaldi",
-    "com.operasoftware.Opera", "company.thebrowser.Browser", "company.thebrowser.dia",
-    # Apple's iWork apps do the same as Chromium: the slide, page or sheet itself is left out of
-    # the tree until an assistive app asks (measured: Keynote 47 -> 64 elements, and only then
-    # are the slide titles there; Pages only then has the page text).
+# Apple's iWork apps leave the slide, page or sheet itself out of the tree until an assistive app
+# asks (measured: Keynote 47 -> 64 elements, and only then are the slide titles there; Pages only
+# then has the page text). Browsers do the same with the web page: macOS says which programs those are.
+_IWORK = frozenset({
     "com.apple.iWork.Keynote", "com.apple.iWork.Pages", "com.apple.iWork.Numbers",
     "com.apple.Keynote", "com.apple.Pages", "com.apple.Numbers",
 })
+
+
+def asks_first(running: Any, web: tuple[str, ...]) -> bool:
+    """This program tells what it shows only when asked: a browser (`web`: their names) or iWork."""
+    url = running.bundleURL()
+    file = str(url.lastPathComponent() or "").removesuffix(".app") if url is not None else ""
+    return file in web or str(running.bundleIdentifier() or "") in _IWORK
 
 
 class AXSource:
@@ -80,17 +83,22 @@ class AXSource:
             with contextlib.suppress(Exception):  # an optimisation only
                 from AppKit import NSWorkspace
 
+                from .input import browsers
+
+                web = browsers()
                 for running in NSWorkspace.sharedWorkspace().runningApplications():
-                    if str(running.bundleIdentifier() or "") in CHROMIUM_BROWSERS:
+                    if asks_first(running, web):
                         self._app_element(int(running.processIdentifier()))
 
     @staticmethod
-    def _is_chromium_browser(pid: int) -> bool:
+    def _asks_first(pid: int) -> bool:
         try:
             from AppKit import NSRunningApplication
 
+            from .input import browsers
+
             running = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
-            return running is not None and str(running.bundleIdentifier() or "") in CHROMIUM_BROWSERS
+            return running is not None and asks_first(running, browsers())
         except Exception:  # noqa: BLE001
             return False
 
@@ -106,7 +114,7 @@ class AXSource:
             if self.enable_electron_ax:
                 # Electron/Chromium apps only build their AX tree when asked. Harmless elsewhere.
                 hs.AXUIElementSetAttributeValue(app, "AXManualAccessibility", True)
-            if self.enable_browser_ax and self._is_chromium_browser(pid):
+            if self.enable_browser_ax and self._asks_first(pid):
                 # Verified on a Mac (Chrome, a Gmail tab): without this the window has 85
                 # elements and no web page at all; with it, 5,742 after a few seconds. The call
                 # reports "not implemented" and works anyway. Known cost: some window managers
