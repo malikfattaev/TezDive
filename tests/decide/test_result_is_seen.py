@@ -132,3 +132,57 @@ def test_programs_without_a_window_are_listed_once():
     assert "no window on the screen (open brings one back): Atox" in render_snapshot(before)
     assert "Atox" not in render_diff(diff_snapshots(before, before), before, before=before)
     assert "Atox, Mail" in render_diff(diff_snapshots(before, after), after, before=before)
+
+
+async def test_programs_without_a_window_reach_the_planner():
+    class Minimised(FakePlatform):
+        async def read_tree(self, max_elements=400):
+            snap = await super().read_tree(max_elements)
+            snap.running = ["Notes", "Atox"]
+            return snap
+
+    planner, runner = runner_for(Minimised(), "done\n")
+    await runner.run("go back to it", "t1")
+    assert "no window on the screen (open brings one back): Atox" in newest(planner, 0)
+
+
+@pytest.mark.parametrize("line", ["window close", 'quit "Notes"', "key cmd+w"])
+async def test_nothing_is_closed_while_they_are_still_saying_what_they_mean(line):
+    platform = FakePlatform()
+    planner, runner = runner_for(platform, [(80, f"{line}\n"), (0, "done\n")], "window minimize\ndone\n")
+    task = asyncio.create_task(runner.run("close it for now", "t1"))
+    await asyncio.sleep(0.03)
+    assert await runner.add("minimise the browser")  # said while the first answer was on its way
+    assert (await asyncio.wait_for(task, 5)).state == "done"
+    assert [a.raw for a in platform.performed] == ["window minimize"]
+    assert "nothing has been closed yet" in newest(planner, 1) and "minimise the browser" in newest(planner, 1)
+
+
+async def test_closing_does_not_wait_when_they_have_said_all():
+    platform = FakePlatform()
+    _, runner = runner_for(platform, "key cmd+w\ndone\n", "done\n")
+    assert (await asyncio.wait_for(runner.run("close the tab", "t1"), 5)).state == "done"
+    assert [a.raw for a in platform.performed] == ["key cmd+w"]
+
+
+async def test_the_first_picture_is_kept_for_their_finished_words():
+    class Sidebar(FakePlatform):  # the list names a corner of the window only: the rest has to be looked at
+        async def capture_frame(self, max_width=1280, min_change=0.002):
+            self._frame_counter += 1
+            return await super().capture_frame(max_width, min_change)
+
+    platform = Sidebar()
+    platform.elements = {"e1": platform.elements["e1"], **{
+        f"b{i}": UIElement(f"b{i}", "button", f"Chat {i}", bounds=Rect(10, 40 + 20 * i, 90, 18)) for i in range(14)}}
+    planner, runner = runner_for(platform, "wait 0\n", "done\n")
+    runner.user_speaking = True
+    task = asyncio.create_task(runner.run("write to him that", "t1", draft=True))
+    for _ in range(100):
+        await asyncio.sleep(0.01)
+        if planner.calls:
+            break
+    await asyncio.sleep(0.05)
+    runner.close_draft("write to him that I am late")
+    runner.user_speaking = False
+    await asyncio.wait_for(task, 5)
+    assert [bool(c.messages[-1].images) for c in planner.calls] == [False, True]

@@ -37,7 +37,7 @@ import os
 import re
 import time
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ..brain.memory import Memory
@@ -272,14 +272,14 @@ def _hide_typed(value: Any) -> Any:
 def freeze(snapshot: AXSnapshot) -> AXSnapshot:
     """Copy elements so a later in-place mutation by a backend cannot change what we keep
     (diffs against the planner's last view must compare real old state)."""
-    return AXSnapshot(
-        snapshot.app,
-        snapshot.window,
-        {k: copy.copy(v) for k, v in snapshot.elements.items()},
-        snapshot.taken_ms,
-        snapshot.pid,
-        list(snapshot.windows),
-    )
+    return replace(snapshot, elements={k: copy.copy(v) for k, v in snapshot.elements.items()},
+                   windows=list(snapshot.windows))
+
+
+def _closes(action: Action) -> bool:
+    """It closes a window or ends a program: saying so afterwards does not bring back what was in it."""
+    return action.kind == ActionKind.QUIT or action.kind == ActionKind.WINDOW and action.shape == "close" \
+        or action.kind == ActionKind.KEY and bool(_CLOSING_KEY.search(action.text or ""))
 
 
 # ---------------------------------------------------------------- internals
@@ -839,7 +839,7 @@ class TaskRunner:
                 self._publish(TaskStatus(self.task_id, "running", self._task_text))
             self._trim_history()
             signals = self._take_signals()
-            obs, images = await self._observe(next((f for _e, f in signals if f is not None), None))
+            obs, images = await self._observe(next((f for _e, f in signals if f is not None), None), early=gated)
             notes = notes + self._take_steer() + self._take_later()
             if self._restate_task:
                 task_line, self._restate_task = self._task_text, False
@@ -1388,13 +1388,18 @@ class TaskRunner:
                     return _Exec(False, f"NOT RUN: {line} -> the screen changed while they were deciding: "
                                  "look again and ask again", replan=True)
                 snap = fresh
-        elif decision is not None and category(decision.reason) in _SENDS \
-                and (self.user_speaking or self._later_notes):
-            if not await self._heard_out():
-                return _Exec(False, f"NOT RUN: {line} -> they went on speaking, and nothing has been sent yet. If what they "
-                             "added belongs to this text, add it to what is already typed, then send it all at once; "
-                             "if not, send this first.", replan=True)
-            if snap is not None and (snap := await self._still_there(action, decision.reason, snap, hits)) is None:
+        elif self.user_speaking or self._later_notes:
+            # What cannot be taken back waits for the end of their words. "Close it for now, minimise the
+            # browser" closed the window at the comma (23 Dec).
+            sends = decision is not None and category(decision.reason) in _SENDS
+            if (sends or _closes(action)) and not await self._heard_out():
+                more = ("If what they added belongs to this text, add it to what is already typed, then send it all at "
+                        "once; if not, send this first.") if sends else (
+                        "What they added may say the same another way: do what all of it means, once.")
+                return _Exec(False, f"NOT RUN: {line} -> they went on speaking, and nothing has been "
+                             f"{'sent' if sends else 'closed'} yet. {more}", replan=True)
+            if sends and snap is not None \
+                    and (snap := await self._still_there(action, decision.reason, snap, hits)) is None:
                 return _Exec(False, f"NOT RUN: {line} -> the screen changed while they were speaking: look again", replan=True)
         if k == ActionKind.TYPE and action.target is None and not self._can_type(snap):
             return _Exec(False, f"NOT RUN: {line} -> no text field has the focus, so the click before it missed. Click "
@@ -1959,8 +1964,11 @@ class TaskRunner:
         except Exception:  # noqa: BLE001
             return None
 
-    async def _observe(self, taken: Frame | None = None) -> tuple[str, list[bytes]]:
-        """`taken`: a screenshot taken earlier, when a canvas signalled; it is the one shown."""
+    async def _observe(self, taken: Frame | None = None, early: bool = False) -> tuple[str, list[bytes]]:
+        """`taken`: a screenshot taken earlier, when a canvas signalled; it is the one shown. `early`: they
+        are still speaking. The first look at the screen is then kept for their finished words: an answer
+        about unfinished ones is often cut off, and the picture was gone with it (23 Dec)."""
+        first = self._first_look and not early
         aid = self._pending_id()
         t0 = now_ms()
         with self._spans.span(aid, "observation"):
@@ -1970,16 +1978,16 @@ class TaskRunner:
             words = f"{' '.join(self._asked) or self._task_text} {self._shown}"
             closely = self._want_frame or self._had_failure or not self.screenshot_policy.is_told(snap)
             attach = taken is None and self.screenshot_policy.should_attach(
-                snap, requested=self._want_frame, after_failure=self._had_failure, first=self._first_look, words=words
+                snap, requested=self._want_frame, after_failure=self._had_failure, first=first, words=words
             )
             frame = taken or (await self._capture(0 if closely else _GLANCE_WIDTH) if attach else None)
         self.timings.setdefault(aid, {})["observation"] = now_ms() - t0
         self._want_frame = self._had_failure = False
-        if frame is None and self._first_look and snap.app in CAMERA_APPS:
+        if frame is None and first and snap.app in CAMERA_APPS:
             # What matters is in the picture, and it is gone in a moment: a hand shown on "go"
             # was down again by the time the planner had asked for a screenshot.
             frame = await self._capture()
-        self._first_look = False
+        self._first_look = self._first_look and early
         screen = self._screen()
         if self._sent is None or self._force_full:
             text = render_snapshot(snap, budget_tokens=self.tree_budget_tokens, screen=screen)
