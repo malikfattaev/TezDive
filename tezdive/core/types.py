@@ -95,6 +95,7 @@ class AXSnapshot:
     taken_ms: float = field(default_factory=now_ms)
     pid: int | None = None
     windows: list[WindowInfo] = field(default_factory=list)  # every window on screen, front first
+    running: list[str] = field(default_factory=list)  # programs with a Dock icon, whether or not a window shows
 
     @property
     def frame(self) -> Rect | None:
@@ -139,6 +140,7 @@ class Frame:
 
 SCROLL_SCREEN = 8  # tenths of the visible height: the next screenful, with a little of the last one
 SCROLL_TO_END = 1000  # further than nearly any page is long
+VOLUME_STEP = 20  # percent: a change that is heard
 
 
 class ActionKind(str, Enum):
@@ -152,6 +154,8 @@ class ActionKind(str, Enum):
     KEY = "key"
     OPEN = "open"  # open / focus an app or URL
     QUIT = "quit"  # end an app (text: its name; "" = the one in front)
+    VOLUME = "set_volume"  # the computer's own volume (direction: up, down, mute, unmute, or "" for exactly `amount`)
+    PLAYBACK = "playback"  # of whatever is playing (text: play, pause, next, previous)
     POINT = "point"  # ask the pointer model to find and act on a described target
     WAIT = "wait"
     SHOW = "show"  # point something out to the user, who does the step themselves (teaching)
@@ -184,8 +188,8 @@ class Action:
     target: Target | None = None
     to: Target | None = None  # drag destination
     text: str = ""  # TYPE text, KEY combo ("cmd+shift+t"), OPEN app/url, SAY/ASK/DONE message
-    amount: int = 0  # SCROLL tenths of the visible height, or WAIT milliseconds
-    direction: str = ""  # SCROLL: up/down/left/right
+    amount: int = 0  # SCROLL tenths of the visible height, WAIT milliseconds, or VOLUME percent
+    direction: str = ""  # SCROLL: up/down/left/right; VOLUME: up/down/mute/unmute
     raw: str = ""  # the planner line this came from
     id: str = ""  # set by the runner, e.g. "a17"
     shape: str = ""  # DRAW: circle | box | arrow | underline | label | line | clear; CANVAS: set | update | clear

@@ -19,6 +19,7 @@ _WORDS = {
     "Paused": "Пауза", "· say go or cancel": "· скажи «давай» или «отмена»", "· say cancel": "· скажи «отмена»",
     # steps
     "Pointing": "Показываю", "Typing in the password field": "Ввожу пароль", "Saving a screenshot": "Сохраняю снимок экрана",
+    "Changing the volume": "Меняю громкость", "Pausing": "Ставлю на паузу", "Playing": "Включаю",
     "Waiting for the page": "Жду загрузку", "Minimising the window": "Сворачиваю окно", "Moving the window": "Двигаю окно",
     "I'll remember that": "Запомнил", "Looking for faces": "Ищу лица", "Scrolling down": "Листаю вниз",
     "Scrolling up": "Листаю вверх", "Scrolling left": "Листаю влево", "Scrolling right": "Листаю вправо",

@@ -8,6 +8,8 @@ Grammar (case-insensitive verbs):
     type "<text>" [into <target>]
     key <combo>                    e.g. key cmd+shift+t, key enter
     open "<app name or url>"
+    set_volume <0-100|up|down|mute|unmute> [<n>]
+    playback <play|pause|next|previous>
     wait <ms>
     say "<text>"                   ask "<question>"            done "<summary>"
 
@@ -24,7 +26,7 @@ from __future__ import annotations
 import json
 import re
 
-from .types import SCROLL_SCREEN, Action, ActionKind, Point, Target
+from .types import SCROLL_SCREEN, VOLUME_STEP, Action, ActionKind, Point, Target
 
 
 class ParseError(ValueError):
@@ -62,6 +64,7 @@ _SIMPLE_TARGET_VERBS = {
     "move": ActionKind.MOVE,
     "hover": ActionKind.MOVE,
 }
+PLAYBACK_COMMANDS = ("play", "pause", "next", "previous")
 _MESSAGE_VERBS = {"say": ActionKind.SAY, "ask": ActionKind.ASK, "done": ActionKind.DONE}
 
 
@@ -156,6 +159,22 @@ def parse_line(line: str) -> Action | None:
         if len(args) > 1:
             raise ParseError(f'use: quit ["<app>"]: {raw}')
         return Action(ActionKind.QUIT, text=(_unquote(args[0]) or args[0]) if args else "", raw=raw)
+
+    if verb == "set_volume":
+        words = [a.lower().rstrip("%") for a in args]
+        if len(words) == 1 and words[0].isdigit():
+            return Action(ActionKind.VOLUME, amount=min(int(words[0]), 100), raw=raw)
+        if len(words) == 1 and words[0] in ("mute", "unmute"):
+            return Action(ActionKind.VOLUME, direction=words[0], raw=raw)
+        if words and words[0] in ("up", "down") and (len(words) == 1 or len(words) == 2 and words[1].isdigit()):
+            return Action(ActionKind.VOLUME, direction=words[0], raw=raw,
+                          amount=min(int(words[1]), 100) if len(words) == 2 else VOLUME_STEP)
+        raise ParseError(f"use: set_volume <0-100|up|down|mute|unmute> [n]: {raw}")
+
+    if verb == "playback":
+        if len(args) != 1 or args[0].lower() not in PLAYBACK_COMMANDS:
+            raise ParseError(f"use: playback <{'|'.join(PLAYBACK_COMMANDS)}>: {raw}")
+        return Action(ActionKind.PLAYBACK, text=args[0].lower(), raw=raw)
 
     if verb == "show":
         # show #e12 "Click Format, then Bold"   |   show "Nothing to click here: just watch"
@@ -389,6 +408,10 @@ def format_action(a: Action) -> str:
         return f"open {json.dumps(a.text)}"
     if k == ActionKind.QUIT:
         return f"quit {json.dumps(a.text)}" if a.text else "quit"
+    if k == ActionKind.VOLUME:
+        return f"set_volume {a.direction or a.amount}" + (f" {a.amount}" if a.direction in ("up", "down") else "")
+    if k == ActionKind.PLAYBACK:
+        return f"playback {a.text}"
     if k == ActionKind.SCREENSHOT:
         return f"screenshot {json.dumps(a.text)}" if a.text else "screenshot"
     if k == ActionKind.SHOW:

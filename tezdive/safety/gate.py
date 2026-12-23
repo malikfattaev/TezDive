@@ -55,7 +55,7 @@ from .rules import DEFAULT_TABLE, SafetyTable, normalize
 
 _ORDER = {Risk.SAFE: 0, Risk.NORMAL: 1, Risk.CONFIRM: 2, Risk.BLOCKED: 3}
 _SAFE_KINDS = {ActionKind.SCROLL, ActionKind.MOVE, ActionKind.WAIT, ActionKind.SAY,
-               ActionKind.ASK, ActionKind.DONE}
+               ActionKind.ASK, ActionKind.DONE, ActionKind.VOLUME, ActionKind.PLAYBACK}
 # Shortcuts that open an address or search box: Enter there goes somewhere, it does not send.
 _BOX_KEYS = ("cmd+l", "cmd+t", "cmd+f", "cmd+k", "cmd+space", "cmd+shift+g", "cmd+shift+p", "cmd+p", "ctrl+l", "ctrl+f")
 _CLICK_KINDS = {ActionKind.CLICK, ActionKind.DOUBLE_CLICK, ActionKind.POINT}

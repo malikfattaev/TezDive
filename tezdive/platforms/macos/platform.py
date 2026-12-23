@@ -44,6 +44,7 @@ from .eventfilter import InputEventMapper, MoveThrottle, OwnEventFilter
 from .frames import DEFAULT_PIXEL_THRESHOLD, THUMB_SIZE, FrameGate
 from .keymap import combo_to_keystroke
 from .permissions import check_permissions, permission_error_message
+from .sound import playback, set_volume
 from .tree import ElementRegistry, find_element_id, read_snapshot
 
 _CORE_KINDS = {ActionKind.POINT, ActionKind.SAY, ActionKind.ASK, ActionKind.DONE, ActionKind.WAIT}
@@ -234,6 +235,7 @@ class MacPlatform(Platform):
                                  budget_ms=self.tree_budget_ms, include_extra_roots=self.include_context_menus)
             with contextlib.suppress(Exception):  # an extra: never a reason to have no tree
                 snap.windows = self.windows()
+                snap.running = self.source.running_apps()
             return snap
 
         return await asyncio.to_thread(read)
@@ -368,6 +370,10 @@ class MacPlatform(Platform):
                 ok, msg = self._place_window(action)
                 if not ok:
                     return result(False, msg)
+            elif k in (ActionKind.VOLUME, ActionKind.PLAYBACK):
+                ok, msg = set_volume(action.direction, action.amount) if k == ActionKind.VOLUME else playback(action.text)
+                if not ok:
+                    return result(False, msg)
             else:
                 return result(False, f"unsupported action {k.value}")
             return result(True, point=point)
@@ -426,6 +432,8 @@ class MacPlatform(Platform):
             want = action.text.casefold()
             wins = self.source.list_windows()
             info = next((w for w in wins if w["app"].casefold() == want), None) or find_window(wins, action.text)
+            if info is None and action.shape == "front" and want in map(str.casefold, self.source.running_apps()):
+                return self.opener.open(classify_open(action.text), self.open_timeout_s)
             if info is None:
                 return False, f"{action.text} has no window on screen"
         pid = info["pid"] if info else None

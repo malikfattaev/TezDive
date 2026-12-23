@@ -314,6 +314,17 @@ class AXSource:
                         "bounds": (float(b["X"]), float(b["Y"]), float(b["Width"]), float(b["Height"]))})
         return out
 
+    def running_apps(self) -> list[str]:
+        """Programs with a Dock icon, also those whose windows are minimised or hidden."""
+        import Quartz
+        from AppKit import NSRunningApplication
+
+        # (NSWorkspace's own list stands still in a process with no run loop; the window list does not)
+        pids = {int(w["kCGWindowOwnerPID"]) for w in
+                Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionAll, Quartz.kCGNullWindowID) or ()}
+        apps = map(NSRunningApplication.runningApplicationWithProcessIdentifier_, sorted(pids))
+        return [str(a.localizedName()) for a in apps if a is not None and a.activationPolicy() == 0]
+
     @staticmethod
     def _window_number(node: Any) -> int:
         """The window server's number for an accessibility window (0 when it cannot be had).

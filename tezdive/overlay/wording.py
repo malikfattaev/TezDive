@@ -69,6 +69,10 @@ def describe(action: Action, label: str = "") -> str:
         return f"Quitting {clip(action.text, 48)}" if action.text else "Quitting the app"
     if k == ActionKind.SCROLL:
         return f"Scrolling {action.direction or 'down'}"
+    if k == ActionKind.VOLUME:
+        return "Changing the volume"
+    if k == ActionKind.PLAYBACK:
+        return "Pausing" if action.text == "pause" else "Playing"
     if k == ActionKind.WAIT:
         return "Waiting for the page"
     if k == ActionKind.FIND:
