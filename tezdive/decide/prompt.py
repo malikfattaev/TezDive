@@ -226,9 +226,8 @@ def help_text(topic: str, platform_name: str = "macos") -> str:
 # Seen in a real run: asked for a title "at the very top", the planner pressed cmd+home, which
 # does nothing in a Mac text view, and typed the title at the end of the document.
 _MAC_KEYS = (
-    "\nOn a Mac, home and end do not move the text cursor. Use cmd+up (top of the document), "
-    "cmd+down (end of the document), cmd+left / cmd+right (start / end of the line), "
-    "alt+left / alt+right (by word)."
+    "\nOn a Mac home and end do not move the text cursor: cmd+up / cmd+down (top / end of the document), "
+    "cmd+left / cmd+right (of the line), alt+left / alt+right (by word). Back / forward in a browser: cmd+[ / cmd+]."
 )
 
 
