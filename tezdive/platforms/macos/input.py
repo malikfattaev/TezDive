@@ -180,6 +180,27 @@ def _is_running(pid: int) -> bool:
     return True
 
 
+def _running(name: str) -> Any:
+    """The running program somebody means by `name`, or None."""
+    import Quartz as Q
+    from AppKit import NSRunningApplication
+
+    # NSWorkspace's list stands still in a process with no run loop; the window list does not
+    pids = {int(w["kCGWindowOwnerPID"]) for w in Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionAll, 0) or ()}
+    apps = [a for a in map(NSRunningApplication.runningApplicationWithProcessIdentifier_, pids) if a is not None]
+    apps.sort(key=lambda a: int(a.activationPolicy()))  # programs with a Dock icon first
+    return next((a for fuzzy in (False, True) for a in apps if any(
+        app_name_matches(name, n, fuzzy=fuzzy) for n in _names_of(a))), None)
+
+
+def _has_window(pid: int) -> bool:
+    """False when its windows are minimised, hidden or closed."""
+    import Quartz as Q
+
+    return any(int(w["kCGWindowOwnerPID"]) == pid and w.get("kCGWindowLayer") == 0
+               for w in Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionOnScreenOnly, 0) or ())
+
+
 class AppOpener:
     """OPEN and QUIT: activate/launch an app by name, open a URL or file, end an app (blocking)."""
 
@@ -217,16 +238,8 @@ class AppOpener:
     def quit(self, name: str = "", timeout_s: float = 2.0) -> tuple[bool, str]:
         """End an app the way "Quit" in the Dock does: it may still ask about unsaved work. Pressing
         cmd+q is not enough: Telegram did nothing with it three times (23 Dec)."""
-        import Quartz as Q
-        from AppKit import NSRunningApplication
-
         name = name.strip() or self.frontmost_name()
-        # NSWorkspace's list stands still in a process with no run loop; the window list does not
-        pids = {int(w["kCGWindowOwnerPID"]) for w in Q.CGWindowListCopyWindowInfo(Q.kCGWindowListOptionAll, 0) or ()}
-        apps = [a for a in map(NSRunningApplication.runningApplicationWithProcessIdentifier_, pids) if a is not None]
-        apps.sort(key=lambda a: int(a.activationPolicy()))  # programs with a Dock icon first
-        app = next((a for fuzzy in (False, True) for a in apps if any(
-            app_name_matches(name, n, fuzzy=fuzzy) for n in _names_of(a))), None)
+        app = _running(name)
         if app is None:
             return False, f"{name} is not running"
         if str(app.bundleIdentifier()) == "com.apple.finder":
@@ -266,22 +279,19 @@ class AppOpener:
         name = target.value
         if app_name_matches(name, self.frontmost_name()):
             return True, ""
-        activated = False
-        running = list(ws.runningApplications())
-        for fuzzy in (False, True):
-            match = next((a for a in running
-                          if app_name_matches(name, str(a.localizedName() or ""), fuzzy=fuzzy)), None)
-            if match is not None:
-                name = str(match.localizedName())
-                # 1 = NSApplicationActivateAllWindows, 2 = ...IgnoringOtherApps (ignored on 14+)
-                activated = bool(match.activateWithOptions_(1 | 2))
-                break
-        if not activated:
+        app, how = _running(name), ["-a", name]
+        if app is not None:
+            name = str(app.localizedName())
+            how = [str(app.bundleURL().path())] if app.bundleURL() is not None else ["-a", name]
+            # 1 = NSApplicationActivateAllWindows, 2 = ...IgnoringOtherApps (ignored on 14+)
+            activated = _has_window(int(app.processIdentifier())) and bool(app.activateWithOptions_(1 | 2))
+        else:
             activated = bool(ws.launchApplication_(name))
         if activated and self._wait_front(name, min(1.0, timeout_s)):
             return True, ""
-        # macOS 14+ cooperative activation can refuse a background process; LaunchServices won't.
-        r = subprocess.run(["open", "-a", name], check=False, capture_output=True, text=True,
+        # macOS 14+ cooperative activation can refuse a background process; LaunchServices won't. It also
+        # brings back a minimised window, as a click in the Dock does.
+        r = subprocess.run(["open", *how], check=False, capture_output=True, text=True,
                            timeout=timeout_s)
         if r.returncode != 0:
             return False, (r.stderr.strip() or f"no app named {name!r}")
