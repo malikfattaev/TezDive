@@ -189,6 +189,8 @@ _UNTIL_STOP = re.compile(
     r"\bautomatic(?:ally)?\b|\bplay (?:it )?(?:by yourself|on your own)\b|\bnon-?stop\b|\bdon'?t stop\b",
     re.IGNORECASE)
 _CLOSING_KEY = re.compile(r"(?:^|\+)(?:w|q)$|alt\+f4|ctrl\+w", re.IGNORECASE)
+_SENDS = {"send", "submit", "post"}  # kinds of actions that cannot be taken back once their words are out
+_HOLD_SEND_MS = 30_000  # the longest a message waits for somebody who goes on speaking
 _ENTER_KEY = re.compile(r"(?:^|\+)(?:enter|return)$", re.IGNORECASE)
 _EARLY_FOR_MS = 4000.0  # after the last word heard, only what was said to its end is acted on
 _MAX_PLANNER_FAILURES = 3
@@ -1330,6 +1332,14 @@ class TaskRunner:
                     return _Exec(False, f"NOT RUN: {line} -> the screen changed while they were deciding: "
                                  "look again and ask again", replan=True)
                 snap = fresh
+        elif decision is not None and category(decision.reason) in _SENDS \
+                and (self.user_speaking or self._later_notes):
+            if not await self._heard_out():
+                return _Exec(False, f"NOT RUN: {line} -> they went on speaking, and nothing has been sent yet. If what they "
+                             "added belongs to this text, add it to what is already typed, then send it all at once; "
+                             "if not, send this first.", replan=True)
+            if snap is not None and (snap := await self._still_there(action, decision.reason, snap, hits)) is None:
+                return _Exec(False, f"NOT RUN: {line} -> the screen changed while they were speaking: look again", replan=True)
         # 4. perform
         self._take_down_left_overs()
         point, label, bounds = self._where(action, snap)
@@ -1364,6 +1374,16 @@ class TaskRunner:
             self._want_frame = True  # the tree does not show what it brought: look
             where += " (no element moved: the end is reached, or something else has to be scrolled)"
         return _Exec(True, f"ok: {line}{where}")
+
+    async def _heard_out(self) -> bool:
+        """Wait until they have stopped speaking. False when they have said more for this task: one
+        dictated message went out as three, a piece at every pause for breath (23 Dec)."""
+        until = now_ms() + _HOLD_SEND_MS
+        while self.user_speaking and not (self._steer_notes or self._cut_short) and (left := until - now_ms()) > 0:
+            self._words.clear()
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._words.wait(), left / 1000)
+        return not (self._later_notes or self._steer_notes or self._cut_short)
 
     async def _perform(self, action: Action, snap: AXSnapshot | None) -> ActionResult:
         """Do it. Text of several lines typed into a chat box or an email body goes in with
