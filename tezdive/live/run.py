@@ -29,8 +29,8 @@ def app_names(limit: int = 150) -> list[str]:
 
 DOWNLOADING = "speech: downloading the model (215 MB, once)"
 SILENT_MIC = (
-    "the microphone is delivering pure silence. macOS does this, without asking, when the app "
-    "this runs in is not allowed to use the microphone: allow it in System Settings > Privacy & "
+    "the microphone is delivering pure silence. macOS does this, without asking, when the lid is "
+    "shut, or when the app this runs in is not allowed to use the microphone: allow it in System Settings > Privacy & "
     "Security > Microphone, or (for an app signed with the hardened runtime) add the "
     "com.apple.security.device.audio-input entitlement. Or run tezdive from Apple's Terminal."
 )

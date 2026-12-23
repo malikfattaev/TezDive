@@ -187,17 +187,22 @@ async def test_live_mode_refuses_to_listen_to_a_silent_microphone():
     states = agent.bus.subscribe(LiveState)
     lines = []
 
+    silent = [True, True, False]  # the lid is shut at the start, and opened later
+
     async def blocked():
-        return "the microphone is delivering pure silence"
+        return "the microphone is delivering pure silence" if silent.pop(0) else None
 
     started = []
     mode = LiveMode(agent, Conductor(agent, agent.bus), lambda: started.append(1), on_line=lines.append,
                     mic_check=blocked)
+    mode.retry_most_s = 0.1
     task = asyncio.create_task(mode.run())
     await asyncio.sleep(0.05)
     assert not mode.on and not started
     assert states.get_nowait().state == "off"
     assert any("NOT listening" in line for line in lines)
+    await asyncio.sleep(0.3)
+    assert mode.on and started and states.get_nowait().state == "listening"  # by itself, once it gives sound
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
 

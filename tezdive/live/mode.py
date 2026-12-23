@@ -68,6 +68,7 @@ class LiveMode:
         self._cutter = ClauseCutter()  # steps of the utterance being spoken
         self._utterance = -1  # whose words the steps handed out now are
         self._speech: asyncio.Task[None] | None = None
+        self._mic_wait: asyncio.Task[None] | None = None  # for a silent microphone to give sound
         self._tasks: list[asyncio.Task[Any]] = []
 
     async def run(self, *, start_on: bool = True) -> None:
@@ -102,22 +103,41 @@ class LiveMode:
     async def turn_on(self) -> None:
         if self.on:
             return
-        if self.mic_check is not None:
-            problem = await self.mic_check()
-            if problem:  # never claim to be listening when nothing can be heard
-                self.on_line(f"NOT listening: {problem}")
-                self.bus.publish(LiveState("off"))
-                self.bus.publish(AgentSaid("I can't hear anything: the microphone is blocked."))
-                self.bus.publish(Trouble("I can't hear: the microphone is blocked.", "Allow TezDive to use it, then turn "
-                                         "me on again.", [{"label": "Open Settings", "do": "open", "value": MIC_SETTINGS}]))
-                return
+        self._wait_no_more()
+        if self.mic_check is not None and (problem := await self.mic_check()):
+            # never claim to be listening when nothing can be heard
+            self.on_line(f"NOT listening: {problem}")
+            self.bus.publish(LiveState("off"))
+            self.bus.publish(AgentSaid("I can't hear anything: the microphone is silent."))
+            self.bus.publish(Trouble("I can't hear: the microphone is silent.", "Open the lid or allow TezDive to use "
+                                     "it: I will start listening by myself.",
+                                     [{"label": "Open Settings", "do": "open", "value": MIC_SETTINGS}]))
+            self._mic_wait = asyncio.create_task(self._on_when_heard())
+            return
+        self._listen_now()
+
+    def _listen_now(self) -> None:
         self.on = True
         self._speech = asyncio.create_task(self._run_speech())
         self.bus.publish(LiveState("listening"))
         self.on_line("live mode ON: listening")
 
+    async def _on_when_heard(self) -> None:
+        """The lid was shut (a Mac turns its microphone off then) or the microphone not allowed yet:
+        listen as soon as it gives sound, with nothing for them to press."""
+        while await self.mic_check():  # type: ignore[misc]
+            await asyncio.sleep(self.retry_most_s)
+        self._mic_wait = None
+        self._listen_now()
+
+    def _wait_no_more(self) -> None:
+        if self._mic_wait is not None:
+            self._mic_wait.cancel()
+            self._mic_wait = None
+
     async def turn_off(self, *, announce: bool = True) -> None:
         was_on, self.on = self.on, False
+        self._wait_no_more()
         if self._speech is not None:
             self._speech.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
