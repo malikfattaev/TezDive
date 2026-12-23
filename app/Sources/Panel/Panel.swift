@@ -7,6 +7,7 @@ import SwiftUI
     private let model: PanelModel
     private weak var button: NSStatusBarButton?
     private var outside: Any?
+    private var shown: CGFloat = 0  // how much of the window the panel takes, from the top
     private var isOpen = false  // it stays visible for a moment after this turns off
     private var turns = 0       // how many times it began to open or close
 
@@ -22,10 +23,10 @@ import SwiftUI
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         appearance = NSAppearance(named: .darkAqua)
         isReleasedWhenClosed = false
-        let host = NSHostingView(rootView: PanelView(model: model) { [weak self] size in self?.fit(size) })
+        let host = NSHostingView(rootView: PanelView(model: model) { [weak self] height in self?.shown = height })
         host.sizingOptions = []
         contentView = host
-        model.onLook = { [weak self] in self.map { $0.place($0.frame.size) } }  // the icon moves when others come and go
+        model.onLook = { [weak self] in self?.place() }  // the icon moves when others come and go
     }
 
     override var canBecomeKey: Bool { true }
@@ -39,7 +40,7 @@ import SwiftUI
         if !isVisible {
             alphaValue = 0
             contentView?.layoutSubtreeIfNeeded()
-            place(contentView?.fittingSize ?? frame.size)
+            place()
         }
         model.watch(true)
         makeKeyAndOrderFront(nil)
@@ -81,6 +82,16 @@ import SwiftUI
         }
     }
 
+    /// The empty part of the window below the panel is outside it, too.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown || event.type == .rightMouseDown,
+           event.locationInWindow.y < frame.height - shown + Style.room.bottom {
+            if model.isReady { close() }
+            return
+        }
+        super.sendEvent(event)
+    }
+
     override func cancelOperation(_ sender: Any?) { close() }
 
     /// ⌘V and the like: the menu that knows them belongs to a program that is not in front.
@@ -94,21 +105,14 @@ import SwiftUI
         return icon.frame.height > 0 && icon.frame.maxY >= screen.frame.maxY - 1
     }
 
-    /// Grows at once, so that what unfolds has room; shrinks when what folds has gone.
-    private func fit(_ size: CGSize) {
-        guard isOpen, isVisible, size.height < frame.height else { return place(size) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Style.unfold) { [weak self] in
-            guard let self, let now = self.contentView?.fittingSize else { return }
-            self.place(now)
-        }
-    }
-
-    /// Centred under the icon, a little below the menu bar, never past the edge of the screen.
-    private func place(_ size: CGSize) {
-        guard size.height > 0, let button, let icon = button.window, let screen = icon.screen ?? NSScreen.main else { return }
+    /// Centred under the icon, a little below the menu bar, never past the edge of the screen. The window
+    /// is always of one size: when it grew along with the panel, the panel jumped (23 Dec).
+    private func place() {
+        guard let button, let icon = button.window, let screen = icon.screen ?? NSScreen.main else { return }
         let edges = screen.visibleFrame.insetBy(dx: Style.gap, dy: Style.gap)
         let x = min(max(icon.frame.midX - Style.width / 2, edges.minX), edges.maxX - Style.width) - Style.room.leading
         let top = (Panel.isPlaced(button) ? icon.frame.minY : screen.visibleFrame.maxY) - Style.gap + Style.room.top
+        let size = CGSize(width: Style.width + Style.room.leading + Style.room.trailing, height: Style.height)
         let place = NSRect(x: x.rounded(), y: (top - size.height).rounded(), width: size.width, height: size.height)
         model.icon = UnitPoint(x: (icon.frame.midX - place.minX) / place.width, y: 0)
         if place != frame { setFrame(place, display: true) }

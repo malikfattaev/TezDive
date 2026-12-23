@@ -2,7 +2,7 @@ import SwiftUI
 
 struct PanelView: View {
     @ObservedObject var model: PanelModel
-    var onSize: (CGSize) -> Void = { _ in }
+    var onHeight: (CGFloat) -> Void = { _ in }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -62,12 +62,12 @@ struct PanelView: View {
         .padding(Style.room)
         .fixedSize()
         .background(GeometryReader { space in
-            Color.clear.onAppear { onSize(space.size) }.onChange(of: space.size) { _, size in onSize(size) }
+            Color.clear.onAppear { onHeight(space.size.height) }.onChange(of: space.size.height) { _, height in onHeight(height) }
         })
         .environment(\.colorScheme, .dark)
         .scaleEffect(model.isOpen || reduceMotion ? 1 : 0.8, anchor: model.icon)
         .animation(model.isOpen ? Style.opening : Style.closing, value: model.isOpen)
-        .frame(maxHeight: .infinity, alignment: .top)  // while it folds, the window is still the taller one
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     private var permissions: some View {

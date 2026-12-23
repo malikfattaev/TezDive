@@ -3,6 +3,7 @@ import SwiftUI
 /// The look of the panel: the system's own glass with round corners, thin lines between the parts, one blue.
 enum Style {
     static let width: CGFloat = 240
+    static let height: CGFloat = 760  // of the window: room for all there can be in the panel
     static let inset: CGFloat = 16
     static let gap: CGFloat = 8  // under the menu bar, and between the two pieces of glass
     /// Clear room around the glass for its soft shadow, which the window's edge would cut off square.
@@ -10,8 +11,7 @@ enum Style {
     static let opening = Animation.spring(response: 0.3, dampingFraction: 0.8)
     static let closing = Animation.easeIn(duration: fade)
     static let fade = 0.14
-    static let unfolding = Animation.spring(response: unfold, dampingFraction: 0.9)  // the settings, in the open panel
-    static let unfold = 0.3
+    static let unfolding = Animation.spring(response: 0.3, dampingFraction: 0.9)  // the settings, in the open panel
     static let blue = Color(red: 0, green: 0.48, blue: 1)
     static let green = Color(red: 0.37, green: 1, blue: 0.53)
     static let line = Color.white.opacity(0.13)
