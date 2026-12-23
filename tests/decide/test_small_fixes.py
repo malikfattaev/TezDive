@@ -1,4 +1,4 @@
-"""From a morning's log: a screenshot kept in a file, Chrome opened as a named profile, and a short
+"""From a morning's log: a screenshot kept in a file, and a short
 answer to TezDive's own question matched to the closest choice it offered."""
 
 from __future__ import annotations
@@ -17,15 +17,11 @@ from tezdive.decide.runner import TaskRunner
 from tezdive.decide.settle import NoSettler
 from tezdive.live.conductor import Conductor, closest_choice
 from tezdive.platforms.fake import FakePlatform
-from tezdive.platforms.macos.actions import chrome_profiles, classify_open, pick_profile
-from tezdive.platforms.macos.input import AppOpener
 
 
 @pytest.mark.parametrize("line, kind, text, back", [
     ("screenshot", ActionKind.SCREENSHOT, "", "screenshot"),
     ('screenshot "~/Desktop/bill.png"', ActionKind.SCREENSHOT, "~/Desktop/bill.png", 'screenshot "~/Desktop/bill.png"'),
-    ('profile "Work"', ActionKind.OPEN, "chrome-profile:Work", 'profile "Work"'),
-    ("profile main", ActionKind.OPEN, "chrome-profile:main", 'profile "main"'),
 ])
 def test_the_new_lines(line, kind, text, back):
     a = parse_line(line)
@@ -36,12 +32,7 @@ def test_the_new_lines(line, kind, text, back):
     ("take a screenshot", "screenshot", "screenshot \"desktop\""),
     ("Take a screenshot and save it on the desktop.", "screenshot", "screenshot \"desktop\""),
     ("save a screenshot to my desktop", "screenshot", "screenshot \"desktop\""),
-    ("open my main profile", "chrome_profile", 'profile "main"'),
-    ("Open my main profile.", "chrome_profile", 'profile "main"'),
-    ("open Chrome with my work profile", "chrome_profile", 'profile "work"'),
-    ("switch to the profile called Office", "chrome_profile", 'profile "Office"'),
     ("take a screenshot and send it to Ana", "", None),  # the planner: it has to attach it
-    ("open my LinkedIn profile", "", None),  # a page, not a Chrome profile
 ])
 def test_the_rules(said, rule, line):
     r = RuleRouter("macos").route(said, None)
@@ -71,35 +62,6 @@ async def test_a_spoken_screenshot_is_kept_in_the_conversation_with_its_path():
     out = await asyncio.wait_for(runner.run("take a screenshot", "t1"), 5)
     assert out.state == "done" and len(platform.screenshots) == 1
     assert any(platform.screenshots[0] in m.text for m in runner.messages if m.role == "assistant")
-
-
-def test_chrome_profiles_by_name(tmp_path):
-    state = tmp_path / "Local State"
-    state.write_text(json.dumps({"profile": {"profiles_order": ["Default", "Profile 1", "Profile 2"], "info_cache": {
-        "Default": {"name": "Person 1"}, "Profile 1": {"name": "Work"}, "Profile 2": {"name": "Work Travel"}}}}))
-    profiles = chrome_profiles(str(state))
-    assert profiles == [("Default", "Person 1"), ("Profile 1", "Work"), ("Profile 2", "Work Travel")]
-    assert pick_profile("main", profiles) == "Default"
-    assert pick_profile("my main profile", profiles) == "Default"
-    assert pick_profile("work", profiles) == "Profile 1"
-    assert pick_profile("travel", profiles) == "Profile 2"
-    assert pick_profile("Wrok", profiles) == "Profile 1"
-    assert pick_profile("school", profiles) is None
-    assert chrome_profiles(str(tmp_path / "none")) == []
-    assert classify_open("chrome-profile:Work").kind == "profile"
-
-
-def test_chrome_opens_as_the_profile_or_says_which_there_are(monkeypatch):
-    import tezdive.platforms.macos.input as inp
-
-    ran = []
-    monkeypatch.setattr(inp, "chrome_profiles", lambda: [("Default", "Person 1"), ("Profile 1", "Work")])
-    monkeypatch.setattr(inp.subprocess, "run", lambda cmd, **kw: ran.append(cmd) or type("R", (), {"returncode": 0})())
-    opener = AppOpener(lambda: "Google Chrome")
-    assert opener.open(classify_open("chrome-profile:work"))[0]
-    assert ran[-1] == ["open", "-na", "Google Chrome", "--args", "--profile-directory=Profile 1"]
-    ok, why = opener.open(classify_open("chrome-profile:school"))
-    assert not ok and '"Person 1", "Work"' in why and len(ran) == 1
 
 
 @pytest.mark.parametrize("said, choices, meant", [

@@ -10,7 +10,7 @@ worse than being slow here, so every rule is conservative:
     click/press <name>                  only when exactly one element matches the name
     select all, copy, cut, paste, undo, redo, save, new tab, close tab, reopen tab,
     new window, reload, find, zoom in/out   (cmd on macOS, ctrl elsewhere)
-    take a screenshot (kept on the Desktop)  open my <name> profile (Chrome, macOS)
+    take a screenshot (kept on the Desktop)
 
 Compound commands joined by "then" / "and then" route only if every part routes.
 """
@@ -22,7 +22,7 @@ import re
 from ..core import russian
 from ..core.interfaces import IntentRouter, RouteResult
 from ..core.keys import parse_combo
-from ..core.protocol import CHROME_PROFILE, format_action
+from ..core.protocol import format_action
 from ..core.types import (
     SCROLL_SCREEN,
     SCROLL_TO_END,
@@ -74,15 +74,6 @@ _QUIT = re.compile(r"^(?:quit|exit|close|shut\s+down)\s+(?:the\s+)?(?P<name>.+?)
 _BACK = re.compile(r"^(?:go|navigate|move)\s+back(?:\s+a\s+page|\s+one\s+page)?$|^back$|^previous page$", re.IGNORECASE)
 _FORWARD = re.compile(r"^(?:go|navigate|move)\s+forward(?:\s+a\s+page|\s+one\s+page)?$|^forward$|^next page$", re.IGNORECASE)
 
-# ---- a Chrome profile by its name: "open my main profile", "open Chrome with the Work profile"
-_PROFILE = re.compile(
-    r"^(?:open|launch|start|switch\s+to|use|go\s+to)\s+(?:(?:google\s+)?chrome\s+(?:with|in|as|on)\s+)?"
-    r"(?:my\s+|the\s+)?(?:(?:google\s+)?chrome\s+)?(?P<name>[\w'.-]+(?:\s+[\w'.-]+){0,2}?)\s+"
-    r"(?:chrome\s+)?profile(?:\s+(?:in|on|of)\s+(?:google\s+)?chrome)?$"
-    r"|^(?:open|switch\s+to|use)\s+(?:the\s+)?(?:(?:google\s+)?chrome\s+)?profile\s+(?:called\s+|named\s+)?"
-    r"(?P<name2>[\w'.-]+(?:\s+[\w'.-]+){0,2})$",
-    re.IGNORECASE,
-)
 # ---- a picture of the screen, kept in a file
 _SCREENSHOT = re.compile(
     r"^(?:take|save|grab|capture|make)\s+(?:a\s+|the\s+)?(?:screenshot|screen\s*shot|screen\s+grab|"
@@ -496,14 +487,9 @@ class RuleRouter(IntentRouter):
         return self._key(combo, "key", times)
 
     def _extras(self, text: str, snap: AXSnapshot | None) -> RouteResult | None:
-        """A screenshot kept on the Desktop; Chrome as one of the user's profiles."""
+        """A screenshot kept on the Desktop."""
         if _SCREENSHOT.match(text):
             return RouteResult([Action(ActionKind.SCREENSHOT, text="desktop")], 1.0, "screenshot")
-        if (m := _PROFILE.match(text)) and self.is_mac:
-            name = (m.group("name") or m.group("name2")).strip()
-            if name.lower() not in {"a", "new", "this", "that", "your", "his", "her", "their", "linkedin", "github",
-                                    "facebook", "instagram", "twitter", "user"}:
-                return RouteResult([Action(ActionKind.OPEN, text=CHROME_PROFILE + name)], 0.95, "chrome_profile")
         return None
 
     def _quit(self, text: str, snap: AXSnapshot | None) -> RouteResult | None:

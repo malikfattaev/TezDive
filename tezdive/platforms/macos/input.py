@@ -20,10 +20,8 @@ from . import constants as C
 from .actions import (
     OpenTarget,
     app_name_matches,
-    chrome_profiles,
     drag_path,
     drag_steps,
-    pick_profile,
     plan_typing,
     scroll_steps,
     utf16_len,
@@ -217,24 +215,6 @@ class AppOpener:
                 return False
             time.sleep(self.poll_ms / 1000)
 
-    def _profile(self, wanted: str, timeout_s: float) -> tuple[bool, str]:
-        """Chrome as one of the user's profiles. A window of that profile opens (or comes forward)."""
-        profiles = chrome_profiles()
-        if not profiles:
-            return False, "no Chrome profiles found (is Google Chrome installed?)"
-        folder = pick_profile(wanted, profiles)
-        if folder is None:
-            names = ", ".join(f'"{n}"' for _, n in profiles)
-            return False, f"no single Chrome profile matches {wanted!r}; the profiles are {names}"
-        r = subprocess.run(["open", "-na", "Google Chrome", "--args", f"--profile-directory={folder}"],
-                           check=False, capture_output=True, text=True, timeout=timeout_s)
-        if r.returncode != 0:
-            return False, r.stderr.strip() or "Chrome did not open"
-        name = next(n for d, n in profiles if d == folder)
-        if self._wait_front("Google Chrome", timeout_s):
-            return True, f"Chrome profile {name!r}"
-        return False, f"Chrome did not come to the front within {timeout_s:g}s"
-
     def quit(self, name: str = "", timeout_s: float = 2.0) -> tuple[bool, str]:
         """End an app the way "Quit" in the Dock does: it may still ask about unsaved work. Pressing
         cmd+q is not enough: Telegram did nothing with it three times (23 Dec)."""
@@ -269,8 +249,6 @@ class AppOpener:
                 if r.returncode == 0:
                     return True, ""
             return (True, "") if ws.openURL_(url) else (False, f"could not open {target.value}")
-        if target.kind == "profile":
-            return self._profile(target.value, timeout_s)
         if target.kind == "file":
             path = os.path.expanduser(target.value)
             ok = ws.openURL_(NSURL.fileURLWithPath_(path))

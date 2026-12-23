@@ -203,13 +203,11 @@ TezDive.point('<name>') or TezDive.tie(). The page answers with the result: repe
 When the user plays by voice, their left, right, up and down are pressed for them at \
 once without you: do not make moves yourself unless they ask you to play. Asked to play or work by \
 yourself until told to stop, keep acting turn after turn; write done only when they say stop or it is over."""),
-    "files": Topic("save or send a screenshot of the screen; open one of their Chrome profiles", """\
+    "files": Topic("save or send a screenshot of the screen", """\
 screenshot "desktop" saves the whole screen as a PNG \
 (on the Desktop, named by the time; or give a path) and tells you its path next turn. To send it, attach \
-that file in the app: its attach button, then in the file dialog key {mod}+shift+g and type the path. \
-profile "<name>" opens Chrome as one of the user's Chrome profiles \
-("main" for their usual one); if no single profile matches, you are told the names.""",
-        (('screenshot "desktop"|"<file path>"', "screenshot"), ('profile "<Chrome profile name>"', 'profile "Work"'))),
+that file in the app: its attach button, then in the file dialog key {mod}+shift+g and type the path.""",
+        (('screenshot "desktop"|"<file path>"', "screenshot"),)),
 }
 
 

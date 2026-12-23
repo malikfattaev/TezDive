@@ -126,7 +126,7 @@ _TAG = re.compile(r"</?[A-Za-z_][\w:.-]*(?:\s[^<>]*)?>")
 _VERBS = {
     "click", "double_click", "doubleclick", "right_click", "rightclick", "move", "hover", "drag",
     "scroll", "type", "key", "open", "quit", "wait", "find", "show", "say", "ask", "done", "draw", "faces", "canvas", "window",
-    "ignore", "remember", "forget", "screenshot", "profile", "set_volume", "playback",
+    "ignore", "remember", "forget", "screenshot", "set_volume", "playback",
 }
 CAMERA_APPS = {"Photo Booth", "FaceTime", "QuickTime Player", "zoom.us"}
 _DRAWING_IDS = itertools.count(1)

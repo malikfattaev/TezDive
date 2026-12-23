@@ -7,7 +7,6 @@ import re
 from typing import Any
 from urllib.parse import urlsplit
 
-from ..core.protocol import CHROME_PROFILE
 from ..core.types import Action, ActionKind
 
 _KEY_SYMBOLS = {
@@ -43,8 +42,6 @@ def describe(action: Action, label: str = "") -> str:
         parts = [_KEY_SYMBOLS.get(p.strip().lower(), p.strip().upper() if len(p.strip()) == 1 else p.strip())
                  for p in action.text.split("+")]
         return "Pressing " + ("" if all(len(p) == 1 for p in parts) else " ").join(parts)
-    if k == ActionKind.OPEN and action.text.startswith(CHROME_PROFILE):
-        return f"Opening Chrome as {clip(action.text.removeprefix(CHROME_PROFILE), 40)}"
     if k == ActionKind.SCREENSHOT:
         # a bare `screenshot` is TezDive looking for itself: nothing to show on screen
         return "Saving a screenshot" if action.text.strip() else ""

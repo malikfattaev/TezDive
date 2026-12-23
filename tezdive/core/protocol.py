@@ -37,7 +37,6 @@ _TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|\S+')
 _POINT = re.compile(r"^@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$")
 _WINDOW = re.compile(r"^#(w\d+)$")  # #w3 from the list of open windows
 WINDOW_VERBS = ("front", "close")  # besides the places
-CHROME_PROFILE = "chrome-profile:"  # open "chrome-profile:Work" = profile "Work": Chrome as that profile
 _ELEMENT = re.compile(r"^#((?:e|face)\d+)$")  # #e12 from the tree; #face1 from a `faces` line
 # place -> (x, y, w, h) as fractions of the usable screen
 WINDOW_PLACES: dict[str, tuple[float, float, float, float] | None] = {
@@ -222,14 +221,6 @@ def parse_line(line: str) -> Action | None:
         path = " ".join(args)
         return Action(ActionKind.SCREENSHOT, text=(_unquote(path) or path).strip(), raw=raw)
 
-    if verb == "profile":
-        # profile "Work": Chrome with that profile of the user's (its name, or "main")
-        name = " ".join(args)
-        name = _unquote(name) or name
-        if not name.strip():
-            raise ParseError(f'use: profile "<Chrome profile name>": {raw}')
-        return Action(ActionKind.OPEN, text=CHROME_PROFILE + name.strip(), raw=raw)
-
     if verb == "find":
         text = " ".join(args)
         q = _unquote(text) if len(args) == 1 else None
@@ -402,8 +393,6 @@ def format_action(a: Action) -> str:
         return s + (f" into {format_target(a.target)}" if a.target else "")
     if k == ActionKind.KEY:
         return f"key {a.text}"
-    if k == ActionKind.OPEN and a.text.startswith(CHROME_PROFILE):
-        return f"profile {json.dumps(a.text.removeprefix(CHROME_PROFILE))}"
     if k == ActionKind.OPEN:
         return f"open {json.dumps(a.text)}"
     if k == ActionKind.QUIT:
@@ -459,7 +448,7 @@ _PARAM = re.compile(
     re.IGNORECASE | re.DOTALL)
 _INVOKE_END = re.compile(r"<\s*/\s*invoke\s*>", re.IGNORECASE)
 _WRAPPER = re.compile(r"^\s*<\s*/?\s*(?:antml:)?function_calls\s*>\s*$", re.IGNORECASE)
-_TEXT_VERBS = {"type", "say", "ask", "done", "find", "open", "quit", "show", "remember", "forget", "screenshot", "profile"}
+_TEXT_VERBS = {"type", "say", "ask", "done", "find", "open", "quit", "show", "remember", "forget", "screenshot"}
 _CALL_VERBS = _TEXT_VERBS | {"click", "double_click", "doubleclick", "right_click", "rightclick", "move",
                              "hover", "drag", "scroll", "key", "wait", "draw", "faces", "window"}  # (canvas is a block, never a tool call)
 
