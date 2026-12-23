@@ -3,12 +3,14 @@ from tezdive.core.protocol import parse_line
 from tezdive.core.types import AXDiff, AXSnapshot, Rect, UIElement
 from tezdive.decide.prompt import (
     SCREENSHOT_REQUEST,
+    TOPICS,
     VERB_EXAMPLES,
     ScreenshotPolicy,
     build_system_prompt,
     build_turn_text,
     estimate_tokens,
     format_element,
+    help_text,
     render_diff,
     render_snapshot,
     worth_listing,
@@ -45,7 +47,22 @@ def test_system_prompt_uses_ctrl_off_mac_and_extra_rules():
 
 def test_system_prompt_is_small():
     # it is sent (cached) every turn: keep it small (cached: drawing, faces, canvas, windows took it past 1.5k)
-    assert estimate_tokens(build_system_prompt()) < 5920
+    assert len(build_system_prompt()) < 7500
+
+
+def test_what_is_seldom_needed_is_told_when_asked_for():
+    text = build_system_prompt("macos")
+    for name, topic in TOPICS.items():
+        assert f"    {name}: {topic.about}" in text
+        assert topic.text[:40] not in text and topic.text[:40] in help_text(f" {name.upper()} ")
+        for _, example in topic.verbs:
+            assert parse_line(example) is not None
+    assert "key cmd+shift+g" in help_text("files") and "key ctrl+shift+g" in help_text("files", "linux")
+    assert help_text("cooking") == "Help topics: teach, draw, canvas, files"
+
+
+def test_a_description_is_offered_as_a_target_only_when_something_can_find_it():
+    assert "the blue Save button" in build_system_prompt() and "the blue Save button" not in build_system_prompt(pointer=False)
 
 
 # ---------------------------------------------------------------- rendering
@@ -188,7 +205,7 @@ def test_build_turn_text():
     t = build_turn_text(observation="App: X", task="do it", user_notes=["use the red one"],
                         results=["ok: click #e1"], screenshot_attached=True)
     assert t == (
-        "Task: do it\n\nUser (new instruction, takes priority): use the red one\n\n"
+        "Task: do it\n\nUser: use the red one\n\n"
         "Results of your last commands:\nok: click #e1\n\nScreen:\nApp: X\n\n"
         "A screenshot of the screen is attached."
     )
@@ -207,5 +224,21 @@ def test_all_open_windows_are_listed_in_both_kinds_of_view():
 
 def test_the_page_keeps_the_rules_and_the_score():
     # a real run got who-beats-whom wrong in 2 of 10 rounds: the model reads hands, the page does the rest
-    text = build_system_prompt()
+    text = help_text("canvas")
     assert "never write a scoreboard or a score yourself" in text and "TezDive.rps(" in text
+
+
+def test_a_picture_comes_with_a_request_only_when_the_list_does_not_tell():
+    def window(*boxes):
+        els = {"w": UIElement("w", "window", "W", bounds=Rect(0, 0, 800, 800))}
+        els |= {f"e{i}": UIElement(f"e{i}", "text", f"T{i}", bounds=Rect(*b)) for i, b in enumerate(boxes)}
+        return AXSnapshot("A", "W", els)
+
+    policy = ScreenshotPolicy()
+    chat = window(*((300, 50 * i, 400, 40) for i in range(16)))
+    browser = window(*((40 * i, 0, 40, 40) for i in range(20)))  # its own buttons, and nothing of the page
+    assert policy.is_told(chat) and not policy.is_told(browser)
+    assert not policy.should_attach(chat, first=True, words="ответь ему, что я еду")
+    assert policy.should_attach(chat, first=True, words="что там на фотографии?")
+    assert policy.should_attach(browser, first=True, words="ответь ему, что я еду")
+    assert not policy.should_attach(browser, words="что там на фотографии?")  # it has seen it by now

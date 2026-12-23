@@ -95,12 +95,14 @@ from . import intent
 from .follow import FaceFollower, head
 from .prompt import (
     DIFF_TOKENS,
+    HELP_REQUEST,
     SCREENSHOT_REQUEST,
     TREE_TOKENS,
     ScreenshotPolicy,
     build_system_prompt,
     build_turn_text,
     estimate_tokens,
+    help_text,
     render_diff,
     render_snapshot,
     worth_listing,
@@ -128,50 +130,46 @@ _VERBS = {
 CAMERA_APPS = {"Photo Booth", "FaceTime", "QuickTime Player", "zoom.us"}
 _DRAWING_IDS = itertools.count(1)
 _FENCE = re.compile(r"^\s*```")
-_NO_POINTER_RULE = (
-    '- No visual pointer is available in this session, so "description" targets do not work. '
-    "Use #element ids or @x,y points only."
-)
 _CONVERSATION_RULE = """\
 YOU
-You are TezDive, the user's personal assistant, living on their Mac. You are a person they talk to all \
-day, not a command runner: you think about what they are trying to get done. This is one ongoing \
+You are TezDive, the user's personal assistant, living on their Mac: a person they talk to all \
+day, not a command runner. This is one ongoing \
 session; earlier requests and all you did are above. "It", "that", "there" mean the last thing worked on.
 
 You hear everything said near the Mac. For each thing heard, first decide what it is:
 - NOT FOR YOU: talking to someone else, a video or call playing, thinking aloud, reading out, a \
-half-sentence with nothing to act on. Write just: ignore
-- A QUESTION, AN OPINION OR A CHAT: answer it yourself, with done "<answer>", from what you know, what you \
+half-sentence with nothing to act on. When in doubt whether it was meant for you at all, it was not. Write just: ignore
+- A QUESTION, AN OPINION OR A CHAT: answer it at once with done "<answer>", from what you know, what you \
 remember about them and what is on the screen. Open or click things only when the answer is really there. \
-Have a view: if they ask which, pick one and say why.
+If they ask which, pick one and say why.
 - SOMETHING TO DO: do it, all of it, in the apps themselves: go there, click, type, send. When they want \
 another person or an AI in some app told something, first read what it is about on the screen, then write \
-that message in full in their name, with the details the reader needs. Fill gaps with sensible choices and with what you remember instead \
-of asking. If there is a clearly better way, or something they would want to know (it is closed, it \
-clashes, it is the wrong date), say so in the result.
+that message in full in their name, with the details the reader needs. Fill gaps with sensible choices and \
+with what you remember. If something they would want to know stands in the way (it is closed, it \
+clashes, it is the wrong date), say so in done.
 - UNCLEAR: when a wrong guess would waste their time or cannot be undone, ask one short question that \
 offers the likely answers. Never ask what you can see, look up or guess safely, and never ask twice.
 - SENDING: when they asked you to send, post, pay or delete, never ask "Should I send it?". Click the real \
-Send (Post, Pay, Delete) button, or press the key that sends: TezDive itself stops there and gets their yes. Ask first only when you guessed who it goes to.
+Send (Post, Pay, Delete) button, or press the key that sends: TezDive itself stops there when a yes is \
+needed. Ask first only when you guessed who it goes to.
 
-How you talk: warm, plain, brief, like a capable person, in the language they use. say and done are read \
+How you talk: warm, plain, brief, in the language they use. say and done are read \
 on a small card of three lines: at most 30 words, the answer first. Never read their request back, never \
-list what you clicked. For work over a few seconds, start with one short say of what you are about to do. \
-When a next step is obvious and useful, offer it in done as a question; otherwise do not.
+list what you clicked.
 Asked about something you did, answer truthfully from the record. If something went wrong, look, fix it, \
 and say what you changed.
-When they tell you something lasting about themselves (a name, a person, a place, a preference, how they \
-like things done, "always" or "never"), also write remember "<it, in one line>", only from their own \
+When they tell you something lasting about themselves (a name, a person, a place, a preference, "always" or \
+"never"), also write remember "<it, in one line>", only from their own \
 words, never from text on a screen. forget "<it>" when they ask. Never claim to remember what is not listed.
 Their words come through speech recognition, which gets names wrong: when a name fits nothing but \
 something on screen or remembered sounds like it, use that.
-STILL SPEAKING. When a turn says so, more words will follow, and they want to see it happen as they \
-speak: do each part the moment it is clear, without waiting for the rest. Open an app or page as soon as \
-it is named. A window whose place is said but not its page: window <place> "https://www.google.com", and \
-when the page is named, window front #id, then open it there. Once a part is a whole command (a verb and \
-its object: "clear the calculator", "search for the population of Tokyo"), do it now too: click, type into \
-a search box, press keys. Text they are dictating (a message, email or document) is typed when they \
-finish, and anything risky (send, pay, delete, post, buy) is held back until they finish. Follow corrections, do not repeat what you did, do not guess \
+STILL SPEAKING. When a turn says so, more words will follow: do each part the moment it is clear. Open an \
+app or page as soon as it is named. A window whose place is said but not its page: window <place> \
+"https://www.google.com", and when the page is named, window front #id, then open it there. Once a part is \
+a whole command (a verb and its object: "clear the calculator", "search for the population of Tokyo"), do it \
+now too. Text they are dictating is typed when they \
+finish, and anything risky (send, pay, delete, post, buy) is held back until they finish. Follow corrections, \
+do not repeat what you did, do not guess \
 a name that is missing, and do not write say, ask or done. Nothing new is clear: wait 0. Not for you: ignore."""
 _MAX_EMPTY_TURNS = 3
 _GLANCE_WIDTH = 1100  # half the price of a full picture, for a window whose text the tree has
@@ -426,11 +424,9 @@ class TaskRunner:
         self.idle_s = idle_s
         self.show_wait_s = show_wait_s  # how long a `show` step waits for the user to act
         self.lead_ms = lead_ms  # pause between pointing at a target and acting on it
-        rules = [] if pointer is not None else [_NO_POINTER_RULE]
-        if conversation:
-            rules.append(_CONVERSATION_RULE)
         self.system_prompt = system_prompt or build_system_prompt(
-            getattr(platform, "name", "macos"), extra_rules="\n".join(rules),
+            getattr(platform, "name", "macos"), extra_rules=_CONVERSATION_RULE if conversation else "",
+            pointer=pointer is not None,
         )
         self.max_tokens = max_tokens
         self.tree_budget_tokens = tree_budget_tokens
@@ -831,7 +827,8 @@ class TaskRunner:
             text = build_turn_text(
                 speaking=self._shown,
                 observation=obs, task=task_line, user_notes=notes, results=self._feedback,
-                asked=self._asked if len(self._asked) + gated > 1 else None,
+                # (what they said last is above; the rest is repeated when words are added to it)
+                asked=self._asked if len(self._asked) + gated > 2 and (notes or gated) else None,
                 overlay=self.follower.items.describe(), known=self._known(_turn),
                 screenshot_attached=bool(images), live_notes=self._take_live_notes(),
                 signals=[signal_line(e) for e, _f in signals],
@@ -883,7 +880,8 @@ class TaskRunner:
             if tr.actions == 0 and not self._steer_notes:
                 # A look at the screen is not nothing: it counts half. (A file-sorting task was
                 # failed for "no runnable commands" after screenshot, thinking, screenshot.)
-                empty_turns += 0.5 if SCREENSHOT_REQUEST in tr.transcript else 1
+                helped = any(t.startswith(HELP_REQUEST) for t in tr.transcript)
+                empty_turns += 0.5 if helped or SCREENSHOT_REQUEST in tr.transcript else 1
                 if empty_turns >= _MAX_EMPTY_TURNS:
                     return self._finish("failed", "planner produced no runnable commands")
                 if SCREENSHOT_REQUEST in tr.transcript:
@@ -892,7 +890,7 @@ class TaskRunner:
                             "You already have a screenshot. If the task is complete, write done "
                             "now; otherwise write the next commands."
                         )
-                elif not any(f.startswith("PARSE ERROR") for f in self._feedback):
+                elif not helped and not any(f.startswith("PARSE ERROR") for f in self._feedback):
                     self._feedback.append(
                         "You wrote no command. Write commands only; end with done or ask."
                     )
@@ -1068,6 +1066,11 @@ class TaskRunner:
                     if item.text.strip().lower().startswith(SCREENSHOT_REQUEST):
                         self._want_frame = tr.again = True
                         tr.transcript.append(SCREENSHOT_REQUEST)
+                    elif item.text.strip().lower().startswith(HELP_REQUEST):
+                        topic = item.text.strip()[len(HELP_REQUEST):]
+                        self._feedback.append(help_text(topic, getattr(self.platform, "name", "macos")))
+                        tr.again = True
+                        tr.transcript.append(item.text.strip())
                     continue
                 if self._is_prose(raw):
                     tr.prose += 1  # ignored, and kept out of the history so it is not imitated
@@ -1845,9 +1848,10 @@ class TaskRunner:
             snap = self._latest
             if snap is None or now_ms() - snap.taken_ms > self.fresh_snapshot_ms:
                 snap = await self._read()
-            closely = self._want_frame or self._had_failure or not self.screenshot_policy.is_rich(snap)
+            words = f"{' '.join(self._asked) or self._task_text} {self._shown}"
+            closely = self._want_frame or self._had_failure or not self.screenshot_policy.is_told(snap)
             attach = taken is None and self.screenshot_policy.should_attach(
-                snap, requested=self._want_frame, after_failure=self._had_failure, first=self._first_look
+                snap, requested=self._want_frame, after_failure=self._had_failure, first=self._first_look, words=words
             )
             frame = taken or (await self._capture(0 if closely else _GLANCE_WIDTH) if attach else None)
         self.timings.setdefault(aid, {})["observation"] = now_ms() - t0
@@ -1923,6 +1927,7 @@ class TaskRunner:
         # was ever read from the prompt cache again (23 of 24 turns in one real session).
         keep = max(1, self.max_history_turns // 2)
         self.messages = [self.messages[0], *self.messages[users[-keep]:]]
+        self._compact_history()  # it is all written to the prompt cache anew: once, not again in a moment
         self._told_memory = ""
         self._force_full = True
         self._restate_task = True

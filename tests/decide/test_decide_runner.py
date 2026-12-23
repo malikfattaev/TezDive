@@ -178,7 +178,7 @@ async def test_ask_then_resume():
     out = await runner.run("the first one", "t", resume=True)
     assert out.state == "done" and len(platform.performed) == 1
     last = user_texts(planner, 1)[-1]
-    assert "User (new instruction, takes priority): the first one" in last
+    assert "User: the first one" in last
     assert len(planner.calls[1].messages) == 4  # system, user, assistant, user
 
 
@@ -256,7 +256,7 @@ async def test_steer_cancels_stream_and_adds_instruction():
     assert out.state == "done" and out.message == "used red"
     assert planner.calls[0].cancelled
     second = user_texts(planner, 1)[-1]
-    assert "User (new instruction, takes priority): actually use the red one" in second
+    assert "User: actually use the red one" in second
     assert len(platform.performed) < 10
 
 
@@ -423,7 +423,7 @@ async def test_words_said_just_before_a_question_are_not_lost():
     out = await runner.run("help me", "t")
     assert out.state == "done"
     last = user_texts(planner, 1)[-1]
-    assert "open the channel" in last and "1. help me\n2. open the channel" in last
+    assert "open the channel" in last
 
 
 async def test_what_one_request_drew_comes_down_when_the_next_one_works_in_an_app():
