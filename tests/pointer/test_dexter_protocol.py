@@ -6,7 +6,13 @@ import pytest
 
 from tezdive.core.interfaces import PointerResult
 from tezdive.core.types import Frame, Point
-from tezdive.pointer import CaptureRect, DexterProtocol, DexterProtocolError, StaticPointer, _msgpack
+from tezdive.pointer import (
+    CaptureRect,
+    DexterProtocol,
+    DexterProtocolError,
+    StaticPointer,
+    _msgpack,
+)
 from tezdive.pointer.protocol import ServerConfig, ServerMessage
 
 
