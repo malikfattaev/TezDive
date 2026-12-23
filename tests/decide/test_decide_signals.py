@@ -334,7 +334,7 @@ async def test_draw_clear_keeps_name_tags_and_draw_clear_all_takes_them():
     shown = bus.subscribe(Drawing)
     planner = FakePlanner(["faces\n", ('draw label #face1 "Sam"\ndraw circle #e3\n'
                                         'canvas score\n<b>0</b>\nend canvas\ndraw clear\ndone "Redrawn."\n'),
-                           'click #e3\ndone "Saved."\n', 'draw clear all\ndone "All gone."\n'])
+                           'click #e3\ndone "Saved."\n', "done\n", 'draw clear all\ndone "All gone."\n'])
     runner, _ = make(planner, TwoFaces(), bus=bus, conversation=True)
     try:
         assert (await runner.run("tag me and put up a score", "t1")).state == "done"

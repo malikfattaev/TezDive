@@ -125,7 +125,7 @@ _TAG = re.compile(r"</?[A-Za-z_][\w:.-]*(?:\s[^<>]*)?>")
 _VERBS = {
     "click", "double_click", "doubleclick", "right_click", "rightclick", "move", "hover", "drag",
     "scroll", "type", "key", "open", "quit", "wait", "find", "show", "say", "ask", "done", "draw", "faces", "canvas", "window",
-    "ignore", "remember", "forget", "screenshot", "profile",
+    "ignore", "remember", "forget", "screenshot", "profile", "set_volume", "playback",
 }
 CAMERA_APPS = {"Photo Booth", "FaceTime", "QuickTime Player", "zoom.us"}
 _DRAWING_IDS = itertools.count(1)
@@ -193,6 +193,15 @@ _TAKES_TEXT = {"textfield", "securetextfield"}
 _TEXT_SHOWS_MS = 600  # how long typed text may take to show in the tree
 _SENDS = {"send", "submit", "post"}  # kinds of actions that cannot be taken back once their words are out
 _HOLD_SEND_MS = 30_000  # the longest a message waits for somebody who goes on speaking
+# What is done by hand may miss, or bring up a question ("Empty the Trash?"): it is looked at before done counts.
+_BY_HAND = {ActionKind.CLICK, ActionKind.DOUBLE_CLICK, ActionKind.RIGHT_CLICK, ActionKind.DRAG, ActionKind.TYPE,
+            ActionKind.KEY}
+_COMES_UP_MS = 500  # how long what it brings up may take to appear
+_MOST_LOOKS = 3  # at what one request led to
+_LOOK = ("You wrote done before seeing what your last command led to; this is the screen now. If something they asked for "
+         "is not finished (a question waits for its button, a click missed, text went to the wrong place), finish it. If "
+         "it is, write done again and nothing else. Never repeat what may have worked: if the list does not tell, "
+         "ask for the screenshot first.")
 _ENTER_KEY = re.compile(r"(?:^|\+)(?:enter|return)$", re.IGNORECASE)
 _EARLY_FOR_MS = 4000.0  # after the last word heard, only what was said to its end is acted on
 _MAX_PLANNER_FAILURES = 3
@@ -687,6 +696,9 @@ class TaskRunner:
         self._shot_scale = 1.0  # screen points per pixel of the screenshot the planner saw last
         self._blind_typing: set[str] = set()  # programs that do not show where text goes
         self._refused_at: tuple[str, int] | None = None  # the program and step where typing was refused last
+        self._unchecked = False  # something was done by hand since the planner last saw the screen
+        self._looks = 0  # times this request was looked at again before it ended
+        self._answer_kept = ""  # what done said before that look
         self._unseen: dict[str, int] = {}  # program -> times in a row that typed text did not show
         self._ended: tuple[str, str] | None = None  # how the last answer ended the task, when more was said meanwhile
         self._shown = ""  # the unfinished words its last answer was about
@@ -773,7 +785,11 @@ class TaskRunner:
                         if await self._rest(ending):
                             continue
                         return self._quiet_end()
-                    return self._finish(*(ending or ("done", "")))
+                    if (ending is None or ending[0] == "done") and await self._look_first(ending):
+                        working = True
+                        continue
+                    state, words = ending or ("done", "")
+                    return self._finish(state, words or self._answer_kept)
                 if not self.user_speaking:
                     # They stopped without the end of it ever being heard (a lost connection, or
                     # words of somebody else): whatever the planner made of it does not count.
@@ -831,6 +847,7 @@ class TaskRunner:
                 if not self._asked:
                     self._task_text = notes[0]
                 self._asked.extend(n for n in notes if n not in self._asked)
+                self._looks, self._answer_kept = 0, ""
             if not gated:
                 working, broken_off, self._dropped = True, False, False
             text = build_turn_text(
@@ -842,6 +859,7 @@ class TaskRunner:
                 screenshot_attached=bool(images), live_notes=self._take_live_notes(),
                 signals=[signal_line(e) for e, _f in signals],
                 faces=self._name_tags() if images else "", overheard=self.overheard,
+                names=self._programs_in([*([task_line] if task_line else []), *notes, self._shown]),
             )
             task_line, notes, self._feedback, self.overheard = None, [], [], []
             self._push_user(ChatMessage("user", text, images))
@@ -884,7 +902,9 @@ class TaskRunner:
                 if self.user_speaking or self.armed and tr.final[0] in ("done", "needs_input"):
                     ending, working = tr.final, False  # (armed: it waits for the canvas or for words)
                     continue
-                return self._finish(*tr.final)
+                if tr.final[0] == "done" and await self._look_first(tr.final):
+                    continue
+                return self._finish(tr.final[0], tr.final[1] or self._answer_kept)
             if self._planner_failures >= _MAX_PLANNER_FAILURES:
                 return self._finish("failed", "planner kept failing; see logs")
             if tr.actions == 0 and not self._steer_notes:
@@ -907,6 +927,21 @@ class TaskRunner:
             else:
                 empty_turns = 0.0
         return self._finish("failed", f"turn limit reached ({self.max_turns} planner turns)")
+
+    async def _look_first(self, ending: tuple[str, str] | None) -> bool:
+        """True when the planner has to see what came of its last command before the task may end. "Empty the
+        Trash" ended at the question whether to empty it (23 Dec)."""
+        if not self._unchecked or self._looks >= _MOST_LOOKS or self._teaching or self._open_ended():
+            return False
+        self._looks += 1
+        self._answer_kept = ending[1] if ending is not None and ending[1] else self._answer_kept
+        self._feedback.append(_LOOK)
+        await self._wait_for_change(_COMES_UP_MS)
+        return True
+
+    def _programs_in(self, said: list[str]) -> dict[str, str]:
+        apps = getattr(self.router, "apps", None)
+        return apps.heard_in(" ".join(said)) if apps is not None else {}
 
     async def _rest(self, ending: tuple[str, str] | None) -> bool:
         """Armed and nothing to do: say what the last answer said, show that it waits, and wait
@@ -1382,6 +1417,9 @@ class TaskRunner:
         result.action_id = result.action_id or aid
         self._publish(ActionFinished(action, result))
         self.steps += 1
+        if result.ok and k in (ActionKind.VOLUME, ActionKind.PLAYBACK):
+            return _Exec(True, f"ok: {line}")  # nothing on the screen to wait for
+        self._unchecked = self._unchecked or k in _BY_HAND
         # 5. settle: the next line is checked against the tree as it is now
         t1 = now_ms()
         with self._spans.span(aid, "feedback"):
@@ -1950,7 +1988,7 @@ class TaskRunner:
             before = worth_listing(self._sent)
             text = render_diff(diff_snapshots(before, worth_listing(snap)), snap, before=before,
                                budget_tokens=self.diff_budget_tokens, screen=screen)
-        self._sent = snap
+        self._sent, self._unchecked = snap, False
         if frame is not None:
             self._shot_scale = frame.scale if abs(frame.scale - 1.0) > 0.01 else 1.0
         if frame is not None and self._shot_scale != 1.0:
@@ -2099,6 +2137,8 @@ class TaskRunner:
             if isinstance(ev, UserInterrupted):
                 if ev.kind == "voice":
                     continue  # speech becomes steer(text) via the orchestrator; keep going
+                if ev.kind == "mouse" and ev.detail in ("move", "scroll"):
+                    continue  # looking round is not taking over: it cut off 5 of 7 stopped tasks (23 Dec)
                 if self._teaching:
                     continue  # teaching: the user is meant to be clicking and typing
                 if getattr(self.safety, "answer_by_hand", False) and getattr(self.safety, "needs_yes", False):

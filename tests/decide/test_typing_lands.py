@@ -63,10 +63,10 @@ def told(planner: FakePlanner, call: int) -> str:
 async def test_a_pixel_of_the_screenshot_becomes_a_point_of_the_screen():
     p = Window()
     p.pictures = True
-    planner, _ = await run(p, "// screenshot\n", 'click @930,765\ntype "hi"\nkey enter\ndone\n')
+    planner, _ = await run(p, "// screenshot\n", 'click @930,765\ntype "hi"\nkey enter\ndone\n', "done\n")
     at = p.performed[0].target.point
     assert (round(at.x), round(at.y)) == (1139, 937) and p.typed == "hi"
-    assert len(planner.calls) == 2 and "Multiply" not in told(planner, 1)
+    assert len(planner.calls) == 3 and "Multiply" not in told(planner, 1)
 
 
 async def test_without_a_screenshot_a_point_is_taken_as_it_is():

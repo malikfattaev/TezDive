@@ -19,6 +19,7 @@ from tezdive.live.mode import LiveMode
 from tezdive.platforms.fake import FakePlatform
 
 PACE = 0.06  # of real speed
+LOOK = "You wrote done before seeing"  # the turn that checks what came of the last command
 
 
 class Planner:
@@ -238,11 +239,11 @@ async def test_only_harmless_lines_run_before_the_end_whatever_the_planner_write
 
 
 async def test_what_was_held_back_runs_once_the_words_turn_out_to_be_all():
-    async with Session(planner := Planner([("", True, EAGER)])) as s:
+    async with Session(planner := Planner([("", True, EAGER), (LOOK, False, "done")])) as s:
         await s.say("Open the report from Ana", endpoint_s=2.5)
         assert s.lines == ['open "Mail"', 'type "hello"', "click #e3", "window close", "key enter"]
         assert s.agent._tasks["t1"].outcome.message == "Sent"
-        assert all("STILL SPEAKING" in t for t in planner.seen)  # and no further call was needed
+        assert [LOOK in t for t in planner.seen if "STILL SPEAKING" not in t] == [True]  # only what came of it
 
 
 async def test_waiting_for_more_words_is_not_an_answer_when_there_are_none():
@@ -418,7 +419,10 @@ async def test_held_lines_do_not_run_in_another_window(change):
 async def unheard_end(s, text):
     s.mode.silence_s = 0.3
     s.bus.publish(SpeechPartial(text, 2, stable=text))
-    await asyncio.sleep(0.6)
+    for _ in range(300):
+        await asyncio.sleep(0.01)
+        if s.agent._tasks["t1"].outcome.state != "running":
+            break
     return s.agent._tasks["t1"].outcome
 
 
@@ -432,7 +436,7 @@ async def test_nothing_is_called_done_when_the_end_was_never_heard():
 
 
 async def test_interrupted_work_goes_on_when_the_interruption_came_to_nothing():
-    planner = Planner([("", True, "ignore"), ("They broke in", False, 'click #e3\ndone "Booked"'),
+    planner = Planner([("", True, "ignore"), (LOOK, False, "done"), ("They broke in", False, 'click #e3\ndone "Booked"'),
                        ("", False, "wait 200\nwait 200\nwait 200\nclick #e4")])
     async with Session(planner) as s:
         s.bus.publish(SpeechFinal("book the table for two at eight", 1))

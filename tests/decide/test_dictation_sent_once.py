@@ -61,13 +61,13 @@ async def test_a_message_waits_for_the_rest_of_it_and_goes_out_once(monkeypatch)
 
 
 async def test_it_is_sent_as_soon_as_they_are_quiet_when_nothing_was_added(monkeypatch):
-    runner, platform, planner = setup(monkeypatch, ['type "one"\nkey enter\ndone\n'])
+    runner, platform, planner = setup(monkeypatch, ['type "one"\nkey enter\ndone\n', "done\n"])
     runner.user_speaking = True
     task = asyncio.create_task(runner.run("write one", "t1"))
     await until(lambda: did(platform) == ["one"])
     runner.user_speaking = False  # (somebody else was talking)
     assert (await asyncio.wait_for(task, 5)).state == "done"
-    assert did(platform) == ["one", "enter"] and len(planner.calls) == 1
+    assert did(platform) == ["one", "enter"] and len(planner.calls) == 2
 
 
 async def test_it_is_not_sent_into_another_window_that_came_up_meanwhile(monkeypatch):
@@ -102,9 +102,9 @@ async def test_an_ignore_after_the_work_is_over_ends_it_as_it_was(monkeypatch, e
 
 
 async def test_an_ignore_in_the_middle_of_the_work_does_not_end_it(monkeypatch):
-    runner, platform, planner = setup(monkeypatch, ['type "x"\nwait 200\n', "ignore\n", 'type "y"\ndone\n'])
+    runner, platform, planner = setup(monkeypatch, ['type "x"\nwait 200\n', "ignore\n", 'type "y"\ndone\n', "done\n"])
     task = asyncio.create_task(runner.run("do it", "t1"))
     await until(lambda: did(platform) == ["x"])
     await runner.add("something said to somebody else")
     await asyncio.wait_for(task, 5)
-    assert did(platform) == ["x", "y"] and len(planner.calls) == 3
+    assert did(platform) == ["x", "y"] and len(planner.calls) == 4

@@ -27,7 +27,7 @@ def make(responses, **kw):
 
 
 async def test_planner_task_runs_and_logs_latency():
-    agent, plat, _ = make(['type "Groceries" into #e2\nclick #e3\ndone "Saved the note"'])
+    agent, plat, _ = make(['type "Groceries" into #e2\nclick #e3\ndone "Saved the note"', "done"])
     tid = await agent.start_task("title the note Groceries and save it")
     out = await agent.wait(tid, 5)
     assert out.state == "done" and out.message == "Saved the note"
@@ -126,7 +126,7 @@ async def test_two_steps_arriving_together_share_the_session_instead_of_collidin
     # Real session: "open camera" and "click a picture of me" arrived in the same millisecond;
     # the second started another task on the session's one runner and crashed it.
     agent, plat, _ = make(
-        ['type "one" into #e2\n', 'type " two" into #e2\ndone "both"\n', 'done "again"\n'], chunk_delay_ms=20)
+        ['type "one" into #e2\n', 'type " two" into #e2\ndone "both"\n', "done\n", 'done "again"\n'], chunk_delay_ms=20)
     agent.conversation = True
     await agent.steer("write one in the title")
     await agent.steer("after that, also write two")  # no runner yet for the first: must not start a second task

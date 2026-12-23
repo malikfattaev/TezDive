@@ -56,6 +56,8 @@ VERB_EXAMPLES: list[tuple[str, str]] = [
     ('find "<text>"', 'find "Population"'),
     ('window <place|front|close> [#w3|"app"|"url"]', 'window top-left "https://maps.google.com"'),
     ('quit ["<app>"]', 'quit "Telegram"'),
+    ("set_volume <0-100|up|down|mute|unmute> [n]", "set_volume 30"),
+    ("playback <play|pause|next|previous>", "playback pause"),
     ("wait <milliseconds>", "wait 500"),
     ('say "<text>"', 'say "You have 3 unread messages"'),
     ('ask "<question>"', 'ask "Which channel should I post in?"'),
@@ -100,6 +102,10 @@ see the result to know what to do next, or to answer.
 - Use the #id when the latest list has the element. When it does not (many chat, design, game and web apps \
 list little or nothing), work from the screenshot just as well: click @x,y on what you see. Never give \
 up on something because it is not in the list.
+- set_volume and playback work for whatever plays: never keys (f1-f12 do neither) or the \
+player's buttons.
+- A button says what pressing it does: "Pause" means it is playing now. If it already is as they want, press \
+nothing. People repeat themselves when you are slow: do nothing twice.
 - When you are confident, write several commands in a row (click a field, type, key enter).
 - type inserts text at the focus: target a field with into, or click it first. To replace \
 text, key {mod}+a then type. A line break is \\n in the quotes; in a chat box or email body a \
@@ -401,17 +407,26 @@ def snapshot_header(snapshot: AXSnapshot) -> str:
 def render_windows(snapshot: AXSnapshot, limit: int = 12) -> list[str]:
     """Every open window, so the planner can go to one instead of hunting with cmd+`. Without
     it, a page meant for the Maps window was opened as a second tab in another one."""
-    if len(snapshot.windows) < 2:
-        return []
-    out = ["Open windows, front first:"]
-    for w in snapshot.windows[:limit]:
-        out.append(f"#{w.id} {w.app} {_q(_clip(w.title, 60))}" + (f" ({w.where})" if w.where else ""))
+    out = []
+    if len(snapshot.windows) > 1:
+        out.append("Open windows, front first:")
+        for w in snapshot.windows[:limit]:
+            out.append(f"#{w.id} {w.app} {_q(_clip(w.title, 60))}" + (f" ({w.where})" if w.where else ""))
+    if away := _away(snapshot):
+        out.append(f"Running, no window on the screen (open brings one back): {', '.join(away)}")
     return out
 
 
-def _windows(snapshot: AXSnapshot) -> list[tuple[str, str, str, str]]:
+def _away(snapshot: AXSnapshot) -> list[str]:
+    """Programs that run with their windows minimised, hidden or closed."""
+    seen = {w.app for w in snapshot.windows} | {snapshot.app}
+    return [a for a in snapshot.running if a not in seen]
+
+
+def _windows(snapshot: AXSnapshot) -> list[tuple[str, ...]]:
     """What there is to tell about the open windows (not the unread count in a title)."""
-    return [(w.id, w.app, w.where, re.sub(r"\d+", "", w.title)) for w in snapshot.windows]
+    return [(w.id, w.app, w.where, re.sub(r"\d+", "", w.title)) for w in snapshot.windows] + [
+        (a,) for a in _away(snapshot)]
 
 
 def render_snapshot(
@@ -577,6 +592,7 @@ def build_turn_text(
     signals: list[str] | None = None,  # what canvas pages signalled (TezDive.signal) since the last turn
     faces: str = "",  # which face carries which name tag, and where
     overheard: list[str] | None = None,  # said shortly before, and taken as said to somebody else
+    names: dict[str, str] | None = None,  # words of theirs that sound like a program on this computer
 ) -> str:
     parts: list[str] = []
     if task:
@@ -595,6 +611,8 @@ def build_turn_text(
                         "\nDo every part that is not done yet."))
     if speaking:
         parts.append(f'The user is STILL SPEAKING. Heard so far, unfinished: "{speaking}"')
+    if names:
+        parts.append("\n".join(f'"{said}" sounds like the program {name}' for said, name in names.items()))
     if signals:
         parts.append("Your canvas signalled (a screenshot attached is from that moment):\n"
                      + "\n".join(f"- {s}" for s in signals))

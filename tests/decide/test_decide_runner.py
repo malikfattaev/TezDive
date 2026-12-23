@@ -64,7 +64,7 @@ async def test_first_action_runs_before_planner_finishes():
     bus = EventBus()
     started = bus.subscribe(ActionStarted)
     planner = FakePlanner(
-        [["click #e2\n", (60, 'type "milk"\n'), (60, "key enter\n"), (60, 'done "added"\n')]]
+        [["click #e2\n", (60, 'type "milk"\n'), (60, "key enter\n"), (60, 'done "added"\n')], "done\n"]
     )
     runner, platform = make(planner, bus=bus)
     out = await runner.run("add milk", "t1")
@@ -78,7 +78,7 @@ async def test_first_action_runs_before_planner_finishes():
     assert platform.performed_ms[0] < call.finished_ms - 100
     # each action started right after its own line completed
     assert [e.action.kind for e in events] == [ActionKind.CLICK, ActionKind.TYPE, ActionKind.KEY,
-                                               ActionKind.DONE]
+                                               ActionKind.DONE, ActionKind.DONE]  # (the second: having looked)
     assert platform.elements["e2"].value == "milk"
 
 
@@ -607,7 +607,7 @@ async def test_old_screen_listings_go_when_the_conversation_is_long_or_no_longer
 async def test_an_addition_waits_for_the_current_answer_instead_of_interrupting_it():
     # Real session: each clause of a spoken request cancelled the planner's answer in progress.
     planner = FakePlanner(
-        [[(0, "click #e3\n"), (80, "key enter\n"), (0, 'done "saved"\n')], 'click #e4\ndone "saved and deleted"\n'])
+        [[(0, "click #e3\n"), (80, "key enter\n"), (0, 'done "saved"\n')], 'click #e4\ndone "saved and deleted"\n', "done\n"])
     runner, platform = make(planner)
     task = asyncio.create_task(runner.run("save the note", "t"))
     await asyncio.sleep(0.03)

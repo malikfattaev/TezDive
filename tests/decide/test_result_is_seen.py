@@ -1,0 +1,134 @@
+"""23 Dec: "empty the Trash" ended at the question whether to empty it, turning the volume down pressed F11
+sixteen times (which shows the desktop), a pause said twice played on, and moving the mouse ended the work."""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from tezdive.core.events import EventBus, UserInterrupted
+from tezdive.core.protocol import ParseError, format_action, parse_line
+from tezdive.core.russian import AppNames
+from tezdive.core.types import ActionKind, AXSnapshot, Rect, UIElement, WindowInfo
+from tezdive.decide.planners.fake import FakePlanner
+from tezdive.decide.prompt import render_diff, render_snapshot
+from tezdive.decide.router import RuleRouter
+from tezdive.decide.runner import TaskRunner
+from tezdive.decide.settle import NoSettler
+from tezdive.platforms.fake import FakePlatform
+
+
+class Asks(FakePlatform):
+    """Emptying asks first, and the question takes a moment to come up."""
+
+    emptied = False
+
+    async def perform(self, action, snapshot=None):
+        r = await super().perform(action, snapshot)
+        if action.raw == "click #e4":
+            asyncio.get_running_loop().call_later(0.2, self.ask)
+        elif action.raw == "click #e99":
+            self.emptied = True
+            del self.elements["e99"]
+        return r
+
+    def ask(self):
+        self.elements["e99"] = UIElement("e99", "button", "Empty Trash", bounds=Rect(300, 300, 90, 30))
+
+
+def runner_for(platform, *answers, bus=None, router=None):
+    planner = FakePlanner(list(answers))
+    return planner, TaskRunner(platform, planner, settler=NoSettler(), bus=bus, router=router, conversation=True)
+
+
+def newest(planner, call):
+    return planner.calls[call].messages[-1].text
+
+
+async def test_a_question_that_came_up_is_answered_before_the_task_ends():
+    platform = Asks()
+    planner, runner = runner_for(platform, 'click #e4\ndone "Emptied"\n', "click #e99\ndone\n", "done\n")
+    out = await asyncio.wait_for(runner.run("empty the trash", "t1"), 10)
+    assert '#e99 button "Empty Trash"' in newest(planner, 1) and "before seeing" in newest(planner, 1)
+    assert platform.emptied and len(planner.calls) == 3
+    assert out.message == "Emptied"  # what it said is kept when the looks find nothing to add
+
+
+async def test_what_was_only_read_or_done_by_the_system_is_not_looked_at_again():
+    for answer in ('done "Four"\n', "scroll down 8\ndone\n", 'open "Notes"\ndone\n', "set_volume 10\ndone\n"):
+        planner, runner = runner_for(FakePlatform(), answer)
+        assert (await runner.run("x", "t1")).state == "done"
+        assert len(planner.calls) == 1, answer
+
+
+async def test_looking_again_has_an_end():
+    planner, runner = runner_for(FakePlatform(), *["click #e3\ndone\n"] * 9)
+    assert (await asyncio.wait_for(runner.run("save", "t1"), 10)).state == "done"
+    assert len(planner.calls) == 4
+
+
+@pytest.mark.parametrize("detail, state", [("move", "done"), ("scroll", "done"), ("click", "stopped")])
+async def test_only_a_click_or_a_key_of_theirs_takes_over(detail, state):
+    bus = EventBus()
+    _, runner = runner_for(FakePlatform(), "wait 200\ndone\n", bus=bus)
+    task = asyncio.create_task(runner.run("x", "t1"))
+    await asyncio.sleep(0.05)
+    bus.publish(UserInterrupted(kind="mouse", detail=detail))
+    assert (await asyncio.wait_for(task, 5)).state == state
+
+
+@pytest.mark.parametrize("said, line", [
+    ("Сделай потише, пожалуйста. На 10% громкости поставь.", "set_volume 10"),
+    ("Сделай чуть-чуть потише.", "set_volume down 10"), ("Ещё потише.", "set_volume down 20"),
+    ("Сильно тише сделай, пожалуйста.", "set_volume down 40"), ("Громче!", "set_volume up 20"),
+    ("Убавь громкость на 15", "set_volume down 15"), ("Убавь до 15", None), ("Громкость на максимум", "set_volume 100"),
+    ("Выключи звук", "set_volume mute"), ("Включи звук", "set_volume unmute"),
+    ("Поставь на паузу.", "playback pause"), ("На паузу поставь, я сказал.", "playback pause"),
+    ("Останови видео", "playback pause"), ("Сними с паузы", "playback play"), ("Продолжи видео", "playback play"),
+    ("Включи следующий трек", "playback next"), ("Pause the video", "playback pause"),
+    ("Не ставь на паузу", None), ("Поставь трейлер", None), ("Включи музыку", None), ("Поставь звук уведомления", None),
+])
+def test_sound_is_changed_without_the_planner(said, line):
+    actions = RuleRouter("macos").route(said, None).actions
+    assert [a.raw for a in actions] == ([line] if line else [])
+    if line:
+        assert format_action(parse_line(line)) == line
+
+
+def test_sound_commands_that_mean_nothing_are_refused():
+    for line in ("set_volume", "set_volume loud", "set_volume mute 3", "playback", "playback stop"):
+        with pytest.raises(ParseError):
+            parse_line(line)
+    assert parse_line("set_volume 30%").amount == 30 and parse_line("playback pause").kind == ActionKind.PLAYBACK
+
+
+def test_a_program_is_found_by_its_name_whatever_is_said_around_it():
+    router = RuleRouter("macos")
+    router.apps = AppNames(["Atox", "Dia", "Finder", "Telegram"])
+    for said in ("Зайди обратно в Атукс.", "Перейди сейчас в Атокс", "Открой Атакс"):
+        assert [a.raw for a in router.route(said, None).actions] == ['open "Atox"']
+    assert router.route("Зайди к нему в профиль", None).actions == []
+    assert router.apps.heard_in("Это Атукс. Он там, где Финдер") == {"Атукс": "Atox", "Финдер": "Finder"}
+    assert router.apps.heard_in("Атукс") == {}  # any sentence begins with a capital
+
+
+async def test_the_planner_is_told_which_program_a_name_sounds_like():
+    router = RuleRouter("macos")
+    router.apps = AppNames(["Atox"])
+    planner, runner = runner_for(FakePlatform(), "done\n", router=router)
+    await runner.run("Глянь, что пишут в Атукс", "t1")
+    assert '"Атукс" sounds like the program Atox' in newest(planner, 0)
+
+
+def test_programs_without_a_window_are_listed_once():
+    from tezdive.core.platform import diff_snapshots
+
+    def screen(*running):
+        return AXSnapshot("Dia", "Page", {"e1": UIElement("e1", "window", "Page", bounds=Rect(0, 0, 9, 9))},
+                          windows=[WindowInfo("w1", "Dia", "Page")], running=list(running))
+
+    before, after = screen("Dia", "Atox"), screen("Dia", "Atox", "Mail")
+    assert "no window on the screen (open brings one back): Atox" in render_snapshot(before)
+    assert "Atox" not in render_diff(diff_snapshots(before, before), before, before=before)
+    assert "Atox, Mail" in render_diff(diff_snapshots(before, after), after, before=before)
