@@ -14,7 +14,7 @@ import AppKit
 import objc
 import Quartz
 
-from ..style import POINTER, REAR_FROM, REAR_SHIFT
+from ..style import POINTER, REAR_FROM, REAR_SHIFT, SOFT_CORNER, SOFT_POINTER
 
 MARKER_FIELD, MARKER = 42, 0x54414E44  # kCGEventSourceUserData of the events TezDive itself makes
 DEAD_S = 0.4  # buttons do nothing for this long: a click meant for the app beneath
@@ -190,6 +190,39 @@ def _pointer_path(scale: float, dx: float, dy: float, box: float) -> Any:
         put(path, None, (x + dx + 2) * scale, box - (y + dy + 2) * scale)
     Quartz.CGPathCloseSubpath(path)
     return path
+
+
+def _soft_path(scale: float, box: float) -> Any:
+    """SOFT_POINTER on the same grid, its corners rounded; the tip stays a little sharper."""
+    pts = [((x + 2) * scale, box - (y + 2) * scale) for x, y in SOFT_POINTER]
+    path = Quartz.CGPathCreateMutable()
+    (x0, y0), (x1, y1) = pts[-1], pts[0]
+    Quartz.CGPathMoveToPoint(path, None, (x0 + x1) / 2, (y0 + y1) / 2)
+    for i, (x, y) in enumerate(pts):
+        nx, ny = pts[(i + 1) % len(pts)]
+        Quartz.CGPathAddArcToPoint(path, None, x, y, nx, ny, SOFT_CORNER * scale * (0.6 if i == 0 else 1.0))
+    Quartz.CGPathCloseSubpath(path)
+    return path
+
+
+def screen_pointer(box: float, pose: str, c: dict[str, Colour]) -> Any:
+    """The pointer that moves over the screen: calm next to what is under it."""
+    s = box / 26.0
+    layer = Quartz.CALayer.layer()
+    layer.setBounds_(Quartz.CGRectMake(0, 0, box, box))
+    arrow = Quartz.CAShapeLayer.layer()
+    arrow.setPath_(_soft_path(s, box))
+    arrow.setLineJoin_("round")
+    hollow = pose == "hollow"  # (you took over)
+    arrow.setFillColor_(col((1, 1, 1), 0.92) if hollow else col(c["accent"]))
+    arrow.setStrokeColor_(col(c["accent"]) if hollow else col((1, 1, 1)))
+    arrow.setLineWidth_(1.5 * s)
+    arrow.setShadowColor_(col((0, 0, 0)))
+    arrow.setShadowOpacity_(0.24)
+    arrow.setShadowRadius_(3.0)
+    arrow.setShadowOffset_(Quartz.CGSizeMake(0, -1.5))
+    layer.addSublayer_(arrow)
+    return layer
 
 
 def pointer_layer(box: float, pose: str, c: dict[str, Colour], *, rear: bool | None = None) -> Any:

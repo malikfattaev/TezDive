@@ -138,7 +138,6 @@ async def test_many_events_at_once_are_sent_as_one_message():
     task.cancel()
     said = [m for m in sink.sent if m["t"] == "strip"]
     assert len(said) <= 2 and said[-1]["text"] == "Opening App 59"
-    bridge._cancel_home()
 
 
 # ---------------------------------------------------------------- answers, questions, yes
@@ -476,3 +475,26 @@ def test_looking_at_the_screen_shows_nothing_but_saving_one_is_said():
     from tezdive.overlay.wording import describe
     assert describe(Action(ActionKind.SCREENSHOT, text="")) == ""
     assert describe(Action(ActionKind.SCREENSHOT, text="desktop")) == "Saving a screenshot"
+
+
+# ---------------------------------------------------------------- the pointer
+
+
+def test_the_pointer_stays_where_it_finished_until_tezdive_is_off():
+    bridge, sink = make()
+    bridge.handle(TaskStatus("t1", "running", "x"))
+    bridge.handle(ActionStarted(Action(ActionKind.CLICK), Point(300, 200), "Save"))
+    bridge.handle(TaskStatus("t1", "done", ""))
+    bridge.clock.pass_(60)
+    assert not [m for m in sink.sent if m["t"] == "home"]
+    bridge.handle(LiveState("off"))
+    assert [m for m in sink.sent if m["t"] == "home"]
+
+
+def test_after_a_failure_the_pointer_gets_up_again():
+    bridge, sink = make()
+    bridge._later = bridge.clock.later
+    bridge.handle(TaskStatus("t1", "failed", "no such button"))
+    assert [m["pose"] for m in sink.sent if m["t"] == "pose"] == ["fallen"]
+    bridge.clock.pass_(3)
+    assert [m["pose"] for m in sink.sent if m["t"] == "pose"] == ["fallen", "normal"]

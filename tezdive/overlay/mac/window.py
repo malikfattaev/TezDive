@@ -53,7 +53,7 @@ from .draw import (
     moving,
     orb,
     panel,
-    pointer_layer,
+    screen_pointer,
     stop_glyph,
     text_layer,
     width_of,
@@ -587,7 +587,9 @@ class Overlay:
         self.on = False
         self.pose, self.out, self.pos = "normal", False, (self.w / 2, 12.0)
         self._token = 0
-        self._teach_token = self._pose_token = 0
+        self._teach_token = 0
+        self._flights = 0
+        self._was_at: tuple[float, float] | None = None  # when TezDive was turned off
         self._shown_at = 0.0  # when the card's buttons appeared (they are dead for DEAD_S)
         self._card_key: Any = None
         self._dismissed: Any = None
@@ -747,6 +749,9 @@ class Overlay:
         # the strip says whether listening is on; its "Off" goodbye must not switch the capsule back on
         self.on = bool(msg["on"]) if "on" in msg else state not in ("none",)
         self._draw_capsule()
+        if self.on and not self.out and not self.look:
+            self.come_out()  # it waits where it was, at first beside the capsule
+            self._fly(*(self._was_at or (self.pos[0] + style.CAPSULE_H, self.pos[1] + style.CAPSULE_H)))
         self._draw_ring(msg, same)  # first: the countdown's label is placed by its ring
         self._draw_card(same)
         if not same and not self.look:
@@ -1247,7 +1252,7 @@ class Overlay:
         with moving(0):
             self.buddy.setSublayers_([])
             box = style.SCREEN_POINTER
-            g = pointer_layer(box, self.pose if self.pose != "fallen" else "normal", self.c, rear=False)
+            g = screen_pointer(box, self.pose, self.c)
             s = box / 26.0
             tip = ((style.TIP[0] + 2) * s, box - (style.TIP[1] + 2) * s)
             g.setAnchorPoint_(Quartz.CGPointMake(tip[0] / box, tip[1] / box))
@@ -1255,76 +1260,76 @@ class Overlay:
             self.buddy.addSublayer_(g)
 
     def _fly(self, x: float, y: float, least: float = 0.0) -> float:
+        """Each flight is added to the ones still under way and ends at nothing, so a new target in
+        the middle of one bends the way there: no jump, and no stop."""
         x0, y0 = self.pos
         self.pos = (x, y)
         a, b = self._flip(x0, y0), self._flip(x, y)
         with moving(0):
             self.buddy.setPosition_(b)
             self.buddy.setOpacity_(1.0)
-        far = math.hypot(x - x0, y - y0)
         if self.still:
             fade = Quartz.CABasicAnimation.animationWithKeyPath_("opacity")
             fade.setFromValue_(0.0)
             fade.setDuration_(0.1)
             self.buddy.addAnimation_forKey_(fade, "fly")
             return 0.1
+        far = math.hypot(x - x0, y - y0)
         if far < 1:
             return 0.0
-        took = max(least, min(0.32, 0.18 + far / 10000))
-        bend = min(40.0, far * 0.08)
-        path = Quartz.CGPathCreateMutable()
-        Quartz.CGPathMoveToPoint(path, None, a.x, a.y)
-        nx, ny = -(b.y - a.y) / far, (b.x - a.x) / far  # to the left of travel
-        Quartz.CGPathAddQuadCurveToPoint(path, None, (a.x + b.x) / 2 + nx * bend, (a.y + b.y) / 2 + ny * bend, b.x, b.y)
-        go = Quartz.CAKeyframeAnimation.animationWithKeyPath_("position")
-        go.setPath_(path)
+        took = max(least, style.travel_s(far))
+        go = Quartz.CABasicAnimation.animationWithKeyPath_("position")
+        go.setAdditive_(True)
+        go.setFromValue_(AppKit.NSValue.valueWithPoint_(AppKit.NSMakePoint(a.x - b.x, a.y - b.y)))
+        go.setToValue_(AppKit.NSValue.valueWithPoint_(AppKit.NSMakePoint(0, 0)))
         go.setDuration_(took)
-        go.setTimingFunction_(Quartz.CAMediaTimingFunction.functionWithControlPoints____(0.3, 0.1, 0.2, 1.0))
-        self.buddy.addAnimation_forKey_(go, "fly")
+        go.setTimingFunction_(Quartz.CAMediaTimingFunction.functionWithControlPoints____(0.35, 0.0, 0.2, 1.0))
+        self._flights += 1
+        self.buddy.addAnimation_forKey_(go, f"fly{self._flights}")
         return took
 
     def point(self, x: float, y: float, press: bool) -> None:
         x, y = min(max(x, 0.0), self.w), min(max(y, 0.0), self.h)
         self._target = (x - 12, y - 12, 24, 24)
         wait = self.make_room(x - 4, y - 4, 30, 32)
-        if not self.out:
-            self.pos, self.out = self._seat_at(), True
+        self.come_out()
         took = self._fly(x, y, least=wait + 0.02 if wait else 0.0)
         if press and not self.still:
             down = Quartz.CAKeyframeAnimation.animationWithKeyPath_("transform.scale")
-            down.setValues_([1.0, 0.84, 1.0])
-            down.setKeyTimes_([0.0, 0.45, 1.0])
-            down.setDuration_(0.2)
-            down.setBeginTime_(Quartz.CACurrentMediaTime() + took)
+            down.setValues_([1.0, 0.9, 1.0])
+            down.setKeyTimes_([0.0, 0.4, 1.0])
+            down.setDuration_(0.3)
+            soft = Quartz.CAMediaTimingFunction.functionWithName_("easeInEaseOut")
+            down.setTimingFunctions_([soft, soft])
+            down.setBeginTime_(Quartz.CACurrentMediaTime() + took * 0.85)  # (its last part is hardly seen)
             self.buddy.addAnimation_forKey_(down, "press")
+
+    def come_out(self) -> None:
+        """From the capsule on to the screen, where it stays for as long as TezDive is on."""
+        if not self.out:
+            self.pos, self.out = self._seat_at(), True
 
     def go_home(self) -> None:
         self._target = None
         if not self.out:
             return
+        self._was_at = self.pos
         took = self._fly(*self._seat_at()) if not self.still else 0.0
         self.out = False
 
         def landed() -> None:
             if not self.out:
-                _fade(self.buddy, 0.0, 0.1)
-        AppHelper.callLater(took, landed)
+                _fade(self.buddy, 0.0, 0.2)
+        AppHelper.callLater(took * 0.7, landed)
 
     def set_pose(self, pose: str) -> None:
         self.pose = pose
-        self._pose_token += 1
         self._draw_buddy()
         with moving(0 if self.still else 0.25):
             turn = Quartz.CATransform3DMakeRotation(math.radians(-38), 0, 0, 1) if pose == "fallen" and not self.still \
                 else Quartz.CATransform3DIdentity
             self.buddy.setTransform_(turn)
             self.buddy.setOpacity_(1.0 if self.out else 0.0)
-        if pose == "hollow":
-            AppHelper.callLater(3.0, self._fade_pose, self._pose_token)
-
-    def _fade_pose(self, token: int) -> None:
-        if token == self._pose_token and self.out:
-            _fade(self.buddy, 0.4, 0.3)
 
     # ------------------------------------------------------------ outline and teaching
     def show_outline(self, x: float, y: float, w: float, h: float, *, hold: bool) -> None:
@@ -1408,8 +1413,7 @@ class Overlay:
         self.tag = tag
         self._tag_box = (left, top, tw, th)
         # the pointer waits beside the control, never on it, so that it can be clicked
-        if not self.out:
-            self.pos, self.out = self._seat_at(), True
+        self.come_out()
         self._fly(min(x + w + 2, self.w - 24), min(y + h - 2, self.h - 28))
         AppHelper.callLater(4.0, self._dip, token)
 

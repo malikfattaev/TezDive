@@ -19,7 +19,7 @@ Messages (one JSON object per line to the helper):
     {"t": "level", "v": 0.4}                         how loud the voice is: the caret follows it
     {"t": "point", "x", "y", "press": true}          the second pointer goes there (screen points)
     {"t": "pose", "pose": "normal"}                  normal | hollow (you took over) | fallen
-    {"t": "home"}                                    it goes back to its seat
+    {"t": "home"}                                    it goes back to its seat (TezDive is off)
     {"t": "outline", "x","y","w","h"}                a brief line round what is being acted on
     {"t": "teach", "x","y","w","h", "text", "step"}  outline a control, say what to do, and wait
     {"t": "teach_off"}
@@ -94,18 +94,18 @@ class Sink(Protocol):
 class OverlayBridge:
     """Subscribes to the bus and tells the overlay what to show."""
 
-    def __init__(self, bus: EventBus, sink: Sink, *, home_after_s: float = 2.5,
+    def __init__(self, bus: EventBus, sink: Sink, *, stand_up_s: float = 2.5,
                  captions: bool = True, live: bool = False) -> None:
         """`captions`: show each step on the strip; without it only what the
         person must see. `live`: live mode, where the strip's buttons are listened to."""
         self.bus, self.sink = bus, sink
-        self.home_after_s = home_after_s
+        self.stand_up_s = stand_up_s  # after a failure the pointer lies fallen this long
         self.live = live
         self.strip = Strip(self._later, steps=captions, buttons=live)
         self._sent: dict[str, Any] = {}  # the last strip message
         self._history: list[str] = []  # the last history sent
         self._pointed = ""  # the countdown the pointer was sent to
-        self._home_timer: asyncio.TimerHandle | None = None
+        self._stand_up: asyncio.TimerHandle | None = None
         self._pose = "normal"
         self._showing = False  # a teaching step is on screen
         self._taught = 0  # teaching steps in this task
@@ -169,7 +169,7 @@ class OverlayBridge:
             # the pointer rests with its tip on the button it will press, once per countdown
             if ev.state == "counting" and ev.target is not None and self._pointed != ev.task_id:
                 self._pointed = ev.task_id
-                self._cancel_home()
+                self._keep_pose()
                 c = ev.target
                 send({"t": "point", "x": round(c.x + c.w / 2, 1), "y": round(c.y + c.h / 2, 1), "press": False})
             elif ev.state in ("done", "cancelled"):
@@ -179,21 +179,24 @@ class OverlayBridge:
                 self._teach_off()
         elif isinstance(ev, TaskStatus):
             if ev.state == "running":
-                self._cancel_home()
+                self._keep_pose()
                 self._set_pose("normal")
             elif ev.state == "stopped" and "user took over" in (ev.message or ""):
-                self._cancel_home()
+                self._keep_pose()
                 self._set_pose("hollow")  # it stays where it stopped until they say "carry on"
             elif ev.state != "waiting_confirmation":
+                # it stays on the screen, where it finished
+                self._keep_pose()
                 self._set_pose("fallen" if ev.state == "failed" else "normal")
-                self._go_home_later()
+                if ev.state == "failed":
+                    self._stand_up = self._later(self.stand_up_s, lambda: self._set_pose("normal"))
                 self._taught = 0
 
     def _acting(self, ev: ActionStarted) -> None:
         send, kind = self.sink.send, ev.action.kind
         if kind == ActionKind.SHOW:
             # teaching: outline the control and keep it outlined until the user has acted
-            self._cancel_home()
+            self._keep_pose()
             self._taught += 1
             self._showing = True
             place = ev.bounds or (Rect(ev.point.x, ev.point.y, 0, 0) if ev.point is not None else None)
@@ -202,7 +205,7 @@ class OverlayBridge:
             return
         if kind in TO_ITSELF:
             return
-        self._cancel_home()
+        self._keep_pose()
         self._set_pose("normal")
         # (no outline box round the target: the pointer shows it, and on a page still loading the
         # box framed an empty patch, 16 Dec; teaching keeps its outline)
@@ -255,18 +258,10 @@ class OverlayBridge:
             msg["points"] = [[round(pt.x, 1), round(pt.y, 1)] for pt in ev.points]
         self.sink.send(msg)
 
-    def _cancel_home(self) -> None:
-        if self._home_timer is not None:
-            self._home_timer.cancel()
-            self._home_timer = None
-
-    def _go_home_later(self) -> None:
-        self._cancel_home()
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            return
-        self._home_timer = loop.call_later(self.home_after_s, self.sink.send, {"t": "home"})
+    def _keep_pose(self) -> None:
+        if self._stand_up is not None:
+            self._stand_up.cancel()
+            self._stand_up = None
 
 
 class OverlayProcess:

@@ -79,9 +79,11 @@ def colours(dark: bool, *, solid: bool = False, contrast: bool = False) -> dict[
 # ------------------------------------------------------------ sizes (points)
 POINTER = [(5, 3.2), (5, 19.2), (9.3, 15.2), (12.2, 21.4), (15, 20.1), (12.2, 14.1), (18.2, 14.1)]
 TIP = (5.0, 3.2)  # the tip of the pointer on its 24 grid
+SOFT_POINTER = [(5, 3.2), (9.2, 20.2), (12.3, 13.4), (19.4, 11.2)]  # the one on the screen: no tail, round corners
+SOFT_CORNER = 1.5
 REAR_SHIFT = (-3.2, -2.6)  # your pointer, outlined behind TezDive's
 REAR_FROM = 18.0  # the rear outline is drawn only for pointers this tall or taller
-SCREEN_POINTER = 28.0  # TezDive's pointer on the screen (its box, as the boards draw it)
+SCREEN_POINTER = 30.0  # TezDive's pointer on the screen (its box, as the boards draw it)
 
 CAPSULE_H, CAPSULE_ORB, CAPSULE_STOP, CAPSULE_TEXT = 34.0, 26.0, 20.0, 14.0
 CAPSULE_MOST = 560.0  # its greatest width
@@ -92,6 +94,11 @@ WIDTHS = {"answer": 420.0, "question": 400.0, "yes": 380.0, "trouble": 380.0,
 ANSWER_IN_CAPSULE = 48  # an answer this short goes in the capsule, if it fits the room
 ANSWER_LINES = 4
 HISTORY_REST_S = 0.35  # the pointer rests this long on the capsule: the history opens
+
+
+def travel_s(far: float) -> float:
+    """How long the pointer takes for `far` points: unhurried, but never far behind the click."""
+    return min(0.56, 0.34 + far / 6000)
 
 
 # ------------------------------------------------------------ the capsule
