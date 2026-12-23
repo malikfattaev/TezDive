@@ -16,7 +16,7 @@ import objc
 import Quartz
 from PyObjCTools import AppHelper
 
-from ..style import FLOWER, SOFT_S
+from ..style import FLOWER, HEARD_S, SOFT_S
 from .draw import _Button, col, moving, panel
 
 PETALS, REACH, FILLET = 6, 0.58, 0.12
@@ -223,7 +223,8 @@ class Flower:
         if token != self._token or mood == self.mood:
             return
         self.mood = mood
-        with moving(SOFT_S if self.win is not None else 0, gently=True):
+        seconds = HEARD_S if mood == "hearing" else SOFT_S
+        with moving(seconds if self.win is not None else 0, gently=True):
             # the new colour comes up over the old one, which goes only then: never a dark moment
             for name, g in self.glasses.items():
                 g.setOpacity_(1.0 if name in ("idle", mood) else 0.0)

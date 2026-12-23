@@ -70,6 +70,7 @@ from ..core.events import (
     StripClicked,
     TaskStatus,
     Trouble,
+    VoiceActivity,
     VoiceLevel,
 )
 from ..core.types import ActionKind, Rect
@@ -110,7 +111,7 @@ class OverlayBridge:
         self._pose = "normal"
         self._showing = False  # a teaching step is on screen
         self._taught = 0  # teaching steps in this task
-        self._q = bus.subscribe(SpeechPartial, SpeechFinal, ActionStarted, ActionFinished, AgentSaid,
+        self._q = bus.subscribe(VoiceActivity, SpeechPartial, SpeechFinal, ActionStarted, ActionFinished, AgentSaid,
                                 TaskStatus, NeedsConfirmation, LiveState, Drawing, Trouble, VoiceLevel,
                                 Countdown)
 

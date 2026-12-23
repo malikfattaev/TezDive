@@ -18,6 +18,7 @@ from tezdive.core.events import (
     StripClicked,
     TaskStatus,
     Trouble,
+    VoiceActivity,
     VoiceLevel,
 )
 from tezdive.core.types import Action, ActionKind, ActionResult, Point, Rect
@@ -483,16 +484,18 @@ def test_the_flower_is_blue_while_it_hears_and_green_while_it_works():
     moods = lambda: [m["mood"] for m in sink.sent if m["t"] == "mood"]
     bridge.handle(LiveState("listening"))
     assert moods() == []  # grey from the start
-    bridge.handle(SpeechPartial("открой", 1))
-    bridge.handle(SpeechPartial("открой заметки", 1))
-    assert moods() == ["hearing"]
+    bridge.handle(VoiceActivity(True))
+    assert moods() == ["hearing"]  # before any word is known
     bridge.handle(TaskStatus("t1", "running", "открой заметки"))
-    bridge.handle(SpeechFinal("открой заметки", 1))
+    bridge.handle(VoiceActivity(False))
     assert moods() == ["hearing", "working"]
-    bridge.handle(SpeechPartial("и ещё", 2))  # it hears them while it works
-    bridge.handle(SpeechFinal("и ещё", 2))
+    bridge.handle(VoiceActivity(True))  # it hears them while it works
+    bridge.handle(VoiceActivity(False))
     assert moods()[-2:] == ["hearing", "working"]
     bridge.handle(TaskStatus("t1", "done", ""))
+    assert moods()[-1] == "idle"
+    bridge.handle(VoiceActivity(True))
+    bridge.handle(LiveState("off"))  # turned off in the middle of a sentence
     assert moods()[-1] == "idle"
 
 

@@ -25,6 +25,7 @@ from ..core.events import (
     SpeechPartial,
     TaskStatus,
     Trouble,
+    VoiceActivity,
 )
 from ..core.types import ActionKind
 from .wording import choices_in, describe, trouble_for
@@ -47,6 +48,7 @@ class Strip:
         self.on = False
         self._greeted = False
         self.speaking = False
+        self.voice = False  # somebody is speaking now, whether or not a word of it is known yet
         self.confirm: dict[str, Any] | None = None
         self.question: dict[str, Any] | None = None
         self.notice: dict[str, Any] | None = None
@@ -133,7 +135,9 @@ class Strip:
         self._show_held()
 
     def handle(self, ev: Any) -> None:
-        if isinstance(ev, SpeechPartial):
+        if isinstance(ev, VoiceActivity):
+            self.voice = ev.active
+        elif isinstance(ev, SpeechPartial):
             if ev.text.strip():
                 self._heard(final=False)
         elif isinstance(ev, SpeechFinal):
@@ -178,7 +182,7 @@ class Strip:
                 self._cancel(name)
             self.confirm = self.question = self.notice = self._held = self.countdown = None
             self.history = []
-            self.speaking = self.busy = False
+            self.speaking = self.voice = self.busy = False
             self._set_step("")
             if was_on:
                 self._say("off", text="Off. Press ⌃⌥Space when you need me.", hold=1.6)
@@ -257,7 +261,7 @@ class Strip:
     @property
     def mood(self) -> str:
         """The flower's colour. Their voice comes first: it shows that they are heard."""
-        return "hearing" if self.on and self.speaking else "working" if self.busy else "idle"
+        return "hearing" if self.on and self.voice else "working" if self.busy else "idle"
 
     def message(self) -> dict[str, Any]:
         """The strip as one message: everything it shows, so any message can be skipped."""

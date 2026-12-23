@@ -35,6 +35,13 @@ class SpeechFinal(Event):
 
 
 @dataclass
+class VoiceActivity(Event):
+    """Somebody has begun to speak, or has stopped. It comes before any word is recognised."""
+
+    active: bool
+
+
+@dataclass
 class UserTyped(Event):
     text: str  # a typed instruction (the command line)
 

@@ -4,7 +4,7 @@ import itertools
 import pytest
 import synth
 
-from tezdive.core.events import EventBus, SpeechFinal, SpeechPartial, UserInterrupted
+from tezdive.core.events import EventBus, SpeechFinal, SpeechPartial, UserInterrupted, VoiceActivity
 from tezdive.core.interfaces import SpeechSource
 from tezdive.core.types import now_ms
 from tezdive.hear import (
@@ -30,7 +30,7 @@ def drain(q: asyncio.Queue) -> list:
 
 async def run(audio, tx, *, realtime=False, start_ms=0.0, latency=None, vad=None, **cfg):
     bus = EventBus()
-    q = bus.subscribe(SpeechPartial, SpeechFinal, UserInterrupted)
+    q = bus.subscribe(SpeechPartial, SpeechFinal, UserInterrupted, VoiceActivity)
     sp = StreamingSpeech(
         ArraySource(audio, start_ms=start_ms, realtime=realtime),
         tx,
@@ -49,6 +49,10 @@ def finals(evs):
 
 def partials(evs):
     return [e for e in evs if isinstance(e, SpeechPartial)]
+
+
+def voice(evs):
+    return [e.active for e in evs if isinstance(e, VoiceActivity)]
 
 
 def test_is_a_speech_source():
@@ -78,6 +82,26 @@ async def test_single_utterance_partials_then_final():
     stats = sp.utterances[0]
     assert stats.speech_start_ms == pytest.approx(300, abs=60)
     assert stats.endpoint_ms - stats.speech_end_ms == pytest.approx(500, abs=31)
+
+
+async def test_a_voice_is_told_at_once_before_any_word_and_when_it_stops():
+    """23 Dec: the light waited for the first recognised word, up to a second after the voice."""
+    tx = FakeTranscriber({440: TEXT})
+    _, evs = await run(S(400) + synth.tone(1200, 440) + S(900), tx, inline=True)
+    assert voice(evs) == [True, False]
+    assert evs[0] == VoiceActivity(True, at_ms=evs[0].at_ms) and isinstance(evs[-1], SpeechFinal)
+
+
+async def test_a_voice_cut_off_by_turning_it_off_has_stopped():
+    bus = EventBus()
+    q = bus.subscribe(VoiceActivity)
+    sp = StreamingSpeech(ArraySource(S(100) + synth.tone(5000, 440), realtime=True), FakeTranscriber({440: TEXT}), bus)
+    task = asyncio.create_task(sp.run())
+    assert (await asyncio.wait_for(q.get(), 2)).active
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert voice(drain(q)) == [False]
 
 
 async def test_partial_cadence_follows_interval():
@@ -146,7 +170,7 @@ async def test_endpoint_splits_utterances(gap, endpoint, n):
 async def test_short_click_is_ignored():
     tx = FakeTranscriber({440: "x"})
     sp, evs = await run(S(400) + synth.tone(60, 440) + S(900), tx, inline=True, min_speech_ms=150)
-    assert evs == [] and sp.utterances == [] and tx.calls == []
+    assert finals(evs) == partials(evs) == [] and sp.utterances == [] and tx.calls == []
 
 
 async def test_background_noise_alone_produces_nothing():
@@ -182,7 +206,7 @@ async def test_max_utterance_forces_endpoint():
 async def test_empty_transcript_publishes_no_final():
     tx = FakeTranscriber(fn=lambda pcm, final, prompt: "[BLANK_AUDIO]")
     sp, evs = await run(S(300) + synth.tone(800, 440) + S(800), tx, inline=True)
-    assert evs == []
+    assert finals(evs) == partials(evs) == []
     assert sp.utterances[0].text == ""
 
 
@@ -260,10 +284,11 @@ async def test_decodes_never_overlap_and_finals_keep_order():
     _, evs = await run(audio, tx)  # as fast as possible: decodes lag far behind the audio
     assert tx.max_concurrent == 1
     assert [f.text for f in finals(evs)] == ["first one", "second one", "third one"]
-    ids = [e.utterance_id for e in evs]
-    assert ids == sorted(ids)  # no event of N+1 before N's final
+    words = [e for e in evs if not isinstance(e, VoiceActivity)]
+    ids = [e.utterance_id for e in words]
+    assert ids == sorted(ids)  # no word of N+1 before N's final
     seen_final = set()
-    for e in evs:
+    for e in words:
         if isinstance(e, SpeechFinal):
             seen_final.add(e.utterance_id)
         else:

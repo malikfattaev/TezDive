@@ -4,6 +4,7 @@
     await speech.run()      # publishes SpeechPartial / SpeechFinal until cancelled
 
 Per utterance:
+  * VoiceActivity(True) at the onset, before any word is known; VoiceActivity(False) at the end.
   * Onset: the VAD switches on; `preroll_ms` of audio from before the onset is kept so
     the first phoneme isn't clipped. An utterance only counts once it has
     `min_speech_ms` of voiced audio (filters clicks and coughs).
@@ -41,7 +42,7 @@ import asyncio
 import contextlib
 from dataclasses import dataclass, field
 
-from ..core.events import EventBus, SpeechFinal, SpeechPartial, UserInterrupted
+from ..core.events import EventBus, SpeechFinal, SpeechPartial, UserInterrupted, VoiceActivity
 from ..core.interfaces import LatencyRecorder, SpeechSource
 from ..core.types import now_ms
 from .audio import AudioFrame, AudioSource, rms_dbfs
@@ -172,6 +173,8 @@ class StreamingSpeech(SpeechSource):
                     await aclose()
             await self.flush()
         finally:
+            if self._utt is not None:  # cut off in the middle of it
+                self.bus.publish(VoiceActivity(False))
             for t in list(self._jobs):
                 t.cancel()
             if self._jobs:
@@ -199,6 +202,7 @@ class StreamingSpeech(SpeechSource):
             utt.prev_final = self._prev_final
             self._preroll = []
             self._mark_voiced(utt, frame)
+            self.bus.publish(VoiceActivity(True))
         else:
             utt.frames.append(frame)
             utt.energies.append(rms_dbfs(frame.pcm))
@@ -342,6 +346,7 @@ class StreamingSpeech(SpeechSource):
     async def _endpoint(self, utt: _Utterance, at_ms: float) -> None:
         utt.ended = True
         self._utt = None
+        self.bus.publish(VoiceActivity(False))
         self._preroll = []
         # the VAD is not reset: its noise floor stays valid across utterances
         utt.stats.endpoint_ms = at_ms
