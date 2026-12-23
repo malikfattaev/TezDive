@@ -84,3 +84,7 @@ yes.onclick = () => { sure.close(); chosen.row.remove(); say(chosen.name === "С
 
 def page(task: str) -> str:
     return _HEAD.format(task=task) + PAGES[task] + "</body></html>"
+
+
+def heading(task: str) -> str:
+    return PAGES[task].split("<h1>", 1)[1].split("</h1>", 1)[0]

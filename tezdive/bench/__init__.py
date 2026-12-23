@@ -24,15 +24,33 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..core.types import Action, ActionKind, now_ms
+from ..core.types import SOUND, Action, ActionKind, ActionResult, AXSnapshot, now_ms
 from ..safety.guard import GuardedPlatform
-from .pages import MARK, PAGES, page
+from .pages import MARK, PAGES, heading, page
 
 log = logging.getLogger(__name__)
 
 RESULTS = Path.home() / "Library/Application Support/TezDive/bench"
 TASK_TIMEOUT_S = 90.0
 _LOADS_S = 10.0  # a page or a window of the check comes up within this
+
+
+class OwnWindowsOnly(GuardedPlatform):
+    """Nothing is clicked, typed or closed outside the check's own windows: a page that had not come up
+    yet once sent the planner looking for it in the user's other programs (24 Dec)."""
+
+    def __init__(self, inner: Any, *titles: str) -> None:
+        super().__init__(inner)
+        self._titles = titles
+
+    async def perform(self, action: Action, snapshot: AXSnapshot | None = None) -> ActionResult:
+        if action.kind != ActionKind.OPEN and action.kind not in SOUND:
+            front = (await self._inner.read_tree(1)).window
+            others = action.kind in (ActionKind.QUIT, ActionKind.WINDOW)
+            if others or not any(title in front for title in self._titles):
+                t = now_ms()
+                return ActionResult(False, action.id, "BLOCKED: the check works in its own windows only", None, t, t)
+        return await super().perform(action, snapshot)
 
 
 @dataclass
@@ -58,6 +76,15 @@ class Place:
             if now_ms() > end:
                 return False
             await asyncio.sleep(0.2)
+        return True
+
+    async def drawn(self, text: str) -> bool:
+        """The page itself is there, not only its title."""
+        end = now_ms() + _LOADS_S * 1000
+        while not any(el.name == text for el in (await self.platform.read_tree()).elements.values()):
+            if now_ms() > end:
+                return False
+            await asyncio.sleep(0.1)
         return True
 
     async def close_front(self, text: str) -> None:
@@ -183,7 +210,7 @@ async def _one(agent: Any, task: TaskCheck, place: Place, spend: str | None) -> 
     if task.page:
         (place.folder / f"{task.name}.html").write_text(page(task.name), "utf-8")
         await place.open(str(place.folder / f"{task.name}.html"))
-        if not await place.shows(mark):  # the check's own trouble: nothing is asked of the planner
+        if not (await place.shows(mark) and await place.drawn(heading(task.name))):  # the check's own trouble: nothing is asked of the planner
             return Result(task.name, False, "not_started", 0.0, 0, 0.0)
     elif task.before is not None:
         await task.before(place)
@@ -219,8 +246,8 @@ async def run(agent: Any, *, spend: str | None = None, tasks: list[TaskCheck] | 
     """Do every task with `agent` and return how it went. `spend`: the file that counts what the model costs."""
     report = Report(time.strftime("%Y-%m-%d %H:%M:%S"))
     folder = Path(tempfile.mkdtemp(prefix="tezdive-check-"))
-    real, agent.platform = agent.platform, GuardedPlatform(agent.platform)
-    place = Place(folder, agent.platform)
+    real, agent.platform = agent.platform, OwnWindowsOnly(agent.platform, f"{MARK}:", folder.name, "note.txt")
+    place = Place(folder, GuardedPlatform(real))
     try:
         for task in tasks or TASKS:
             if task.page and task.name not in PAGES:

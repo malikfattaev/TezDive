@@ -4,9 +4,10 @@ import asyncio
 import json
 
 from tezdive.agent import Agent
-from tezdive.bench import PAGES, TASKS, TaskCheck, run
-from tezdive.bench.pages import page
+from tezdive.bench import PAGES, TASKS, OwnWindowsOnly, TaskCheck, run
+from tezdive.bench.pages import heading, page
 from tezdive.core.events import EventBus
+from tezdive.core.types import Action, ActionKind, Point, Target, UIElement
 from tezdive.decide.planners.fake import FakePlanner
 from tezdive.decide.router import RuleRouter
 from tezdive.platforms.fake import FakePlatform
@@ -15,6 +16,7 @@ from tezdive.safety.guard import GuardedPlatform
 
 async def test_each_task_is_judged_by_what_came_of_it(tmp_path):
     plat = FakePlatform()
+    plat.window = "TZB:saved:wait"
     agent = Agent(plat, FakePlanner(['click #e3\ndone', "done", 'done "Стоит 1 490 рублей"', "done"]),
                   router=RuleRouter(platform_name="fake"), bus=EventBus())
     seen, tidied = [], []
@@ -55,11 +57,15 @@ class Tabs(FakePlatform):
 
     def __init__(self):
         super().__init__()
-        self.tabs = []
+        self.tabs, self.asked = [], 0
 
     async def read_tree(self, max_elements=400):
         snap = await super().read_tree(max_elements)
         snap.window = self.tabs[-1] if self.tabs else ""
+        if self.tabs:  # the page comes a moment after its title
+            self.asked += 1
+            if self.asked > 3:
+                snap.elements["h1"] = UIElement("h1", "text", heading(self.tabs[-1].split(":")[1]))
         return snap
 
     async def perform(self, action, snapshot=None):
@@ -86,3 +92,13 @@ async def test_nothing_is_asked_when_the_page_did_not_open(tmp_path, monkeypatch
     report = await run(agent, tasks=[t for t in TASKS if t.name == "pr"], results=tmp_path)
     assert report.results[0].state == "not_started" and planner.calls == []
     await agent.close()
+
+
+async def test_the_check_touches_no_window_but_its_own():
+    click, wait = Action(ActionKind.CLICK, target=Target(point=Point(5, 5))), Action(ActionKind.KEY, text="a")
+    for window, ok in (("TZB:pr:wait", True), ("My notes", False)):
+        plat = FakePlatform()
+        plat.window = window
+        own = OwnWindowsOnly(plat, "TZB:")
+        assert [(await own.perform(a)).ok for a in (click, wait)] == [ok, ok] and len(plat.performed) == 2 * ok
+        assert not (await own.perform(Action(ActionKind.QUIT, text="Notes"))).ok
