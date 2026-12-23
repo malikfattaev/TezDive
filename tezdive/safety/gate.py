@@ -56,6 +56,8 @@ from .rules import DEFAULT_TABLE, SafetyTable, normalize
 _ORDER = {Risk.SAFE: 0, Risk.NORMAL: 1, Risk.CONFIRM: 2, Risk.BLOCKED: 3}
 _SAFE_KINDS = {ActionKind.SCROLL, ActionKind.MOVE, ActionKind.WAIT, ActionKind.SAY,
                ActionKind.ASK, ActionKind.DONE}
+# Shortcuts that open an address or search box: Enter there goes somewhere, it does not send.
+_BOX_KEYS = ("cmd+l", "cmd+t", "cmd+f", "cmd+k", "cmd+space", "cmd+shift+g", "cmd+shift+p", "cmd+p", "ctrl+l", "ctrl+f")
 _CLICK_KINDS = {ActionKind.CLICK, ActionKind.DOUBLE_CLICK, ActionKind.POINT}
 # What the user can turn the question off for, and the categories of rules.py it covers
 _ASKED_AS = {"send": "send", "submit": "send", "post": "send", "delete": "delete", "trash": "delete", "erase": "delete",
@@ -132,6 +134,8 @@ class RuleSafetyGate(SafetyGate):
         self._sent_to: dict[str, str] = {}  # a draft's Subject field id -> who its To field said
         # Kinds of risky actions the user does not want to be asked about: "send", "delete", "pay".
         self.not_asked = {w.strip() for w in os.environ.get("TEZDIVE_DONT_ASK", "").split(",") if w.strip()}
+        self._typed = ""  # what was typed since the last click: Enter now may send it
+        self._box = False  # it went into a box a shortcut opened: an address, a search
         self.table = table
         self.last_outcome = ""  # approved | timeout_proceed | timeout_denied | cancelled | stopped | interrupted
         self._lock = asyncio.Lock()
@@ -145,10 +149,19 @@ class RuleSafetyGate(SafetyGate):
         risk, reason = self._classify(action, snapshot)
         if risk == Risk.CONFIRM and _ASKED_AS.get(category(reason), "") in self.not_asked:
             risk = Risk.NORMAL  # the user said once that this needs no question
+        self._note_typing(action)
         self._judged = snapshot
         if snapshot is not None:
             self._note_recipients(snapshot)
         return SafetyDecision(risk=risk, reason=reason, preview=self.preview(action, snapshot))
+
+    def _note_typing(self, action: Action) -> None:
+        if action.kind == ActionKind.TYPE:
+            self._typed = action.text
+        elif action.kind == ActionKind.KEY and action.text.lower().replace(" ", "") in _BOX_KEYS:
+            self._typed, self._box = "", True
+        elif action.kind in _CLICK_KINDS or action.kind in (ActionKind.OPEN, ActionKind.WINDOW):
+            self._typed, self._box = "", False
 
     def _note_recipients(self, snap: AXSnapshot) -> None:
         """Who each draft goes to, while its To field can be read: Gmail folds the field away once
@@ -306,6 +319,36 @@ class RuleSafetyGate(SafetyGate):
         ps = self.table.phrases("message_field_words")
         return any(ps.find(t) for t in texts)
 
+    def _enter_sends(self, el: UIElement | None, snap: AXSnapshot | None, text: str) -> bool:
+        """Enter after typing `text` sends it to somebody, as far as can be told in a program nobody
+        has described: the field is not a search, an address, a password, a terminal or a document,
+        and the text reads like a message, or the field lies at the bottom of the window as chat
+        boxes do. (23 Dec: a box named "Ask me anything", and one not in the snapshot yet, were sent
+        without the yes.)"""
+        if self._is_message_field(el, snap):
+            return not self._is_mail_body(el, snap)
+        if not text.strip() or self._is_terminal(el, snap):
+            return False
+        message = len(text.split()) >= 4
+        if el is None or normalize(el.role) in ("group", "window", "other"):  # not known where it went
+            return message and not self._box
+        if not self._is_editable(el) or self._is_secure_field(el) or normalize(el.role) == "searchfield":
+            return False
+        if any(self.table.phrases(kind).find(t) for t in self._field_texts(el)
+               for kind in ("search_field_words", "address_field_words", "document_field_words")):
+            return False
+        if self._is_mail_body(el, snap) or el.bounds is not None and el.bounds.h >= 200:
+            return False
+        return message or self._at_the_bottom(el, snap)
+
+    @staticmethod
+    def _at_the_bottom(el: UIElement, snap: AXSnapshot | None) -> bool:
+        boxes = [e.bounds for e in snap.elements.values() if e.bounds is not None] if snap is not None else []
+        if el.bounds is None or el.bounds.w < 200 or len(boxes) < 2:
+            return False
+        top, bottom = min(b.y for b in boxes), max(b.y + b.h for b in boxes)
+        return bottom - top > 300 and el.bounds.y + el.bounds.h / 2 > top + 0.75 * (bottom - top)
+
     @staticmethod
     def _multiline(el: UIElement) -> bool:
         """It holds several lines: a text area (Gmail's body is one in Chrome), a document, or a
@@ -389,8 +432,7 @@ class RuleSafetyGate(SafetyGate):
             result = _max(result, r)
         if el is not None and self._is_secure_field(el):
             result = _max(result, (Risk.CONFIRM, f"typing into secure field '{_quote(el.name)}'"))
-        if action.text.endswith(("\n", "\r")) and self._is_message_field(el, snap) \
-                and not self._is_mail_body(el, snap):
+        if action.text.endswith(("\n", "\r")) and self._enter_sends(el, snap, action.text):
             result = _max(result, (Risk.CONFIRM, "send: typed text ends with Enter in a message field"))
         return result
 
@@ -416,7 +458,7 @@ class RuleSafetyGate(SafetyGate):
                 if el is not None and not self._is_editable(el):
                     hit = (rule.risk, f"{rule.category}: key {cs} with {el.role} focused")
             elif rule.when == "message_focus":
-                if self._is_message_field(el, snap) and not (cs == "enter" and self._is_mail_body(el, snap)):
+                if self._enter_sends(el, snap, self._typed) if cs == "enter" else self._is_message_field(el, snap):
                     hit = (rule.risk, f"{rule.category}: key {cs} in a message field")
             elif rule.when == "control_focus" and el is not None and (r := self._control_risk(el)):
                 hit = (r[0], f"key {cs} activates {r[1]}")

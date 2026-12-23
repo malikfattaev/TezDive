@@ -139,6 +139,9 @@ class SafetyTable:
     entropy_risk: Risk = Risk.CONFIRM
     # words that mark a field as search (Enter there never sends)
     search_field_words: tuple[str, ...] = ()
+    # names of fields where Enter goes to an address, or stays in the document
+    address_field_words: tuple[str, ...] = ()
+    document_field_words: tuple[str, ...] = ()
     # names of an email's body: Enter there starts a new line, it does not send
     mail_body_words: tuple[str, ...] = ()
     # names of an email's subject line (a multi-line field below one is the email's body)
@@ -325,7 +328,8 @@ MESSAGE_FIELD_WORDS = (
     "text message", "what's happening", "nachricht", "antworten", "antwort", "kommentar",
     "répondre", "réponse", "commentaire", "mensaje", "responder", "comentario", "mensagem",
     "messaggio", "rispondi", "commento", "bericht", "beantwoorden", "reactie", "сообщение",
-    "ответить", "комментарий", "メッセージ", "返信", "コメント", "消息", "回复", "评论",
+    "ответить", "ответ", "комментарий", "напишите", "написать", "спросите", "задайте вопрос", "ask anything",
+    "ask me anything", "ask a question", "prompt", "メッセージ", "返信", "コメント", "消息", "回复", "评论",
     "메시지", "답장", "댓글", "संदेश", "जवाब",
 )
 
@@ -342,7 +346,14 @@ SUBJECT_FIELD_WORDS = (
 
 SEARCH_FIELD_WORDS = (
     "search", "find", "filter", "jump to", "go to", "suche", "suchen", "rechercher",
-    "buscar", "pesquisar", "cerca", "zoeken", "поиск", "検索", "搜索", "검색", "खोजें",
+    "buscar", "pesquisar", "cerca", "zoeken", "поиск", "найти", "искать", "запрос", "検索", "搜索", "검색", "खोजें",
+)
+
+ADDRESS_FIELD_WORDS = ("address", "url", "location", "адрес", "адресная строка", "url-адрес")
+
+DOCUMENT_FIELD_WORDS = (
+    "document", "document content", "editor", "cell", "formula", "formula bar", "документ",
+    "содержимое документа", "редактор", "ячейка", "формула", "строка формул",
 )
 
 SECURE_FIELD_WORDS = (
@@ -440,6 +451,8 @@ DEFAULT_TABLE = SafetyTable(
     message_field_words=MESSAGE_FIELD_WORDS,
     secure_field_words=SECURE_FIELD_WORDS,
     search_field_words=SEARCH_FIELD_WORDS,
+    address_field_words=ADDRESS_FIELD_WORDS,
+    document_field_words=DOCUMENT_FIELD_WORDS,
     mail_body_words=MAIL_BODY_WORDS,
     subject_field_words=SUBJECT_FIELD_WORDS,
     shell_patterns=SHELL_PATTERNS,

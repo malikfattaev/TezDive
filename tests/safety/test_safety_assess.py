@@ -430,3 +430,47 @@ def test_assess_is_fast(gate):
             gate.assess(a, s)
     per_call_ms = (time.perf_counter() - t) * 1000 / 1000
     assert per_call_ms < 2.0
+
+
+# ---------------------------------------------------------------- Enter in a program nobody has described
+
+
+def typed_then_enter(text, screen, *before):
+    gate = RuleSafetyGate()
+    for line in (*before, f'type "{text}"'):
+        gate.assess(parse_line(line), screen)
+    return gate.assess(parse_line("key enter"), screen).risk
+
+
+def chat_box(name, y=947.0, h=27.0, role="textfield", focused=True):
+    top = UIElement("e1", "text", "Проекты", bounds=Rect(0, 40, 300, 20))
+    return snap("Новая программа", top, UIElement("e2", role, name, bounds=Rect(631, y, 754, h), focused=focused))
+
+
+LONG = "почини вот этот баг и открой пиар"
+
+
+@pytest.mark.parametrize("text, screen", [
+    (LONG, chat_box("Ask me anything")), (LONG, chat_box("", focused=False)), (LONG, None), (LONG, chat_box("", y=400)),
+    ("да", chat_box("")), ("привет", chat_box("Напишите что-нибудь", y=300)),
+])
+def test_enter_after_a_message_waits_for_the_yes_in_any_program(text, screen):
+    assert typed_then_enter(text, screen) == C
+
+
+@pytest.mark.parametrize("screen, before", [
+    (chat_box("Поиск"), ()), (chat_box("Найти", y=300), ()), (chat_box("Адресная строка", y=60), ()),
+    (chat_box("Введите запрос или URL", y=60), ()), (chat_box("", y=100, h=700), ()), (chat_box("Содержимое документа"), ()),
+    (None, ("key cmd+l",)), (None, ("key cmd+space",)),
+])
+def test_enter_in_a_search_an_address_or_a_document_does_not_ask(screen, before):
+    assert typed_then_enter("погода в ташкенте на завтра", screen, *before) == N
+
+
+def test_enter_with_nothing_typed_or_after_a_click_elsewhere_does_not_ask():
+    screen = chat_box("", y=400)
+    assert RuleSafetyGate().assess(parse_line("key enter"), screen).risk == N
+    gate = RuleSafetyGate()
+    for line in (f'type "{LONG}"', "click #e1"):
+        gate.assess(parse_line(line), screen)
+    assert gate.assess(parse_line("key enter"), screen).risk == N
