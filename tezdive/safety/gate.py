@@ -39,6 +39,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import os
 import re
 from collections import Counter
 from typing import Any
@@ -48,7 +49,7 @@ from ..core.interfaces import SafetyDecision, SafetyGate
 from ..core.keys import KeyCombo, parse_combo
 from ..core.types import Action, ActionKind, AXSnapshot, Point, Risk, Target, UIElement, now_ms
 from .answer import Question, verbs_for
-from .card import card_for, recipients
+from .card import card_for, category, recipients
 from .countdown import needs_a_yes, voiceover_on, what
 from .rules import DEFAULT_TABLE, SafetyTable, normalize
 
@@ -56,6 +57,9 @@ _ORDER = {Risk.SAFE: 0, Risk.NORMAL: 1, Risk.CONFIRM: 2, Risk.BLOCKED: 3}
 _SAFE_KINDS = {ActionKind.SCROLL, ActionKind.MOVE, ActionKind.WAIT, ActionKind.SAY,
                ActionKind.ASK, ActionKind.DONE}
 _CLICK_KINDS = {ActionKind.CLICK, ActionKind.DOUBLE_CLICK, ActionKind.POINT}
+# What the user can turn the question off for, and the categories of rules.py it covers
+_ASKED_AS = {"send": "send", "submit": "send", "post": "send", "delete": "delete", "trash": "delete", "erase": "delete",
+             "discard": "delete", "uninstall": "delete", "purchase": "pay", "transfer": "pay", "confirm_payment": "pay"}
 _TOKEN = re.compile(r"[A-Za-z0-9+/=_\-]+")
 
 
@@ -126,6 +130,8 @@ class RuleSafetyGate(SafetyGate):
         self.question: Question | None = None  # what has been said about it
         self._judged: AXSnapshot | None = None  # the window the last action was judged against
         self._sent_to: dict[str, str] = {}  # a draft's Subject field id -> who its To field said
+        # Kinds of risky actions the user does not want to be asked about: "send", "delete", "pay".
+        self.not_asked = {w.strip() for w in os.environ.get("TEZDIVE_DONT_ASK", "").split(",") if w.strip()}
         self.table = table
         self.last_outcome = ""  # approved | timeout_proceed | timeout_denied | cancelled | stopped | interrupted
         self._lock = asyncio.Lock()
@@ -137,6 +143,8 @@ class RuleSafetyGate(SafetyGate):
 
     def assess(self, action: Action, snapshot: AXSnapshot | None) -> SafetyDecision:
         risk, reason = self._classify(action, snapshot)
+        if risk == Risk.CONFIRM and _ASKED_AS.get(category(reason), "") in self.not_asked:
+            risk = Risk.NORMAL  # the user said once that this needs no question
         self._judged = snapshot
         if snapshot is not None:
             self._note_recipients(snapshot)
