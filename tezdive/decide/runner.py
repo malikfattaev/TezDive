@@ -678,6 +678,7 @@ class TaskRunner:
         self._steer_notes: list[str] = []
         self._later_notes: list[str] = []  # additions that wait for the current answer to finish
         self._asked: list[str] = []  # everything the user has said during this task, in order
+        self._did: list[Action] = []  # what was done in it, with success
         self._first_look = True
         self._teaching = False  # show / draw / faces / canvas was used: their own input is expected
         self._stop_state, self._stop_message = "stopped", "stopped by user"
@@ -982,6 +983,8 @@ class TaskRunner:
         with self._spans.span(aid, "observation"):
             snap = await self._read()
         t0 = now_ms()
+        if (apps := getattr(self.router, "apps", None)) is not None and (name := self.router.open_name(instruction)):
+            apps.learned.asked(name)
         rr = self.router.route(instruction, snap)
         self._mark("router", now_ms() - t0, rule=rr.rule, handled=bool(rr.actions))
         if not rr.actions:
@@ -1424,6 +1427,8 @@ class TaskRunner:
         result.action_id = result.action_id or aid
         self._publish(ActionFinished(action, result))
         self.steps += 1
+        if result.ok:
+            self._did.append(action)
         if result.ok and k in SOUND:
             return _Exec(True, f"ok: {line}")  # nothing on the screen to wait for
         self._unchecked = self._unchecked or k in _BY_HAND
@@ -2133,10 +2138,20 @@ class TaskRunner:
     def _finish(self, state: str, message: str) -> TaskOutcome:
         if state == "needs_input" and self._unsaid:
             self._publish(AgentSaid(self._unsaid, self.task_id, is_question=True))
+        if state == "done" and not message:
+            self._learn_name()
         out = TaskOutcome(self.task_id, state, message, self.steps, self.started_ms, now_ms())
         self._publish(TaskStatus(self.task_id, state, message))
         self.outcome = out
         return out
+
+    def _learn_name(self) -> None:
+        """They asked to open something by a name the rules did not know, and opening one thing was all
+        it took: keep the pair, so that the rules open it at once from now on."""
+        apps = getattr(self.router, "apps", None)
+        name = self.router.open_name(self._asked[0]) if apps is not None and len(self._asked) == 1 else None
+        if name and len(self._did) == 1 and self._did[0].kind == ActionKind.OPEN and apps.find(name) is None:
+            apps.learned.learn(name, self._did[0].text)
 
     async def _watch_bus(self) -> None:
         assert self._bus_q is not None

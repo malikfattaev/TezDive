@@ -4,6 +4,7 @@ import time
 import pytest
 
 from tezdive.core.protocol import parse_line
+from tezdive.core.russian import AppNames
 from tezdive.core.types import ActionKind, AXSnapshot, Rect, UIElement
 from tezdive.decide.router import RuleRouter, natural_combo, parse_amount
 from tezdive.platforms.fake import demo_elements
@@ -20,6 +21,7 @@ def snap() -> AXSnapshot:
 
 
 MAC = RuleRouter("macos")
+MAC.apps = AppNames(["Settings", "System Settings"])  # installed: a common word is a program only then
 LINUX = RuleRouter("linux")
 
 
@@ -295,21 +297,20 @@ def test_requests_with_conditions_still_go_to_the_planner():
         ("visit github.com", "github.com"),
     ],
 )
-def test_well_known_sites_open_without_a_model(said, url):
-    assert [a.text for a in MAC.route(said, None).actions] == [url], said
+def test_a_site_they_have_opened_before_opens_without_a_model(said, url):
+    taught = RuleRouter("macos")  # no site is written into the code: the planner opened each once
+    for name, opened in (("youtube", "https://www.youtube.com"), ("gmail", "https://mail.google.com"),
+                         ("wikipedia", "https://www.wikipedia.org")):
+        taught.apps.learned.learn(name, opened)
+    assert [a.text for a in taught.route(said, None).actions] == [url], said
+    if "." not in said:
+        assert [a.text for a in MAC.route(said, None).actions] != [url]  # and not before that
 
 
 def test_site_routing_leaves_apps_and_vague_places_alone():
     assert [a.text for a in MAC.route("open Slack", None).actions] == ["Slack"]
     assert MAC.route("go to the settings page", None).actions == []
     assert MAC.route("go on YouTube and play some music", None).actions == []
-
-
-def test_open_a_site_in_a_named_browser():
-    r = MAC.route("Open Gmail, on Chrome", None)
-    assert [a.text for a in r.actions] == ["Google Chrome", "https://mail.google.com"] and r.rule == "open_in_browser"
-    assert [a.text for a in MAC.route("open youtube in Safari", None).actions] == ["Safari", "https://www.youtube.com"]
-    assert MAC.route("open the report on Chrome", None).actions == []  # not a site: the planner's job
 
 
 def test_moves_in_reads_only_directions():

@@ -13,7 +13,7 @@ async def test_live_mode_waits_for_the_yes_unless_told_otherwise(monkeypatch):
     monkeypatch.setattr("tezdive.hear.models.ready", lambda: True)
     monkeypatch.setattr("tezdive.hear.transcribe.GigaamTranscriber.warm", lambda self: None)
     monkeypatch.setattr("tezdive.hear.vad.SileroVad.warm", lambda self: None)
-    monkeypatch.setattr(run, "app_names", lambda n=0: [])
+    monkeypatch.setattr(run, "app_names", lambda: ([], {}))
     for env, mode in (("", "approve"), ("countdown", "countdown")):
         if env:
             monkeypatch.setenv("TEZDIVE_CONFIRM_MODE", env)

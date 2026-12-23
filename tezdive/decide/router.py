@@ -97,25 +97,6 @@ _OPEN = re.compile(
     r"(?:the\s+)?(?P<name>.+?)(?:\s+(?:app|application|window))?$",
     re.IGNORECASE,
 )
-# Websites people name as if they were apps. "open YouTube" used to try an app called YouTube,
-# fail, and fall back to the planner (3.5 s in a real session instead of 0.3 s).
-_SITES = {
-    "youtube": "https://www.youtube.com", "gmail": "https://mail.google.com", "google": "https://www.google.com",
-    "wikipedia": "https://www.wikipedia.org", "github": "https://github.com", "linkedin": "https://www.linkedin.com",
-    "twitter": "https://x.com", "netflix": "https://www.netflix.com", "instagram": "https://www.instagram.com",
-    "facebook": "https://www.facebook.com", "reddit": "https://www.reddit.com", "chatgpt": "https://chatgpt.com",
-    "claude": "https://claude.ai", "google drive": "https://drive.google.com", "google docs": "https://docs.google.com",
-    "google sheets": "https://sheets.google.com", "google calendar": "https://calendar.google.com",
-    "google maps": "https://maps.google.com", "hacker news": "https://news.ycombinator.com",
-    "stack overflow": "https://stackoverflow.com", "whatsapp web": "https://web.whatsapp.com",
-}
-_BROWSER_NAMES = {
-    "chrome": "Google Chrome", "google chrome": "Google Chrome", "safari": "Safari", "arc": "Arc",
-    "firefox": "Firefox", "edge": "Microsoft Edge", "brave": "Brave Browser",
-}
-_IN_BROWSER = re.compile(
-    r"^(?P<what>.+?),?\s+(?:on|in|using|with)\s+(?:the\s+)?(?P<browser>google\s+chrome|chrome|safari|arc|firefox|edge|brave)"
-    r"(?:\s+browser)?$", re.IGNORECASE)
 _SITE_TAIL = re.compile(r"\s+(?:again|please|now|home\s*page|homepage|website|site|web\s*site|\.com|dot\s+com)$",
                         re.IGNORECASE)
 _URL = re.compile(
@@ -130,20 +111,6 @@ _NOT_APP_WORDS = {
     "for", "to", "of", "dark", "light", "fullscreen", "full", "screen", "line", "section",
     "menu", "dialog", "sidebar", "panel", "item",
 }
-# Settings / Mail are real app names; allow them when they are the whole name.
-_MULTI_APP_OK = {"system settings", "system preferences", "activity monitor", "app store",
-                 "google chrome", "visual studio code", "microsoft word", "microsoft excel",
-                 "microsoft outlook", "microsoft teams", "file explorer", "task manager"}
-_SOLO_APP_OK = {"settings", "mail", "messages", "notes", "calendar", "reminders", "photos",
-                "music", "maps", "terminal", "finder", "safari", "preview", "files"}
-_OWN_APPS = {"mail", "messages", "notes", "calendar", "reminders", "photos"}
-
-
-def names_known_to_rules() -> set[str]:
-    """Apps and sites that can be opened on hearing the name, without checking that they exist."""
-    return {*_SITES, *_BROWSER_NAMES, *(b.lower() for b in _BROWSER_NAMES.values()), *_SOLO_APP_OK, *_MULTI_APP_OK}
-
-
 # ---- the computer's sound
 _VOLUME = re.compile(r"^(?:set|turn|put)\s+(?:the\s+)?(?:volume|sound)\s+(?:to\s+(?P<to>\d{1,3})%?|"
                      r"(?P<way>up|down)(?:\s+(?:by\s+(?P<by>\d{1,3})%?|(?P<much>a\s+bit|a\s+little|a\s+lot)))?)$", re.IGNORECASE)
@@ -374,6 +341,13 @@ class RuleRouter(IntentRouter):
             a.raw = format_action(a)  # what a planner would have written, for logs/transcripts
         return res
 
+    def open_name(self, utterance: str) -> str | None:
+        """What a bare request to open something names, in either language ("открой ютуб": "ютуб")."""
+        if russian.is_russian(utterance):
+            return russian.open_name(utterance)
+        m = _OPEN.match(self._clean(utterance))
+        return m.group("name").strip().strip('"“”') if m else None
+
     def _route_russian(self, utterance: str, snapshot: AXSnapshot | None) -> RouteResult:
         """Each Russian command as the English one it means; all of them must be known."""
         nothing = RouteResult([], 0.0, "")
@@ -539,7 +513,7 @@ class RuleRouter(IntentRouter):
             return None
         there = [w.app.strip("\u200e ") for w in snap.windows] if snap is not None else []
         said = m.group("name").strip()
-        meant = {said.casefold(), (russian.AppNames(there).find(said) or "").casefold()}
+        meant = {said.casefold(), (russian.AppNames(there, self.apps.learned).find(said) or "").casefold()}
         name = next((a for a in there if a.casefold() in meant), None)
         return RouteResult([Action(ActionKind.QUIT, text=name, raw=f'quit "{name}"')], 1.0, "quit") if name else None
 
@@ -549,29 +523,19 @@ class RuleRouter(IntentRouter):
             return None
         verb = _norm_space(m.group("verb").lower())
         name = m.group("name").strip().strip('"“”')
-        # "open Gmail on Chrome": bring that browser forward, then the page opens in it
-        b = _IN_BROWSER.match(name)
-        if b and verb != "switch to":
-            inner = self._open(f"open {b.group('what')}", snap)
-            browser = _BROWSER_NAMES[_norm_space(b.group("browser").lower())]
-            if inner is not None and inner.actions and inner.rule in ("open_site", "open_url"):
-                first = Action(ActionKind.OPEN, text=browser, raw=f'open "{browser}"')
-                return RouteResult([first, *inner.actions], 0.95, "open_in_browser")
         if _URL.match(name) and verb not in {"switch to"}:
             return RouteResult([Action(ActionKind.OPEN, text=name, raw=f'open "{name}"')], 0.95, "open_url")
         site = name.lower()
         while (cut := _SITE_TAIL.sub("", site)) != site:
             site = cut
         site = re.sub(r"^my\s+", "", site).strip()
-        if site in _SITES and verb != "switch to":
-            url = _SITES[site]
-            return RouteResult([Action(ActionKind.OPEN, text=url, raw=f'open "{url}"')], 0.95, "open_site")
-        if name.lower() in _BROWSER_NAMES and verb == "start":
-            verb = "open"  # (but "start music" may mean play some)
-        if re.sub(r"^my\s+", "", name.lower()) in _OWN_APPS:
-            name = re.sub(r"^my\s+", "", name, flags=re.IGNORECASE)  # "open my notes"
+        if (learned := self.apps.learned.find(site)) and verb != "switch to":
+            # what they call a site or a program, as the planner once opened it for them
+            return RouteResult([Action(ActionKind.OPEN, text=learned, raw=f'open "{learned}"')], 0.95, "open_learned")
         if verb not in {"open", "launch", "switch to", "bring up"}:
             return RouteResult([], 0.0, "")  # "go to the settings page" -> planner
+        if installed := self.apps.find(re.sub(r"^my\s+", "", name, flags=re.IGNORECASE)):  # "open my notes"
+            return RouteResult([Action(ActionKind.OPEN, text=installed, raw=f'open "{installed}"')], 1.0, "open")
         if self.known_apps is not None:
             app = self.known_apps.get(name.lower())
             if app is None:
@@ -580,10 +544,8 @@ class RuleRouter(IntentRouter):
         words = name.lower().split()
         if not _APP_NAME.match(name) or len(words) > 3:
             return RouteResult([], 0.0, "")
-        if (len(words) == 1 and words[0] in _SOLO_APP_OK) or " ".join(words) in _MULTI_APP_OK:
-            pass
-        elif any(w in _NOT_APP_WORDS for w in words):
-            return RouteResult([], 0.0, "")
+        if any(w in _NOT_APP_WORDS for w in words):
+            return RouteResult([], 0.0, "")  # ("open settings" is a program only where one is installed)
         app = name if any(c.isupper() for c in name) else name.title()
         return RouteResult([Action(ActionKind.OPEN, text=app, raw=f'open "{app}"')], 0.9, "open")
 

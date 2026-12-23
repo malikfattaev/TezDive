@@ -309,7 +309,9 @@ def test_only_commands_that_just_open_things_may_run_before_the_words_settle():
 
     c, agent, _gate, _said = make()
     agent.router = RuleRouter("macos")
-    assert c.opens_something("Open Gmail on Chrome") and c.opens_something("open Notes")
+    assert not c.opens_something("open Gmail")  # no site is known until they have opened it once
+    agent.router.apps.learned.learn("gmail", "https://mail.google.com")
+    assert c.opens_something("open Gmail")
     assert not c.opens_something("open Slack") and not c.opens_something("open the door")  # not known to exist
     c = Conductor(agent, c.bus, apps=["Slack"])
     assert c.opens_something("open Slack")
@@ -372,3 +374,13 @@ async def test_the_sound_does_not_wait_for_the_task_under_way():
     assert await c.hear("сделай потише") == "did" and await c.hear("поставь на паузу") == "did"
     assert [a.kind for a in done] == [ActionKind.VOLUME, ActionKind.PLAYBACK]
     assert not c.queue and agent.calls == []  # the email goes on being written
+
+
+def test_a_name_they_have_for_something_makes_the_words_theirs():
+    from tezdive.decide.router import RuleRouter
+
+    c, agent, _gate, _said = make()
+    agent.conversation, agent.router, agent.overheard = True, RuleRouter("macos"), lambda text: None
+    assert not c._for_us("Есть новое в телеге?")  # could be said to anybody
+    agent.router.apps.learned.learn("телега", "Telegram")
+    assert c._for_us("Есть новое в телеге?")

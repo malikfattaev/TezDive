@@ -38,7 +38,7 @@ from ..core.events import (
 )
 from ..core.interfaces import ChatMessage, Planner
 from ..core.types import SOUND, Action, ActionKind, now_ms
-from ..decide.router import moves_in, names_known_to_rules
+from ..decide.router import moves_in
 from ..decide.runner import is_stop_phrase
 from ..overlay.bridge import describe
 from ..overlay.wording import choices_in
@@ -216,7 +216,7 @@ class Conductor:
         talker_timeout_s: float = 6.0,
         apps: Iterable[str] = (),  # names of installed apps: opening one need not wait
     ) -> None:
-        self._known = names_known_to_rules() | {a.lower() for a in apps}
+        self._known = {a.lower() for a in apps}
         self.agent, self.bus, self.talker, self.safety = agent, bus, talker, safety
         self.queue: deque[str] = deque(maxlen=max_queue)
         self.talker_timeout_s = talker_timeout_s
@@ -765,7 +765,12 @@ class Conductor:
             return True
         return self._asked or self._confirming or self._came_of_it or bool(self.queue) \
             or now_ms() - self._useful_end_ms < _TALKING_MS or is_command(text) or is_correction(text) and self._busy() \
-            or self._routable(text) or ru.asks_for_something(text)
+            or self._routable(text) or ru.asks_for_something(text) or self._names_learned(text)
+
+    def _names_learned(self, text: str) -> bool:
+        """They mention something by the name they have for it ("есть новое в телеге?")."""
+        apps = getattr(getattr(self.agent, "router", None), "apps", None)
+        return apps is not None and any(apps.learned.find(word) for word in ru.plain(text).split())
 
     async def _while_running(self, text: str) -> tuple[str, str]:
         if getattr(self.agent, "conversation", False):

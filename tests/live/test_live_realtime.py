@@ -11,6 +11,7 @@ from scripted import speak_text
 
 from tezdive.agent import Agent
 from tezdive.core.events import ActionStarted, EventBus, SpeechFinal, SpeechPartial
+from tezdive.core.russian import AppNames
 from tezdive.core.types import Rect
 from tezdive.decide.router import RuleRouter
 from tezdive.decide.settle import NoSettler
@@ -19,6 +20,7 @@ from tezdive.live.mode import LiveMode
 from tezdive.platforms.fake import FakePlatform
 
 PACE = 0.06  # of real speed
+INSTALLED = ["Chrome", "Safari", "Notes"]  # the programs on the Mac of these tests
 LOOK = "You wrote done before seeing"  # the turn that checks what came of the last command
 
 
@@ -52,7 +54,11 @@ class Session:
     def __init__(self, planner, safety=None):
         self.bus, self.platform, self.planner = EventBus(), FakePlatform(), planner
         self.platform.name = "macos"
-        self.agent = Agent(self.platform, planner, router=RuleRouter("macos"), bus=self.bus, safety=safety)
+        router = RuleRouter("macos")
+        router.apps = AppNames(INSTALLED)
+        for name, opened in (("youtube", "https://www.youtube.com"), ("gmail", "https://mail.google.com")):
+            router.apps.learned.learn(name, opened)  # sites this user has opened before: the code knows none
+        self.agent = Agent(self.platform, planner, router=router, bus=self.bus, safety=safety)
         self.agent.conversation = True
         make = self.agent._make_runner
 
@@ -61,7 +67,7 @@ class Session:
             runner.settler = NoSettler()
             return runner
         self.agent._make_runner = quick_runner
-        self.conductor = Conductor(self.agent, self.bus, safety=safety)
+        self.conductor = Conductor(self.agent, self.bus, safety=safety, apps=INSTALLED)
         self.mode = LiveMode(self.agent, self.conductor, lambda: None)
         self.mode.on = True
         self.mode.unfinished_s = 0.2

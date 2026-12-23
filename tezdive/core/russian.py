@@ -2,18 +2,21 @@
 
 The rules of the router, the conductor and the confirmation are written for English. A short
 Russian command is turned into the English one it means ("листай вниз" -> "scroll down", "открой
-телегу" -> "open Telegram") and goes through the same rules. Everything that is not such a command
+телеграм" -> "open Telegram") and goes through the same rules. Everything that is not such a command
 stays as it was said: the planner reads Russian itself.
 
 Programs are known by the names installed on this Mac: `AppNames` compares how a word sounds
-("атокс" -> Atox, "фигму" -> Figma), so nothing has to be listed for each program.
+("атокс" -> Atox, "фигму" -> Figma), and a name that does not sound like its program ("телега") is
+learned from use (`core/names.py`): nothing is listed here for any program or site.
 """
 
 from __future__ import annotations
 
 import difflib
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+
+from .names import Names
 
 CYRILLIC = re.compile(r"[а-яё]", re.IGNORECASE)
 
@@ -157,7 +160,7 @@ _PART = re.compile(r"[.?!;]+\s*")
 def asks_for_something(text: str) -> bool:
     """False for talk with nothing in it to do or to answer ("ты уже обедал?", "она вчера звонила"):
     said near the Mac, to somebody else. It errs on the side of True."""
-    if _ORDERS.search(text) or not SPOKEN_NAMES.keys().isdisjoint(plain(text).split()):
+    if _ORDERS.search(text):
         return True
     return any(len(part.split()) >= 3 and _QUESTION.match(part) for part in _PART.split(text))
 
@@ -198,28 +201,6 @@ EARLY = (r"откр\w+|запус\w+|зайд\w+|зайти|перейд\w+|по
 DICTATED = r"(?:напиш|пиши|напеча|печата|введи|скаж|ответь|отправ|запиш|спрос|попрос|объясн|передай)\w*"
 
 # ------------------------------------------------------------ names of programs
-# How people call programs and sites aloud when it is not how the name sounds.
-SPOKEN_NAMES = {
-    "тг": "Telegram", "телега": "Telegram", "телегу": "Telegram", "телеге": "Telegram", "телеги": "Telegram",
-    "телеграмм": "Telegram", "вацап": "WhatsApp", "ватсап": "WhatsApp", "вотсап": "WhatsApp", "ватсапп": "WhatsApp",
-    "хром": "Google Chrome", "гугл хром": "Google Chrome", "вс код": "Visual Studio Code", "вэ эс код": "Visual Studio Code",
-    "вижуал студио": "Visual Studio Code", "ворд": "Microsoft Word", "эксель": "Microsoft Excel",
-    "поверпоинт": "Microsoft PowerPoint", "тимс": "Microsoft Teams",
-    # Apple's own, called by their Russian names whatever language the Mac is in
-    "заметки": "Notes", "почта": "Mail", "почту": "Mail", "календарь": "Calendar", "калькулятор": "Calculator",
-    "терминал": "Terminal", "файндер": "Finder", "финдер": "Finder", "проводник": "Finder", "музыка": "Music",
-    "музыку": "Music", "карты": "Maps", "напоминания": "Reminders", "сообщения": "Messages", "просмотр": "Preview",
-    "настройки": "System Settings", "системные настройки": "System Settings", "настройки мака": "System Settings",
-    "фото": "Photos", "фотографии": "Photos", "мониторинг системы": "Activity Monitor", "аппстор": "App Store",
-    "апп стор": "App Store", "сафари": "Safari", "погода": "Weather", "погоду": "Weather",
-    # sites the router knows by their English names
-    "ютуб": "YouTube", "ютюб": "YouTube", "джимейл": "Gmail", "гмейл": "Gmail", "гугл": "Google", "гитхаб": "GitHub",
-    "гит хаб": "GitHub", "википедия": "Wikipedia", "википедию": "Wikipedia", "линкедин": "LinkedIn", "твиттер": "Twitter",
-    "нетфликс": "Netflix", "инстаграм": "Instagram", "инстаграмм": "Instagram", "инсту": "Instagram", "инста": "Instagram",
-    "фейсбук": "Facebook", "реддит": "Reddit", "чат гпт": "ChatGPT", "чатгпт": "ChatGPT", "чат джипити": "ChatGPT",
-    "клод": "Claude", "гугл диск": "Google Drive", "гугл докс": "Google Docs", "гугл таблицы": "Google Sheets",
-    "гугл календарь": "Google Calendar", "гугл карты": "Google Maps",
-}
 _LATIN = {
     "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "e", "ж": "zh", "з": "z", "и": "i", "й": "i", "к": "k",
     "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "у": "u", "ф": "f", "х": "h", "ц": "ts",
@@ -245,18 +226,24 @@ def sound(name: str) -> str:
 class AppNames:
     """Finds the installed program somebody means by the sound of what they said."""
 
-    def __init__(self, names: Iterable[str] = ()) -> None:
+    def __init__(self, names: Iterable[str] = (), learned: Names | None = None,
+                 other: Mapping[str, str] | None = None) -> None:
+        """`other`: what else the system calls a program (its name in the user's language), as
+        `other name -> name`."""
+        self.learned = learned or Names()  # what they call things when it is not how the name sounds
         self._names = list(dict.fromkeys(names))
-        self._sounds = [(n, sound(n)) for n in self._names]
+        called = [(n, n) for n in self._names] + [(n, said) for said, n in (other or {}).items()]
+        self._exact = {said.lower(): n for n, said in called}
+        self._sounds = [(n, sound(said)) for n, said in called]
 
     def find(self, said: str) -> str | None:
         words = plain(said)
         if not words:
             return None
-        if (name := SPOKEN_NAMES.get(words)) is not None:
+        if (name := self.learned.find(words)) is not None:
             return name
         if not is_russian(words):
-            return next((n for n in self._names if n.lower() == words), None)
+            return self._exact.get(words)
         stem = _CASES.sub("", words)
         heard = {sound(words), sound(stem)} - {""}
         best: tuple[float, str] = (0.0, "")
@@ -266,7 +253,9 @@ class AppNames:
                 continue
             forms = {own, re.sub(r"[aeiou]$", "", own)}
             score = max(difflib.SequenceMatcher(None, h, f).ratio() for h in heard for f in forms)
-            if score > best[0]:
+            if name == best[1]:
+                best = (max(score, best[0]), name)  # (its other name)
+            elif score > best[0]:
                 best, second = (score, name), best[0]
             else:
                 second = max(second, score)
@@ -361,7 +350,7 @@ _PHRASES: list[tuple[re.Pattern[str], str]] = [
 # is one of these commands when all of them are about the sound or say nothing.
 _SAYS_NOTHING = (r"а|и|ну|на|до|в|во|с|по|мне|тут|там|здесь|это|этом?|его|ее|же|ты|я|сказал|сказала|говорю|просил|просила|"
                  r"пожалуйста|давай|теперь|сейчас|только|просто|быстро|алло|блин")
-_PLAYED = r"видео|видос\w*|ролик\w*|трейлер\w*|фильм\w*|музык\w*|песн\w*|трек\w*|клип\w*|подкаст\w*|ютуб\w*"
+_PLAYED = r"видео|видос\w*|ролик\w*|трейлер\w*|фильм\w*|музык\w*|песн\w*|трек\w*|клип\w*|подкаст\w*"
 _SET = r"сделай|сделать|поставь|поставить|установи|выстави"
 _LESS = r"тише|потише|убавь|убавить|уменьши|снизь|опусти"
 _MORE = r"громче|погромче|прибавь|прибавить|увеличь|подними|добавь"
@@ -504,10 +493,19 @@ def to_english(text: str, apps: AppNames | None = None) -> str | None:
         return f"{kind} {m.group('name').strip()} {role}".strip()
     if m := _QUIT.match(low):
         return "quit " + m.group("name").strip(" \"«»“”")  # (which of the open ones is for the router)
-    if m := _OPEN.match(low):
-        name = m.group("name").strip(" \"«»“”")
+    if name := _open_name(low):
         if re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/\S*)?", name):
             return f"open {name}"
         found = (apps or AppNames()).find(name)
         return f"open {found}" if found else None
     return None
+
+
+def _open_name(low: str) -> str | None:
+    m = _OPEN.match(low)
+    return m.group("name").strip(" \"«»“”") if m else None
+
+
+def open_name(text: str) -> str | None:
+    """What a bare request to open something names ("открой ютуб": "ютуб"), or None."""
+    return _open_name(re.sub(r"[.,!?;:]+(?=\s|$)", "", clean(text).lower().replace("ё", "е"))) if is_russian(text) else None

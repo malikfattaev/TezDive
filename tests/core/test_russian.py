@@ -2,6 +2,7 @@
 
 import pytest
 
+from tezdive.core.names import Names
 from tezdive.core.russian import AppNames, asks_for_something, sound, to_english
 from tezdive.core.types import ActionKind, AXSnapshot, WindowInfo
 from tezdive.decide.intent import clear_intent, dictating, risky
@@ -18,8 +19,12 @@ from tezdive.live.clauses import (
 from tezdive.live.conductor import is_correction, is_dismissal, is_got_it, is_noise, is_remark
 from tezdive.safety.answer import Question
 
+TAUGHT = Names()  # what this user calls things, as the planner once opened them: nothing of it is in the code
+for said, opened in {"тг": "Telegram", "телега": "Telegram", "хром": "Google Chrome", "заметки": "Notes",
+                     "настройки": "System Settings", "ютуб": "https://www.youtube.com"}.items():
+    TAUGHT.learn(said, opened)
 APPS = AppNames(["Telegram", "Atox", "Figma", "Google Chrome", "Dia", "Discord", "Slack", "Postman", "Notion", "Spotify",
-                 "Docker", "Zoom", "Xcode", "Safari", "Notes", "Roblox", "Steam", "Obsidian"])
+                 "Docker", "Zoom", "Xcode", "Safari", "Notes", "Roblox", "Steam", "Obsidian", "System Settings"], TAUGHT)
 
 
 def router() -> RuleRouter:
@@ -166,7 +171,7 @@ def test_english_is_left_alone():
 
 @pytest.mark.parametrize("text", [
     "Телеграм открой", "Сколько сейчас времени?", "Ну что там пишут в чате?", "Ты меня слышишь?", "Скинь ему фотку",
-    "Мне надо, чтобы ты нашёл то сообщение", "Как думаешь, какой лучше взять?", "Есть новое в телеге?", "Громче"])
+    "Мне надо, чтобы ты нашёл то сообщение", "Как думаешь, какой лучше взять?", "Громче"])
 def test_words_that_ask_for_something(text):
     assert asks_for_something(text)
 

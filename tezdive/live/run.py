@@ -6,6 +6,8 @@ import asyncio
 import contextlib
 import json
 import os
+import re
+import subprocess
 import sys
 import threading
 import time
@@ -14,17 +16,35 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+_APP_FOLDERS = ("/Applications/", "/System/Applications/", str(Path.home() / "Applications") + "/")
 
-def app_names(limit: int = 150) -> list[str]:
-    """Names of installed apps, to know which one is meant ("открой фигму")."""
-    names: list[str] = []
-    for folder in ("/Applications", "/System/Applications", str(Path.home() / "Applications")):
-        try:
-            names += sorted(p.stem for p in Path(folder).glob("*.app"))
-        except OSError:
-            continue
-    extra = ["TezDive", "Gmail", "Google Chrome", "Chrome", "YouTube", "WhatsApp", "LinkedIn", "GitHub"]
-    return list(dict.fromkeys(extra + names))[:limit]
+
+def app_names() -> tuple[list[str], dict[str, str]]:
+    """The programs on this Mac, to know which one is meant ("открой фигму"), and what else the system
+    itself calls each of them: its name in the user's language ("Заметки" for Notes) and its other names
+    ("Settings"), as `other name -> name`. Both come from Spotlight, so no name is written in here."""
+    try:
+        found = subprocess.run(["mdfind", 'kMDItemContentType == "com.apple.application-bundle"'],
+                               capture_output=True, text=True, timeout=5, check=False).stdout.splitlines()
+        paths = sorted(p for p in found if p.startswith(_APP_FOLDERS) and p.endswith(".app") and ".app/" not in p)
+        # (-raw gives each file's attributes in alphabetical order, NUL between them)
+        told = subprocess.run(["mdls", "-raw", "-nullMarker", "", "-name", "kMDItemAlternateNames", "-name",
+                               "kMDItemDisplayName", *paths], capture_output=True, text=True, timeout=5, check=False)
+        told = re.sub(r"\\U([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), told.stdout).split("\0")
+    except (OSError, subprocess.SubprocessError):
+        paths, told = [], []
+    if not paths or len(told) != 2 * len(paths):  # Spotlight is off: the folders say at least the names
+        folders = [Path(f) for f in _APP_FOLDERS]
+        return list(dict.fromkeys(p.stem for f in folders if f.is_dir() for p in sorted(f.glob("*.app")))), {}
+    names, other = [], {}
+    for i, path in enumerate(paths):
+        name = Path(path).stem
+        names.append(name)
+        for said in (*re.findall(r'^\s*"?([^"\n]+?)"?,?$', told[2 * i], re.MULTILINE), told[2 * i + 1]):
+            said = said.strip().removesuffix(".app")
+            if said and said not in "()" and said.lower() != name.lower():
+                other.setdefault(said, name)
+    return list(dict.fromkeys(names)), other
 
 
 DOWNLOADING = "speech: downloading the model (215 MB, once)"
@@ -92,10 +112,12 @@ async def build_live(
     overlay: bool = True,
     mic_factory: Callable[[], Any] | None = None,  # default: the real microphone
     on_line: Callable[[str], None] | None = None,
-    remember: bool = False,  # read and keep the user's memory file
+    remember: bool = False,  # read and keep the user's memory file, and the names learned from them
     spend: str | None = None,  # the file that keeps what the model has cost
 ) -> LiveRuntime:
     from ..agent import build_agent
+    from ..core.names import DEFAULT_PATH as NAMES_PATH
+    from ..core.names import Names
     from ..core.russian import AppNames
     from ..decide.planners import make_planner
     from ..hear.audio import MicSource
@@ -109,9 +131,10 @@ async def build_live(
     line = on_line or (lambda text: print(text, file=sys.stderr, flush=True))
     agent = build_agent(platform=platform, planner=planner, latency_log=latency_log, overlay=overlay)
     agent.conversation = True  # every request continues one conversation
-    installed = app_names(400)
+    installed, other_names = await asyncio.to_thread(app_names)
     if hasattr(agent.router, "apps"):
-        agent.router.apps = AppNames(installed)  # "атокс" is the Atox on this Mac
+        # "атокс" is the Atox on this Mac; what else they call things is learned and kept
+        agent.router.apps = AppNames(installed, Names(NAMES_PATH if remember else None), other_names)
     if remember:
         from ..brain import Memory
 
