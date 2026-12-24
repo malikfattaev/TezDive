@@ -1,5 +1,7 @@
 import copy
 
+import pytest
+
 from tezdive.core.platform import diff_snapshots
 from tezdive.core.types import Rect
 from tezdive.platforms.macos.tree import (
@@ -239,6 +241,24 @@ def test_what_is_scrolled_out_of_view_is_read_last_but_listed_in_its_place():
     assert res.elements[reg.peek("l0")].parent == reg.peek("m0")
     res = flatten([tree], DictAdapter(), reg, max_elements=2)
     assert set(by_key(reg, res)) == {"w", "box"}
+
+
+@pytest.mark.parametrize("pressed", [[], ["AXPress"]])  # (a page may take clicks anywhere in the chat)
+def test_unnamed_groups_scrolled_out_of_view_are_read_last_too(pressed):
+    """24 Dec: 1100 of them held the old messages of a chat, and its message box was not read."""
+    old = [node("AXGroup", f"g{i}", pos=(10, 10), size=(80, 1), children=[
+        node("AXGroup", f"h{i}", pos=(10, 10), size=(80, 1), children=[
+            node("AXButton", f"b{i}", title=f"Button {i}", pos=(10, 10), size=(20, 1), actions=["AXPress"])])])
+        for i in range(20)]
+    tree = node("AXWindow", "w", pos=(0, 0), size=(100, 100), children=[
+        node("AXGroup", "chat", pos=(0, 0), size=(100, 70), actions=pressed, children=old),
+        node("AXTextArea", "box", description="Message", pos=(10, 80), size=(80, 15))])
+    reg = ElementRegistry()
+    reg.begin_read(1)
+    res = flatten([tree], DictAdapter(), reg, max_visit=25)
+    assert res.truncated and "box" in by_key(reg, res)
+    keys = [reg.node_for(e) for e in flatten([tree], DictAdapter(), reg).elements]
+    assert [k for k in keys if k != "chat"] == ["w", *[f"b{i}" for i in range(20)], "box"]
 
 
 def test_dropped_parent_relinks_to_kept_ancestor():

@@ -333,7 +333,7 @@ def flatten(
       named ones, then the rest; off-window elements rank lower. Output stays in reading order.
     - What lies in something scrolled out of view is read last, so that when the time runs out it
       is that which is missing. (A long chat's old links used it up, and the message box below
-      them was not read: 23 Dec.)
+      them was not read: 23 Dec. The same with the unnamed groups that hold them: 24 Dec.)
     - Stops early (truncated=True) at max_visit nodes or when clock() passes deadline_ms.
     """
     recs: list[_Rec] = []
@@ -376,8 +376,11 @@ def flatten(
             text = name or value
             if text and target.name_from_children and len(target.name) < max_name:
                 target.name = (target.name + " " + text).strip()[:max_name]
-            for c, at in reversed(children):
-                stack.append((c, parent, at, child_in_web, fold_into, clip, False))
+            below = [(c, parent, at, child_in_web, fold_into, clip, False) for c, at in children]
+            if rect is not None and rect.sliver:
+                later.extend(below)
+            else:
+                stack.extend(reversed(below))
             continue
 
         zero_area = rect is not None and (rect.w <= 0 or rect.h <= 0)
@@ -386,12 +389,15 @@ def flatten(
             or (role == "text" and not name)
             or zero_area
         )
+        offscreen = bool(not is_root and rect and (rect.sliver or clip and not _intersects(rect, clip)))
         if transparent:
-            for c, at in reversed(children):
-                stack.append((c, parent, at, child_in_web, None, clip, False))
+            below = [(c, parent, at, child_in_web, None, clip, False) for c, at in children]
+            if offscreen and not zero_area:
+                later.extend(below)
+            else:
+                stack.extend(reversed(below))
             continue
 
-        offscreen = bool(not is_root and rect and (rect.sliver or clip and not _intersects(rect, clip)))
         rec = _Rec(
             path=path, raw=raw, role=role, name=name, value=value, value_truncated=vtrunc,
             actions=actions, rect=rect, parent=parent, is_root=is_root, offscreen=offscreen,
