@@ -1071,6 +1071,9 @@ class TaskRunner:
                 self._feedback.append(ex.note)
             if not ex.ok:
                 return None  # let the planner take over, with what happened as feedback
+            if rr.rule == "go_to_name" and (self._latest is None or same_tree(snap, self._latest)):
+                self._feedback.append(f"{action.raw}: done, but nothing changed on the screen")
+                return None
         if self._steer_notes or self._later_notes:
             return None  # the user added something meanwhile: the planner carries on from here
         if record:

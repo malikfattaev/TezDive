@@ -512,6 +512,8 @@ class Conductor:
             if not (doing and correction) and (
                     len(text.split()) < 3 or not self._names_something(text) or _DICTATED.match(text) or self._surely_routable(text)):
                 return False  # nothing in it that could be done early: not worth a call
+            if not doing and hasattr(self.agent, "one_click") and await self.agent.one_click(text):
+                return False
         self.drafting, self._drafted = await self.agent.draft(text, correction=correction), text.strip()
         return self.drafting
 

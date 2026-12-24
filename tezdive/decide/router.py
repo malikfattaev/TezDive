@@ -33,6 +33,7 @@ from ..core.types import (
     Target,
     UIElement,
 )
+from . import intent
 from .prompt import mod_key
 
 _NUMBER_WORDS = {
@@ -194,6 +195,9 @@ _ROLE_SUFFIX = re.compile(
     re.IGNORECASE,
 )
 _UNCLICKABLE = {"window"}
+_GOES_TO = {"button", "link", "tab", "row", "menuitem", "radio"}  # what a click on may take somewhere
+_WORD = re.compile(r"[\w'’-]+")
+_LABEL_WORDS = 14  # of a label are compared with a name
 
 # ---- shortcuts: phrase -> (combo on mac, combo elsewhere); "{mod}" is cmd/ctrl
 _SHORTCUTS: list[tuple[re.Pattern[str], str, str, str]] = []
@@ -342,8 +346,14 @@ class RuleRouter(IntentRouter):
     def _route_russian(self, utterance: str, snapshot: AXSnapshot | None) -> RouteResult:
         """Each Russian command as the English one it means; all of them must be known."""
         nothing = RouteResult([], 0.0, "")
+        place = russian.place_name(utterance)
+        if place is not None and place[1]:  # "the chat X" is no program, whatever X is
+            return self._named(*place, snapshot)
         if (english := russian.to_english(utterance, self.apps)) is not None:
-            return self._route_one(english, snapshot)
+            r = self._route_one(english, snapshot)
+            return r if r.actions or place is None else self._named(*place, snapshot)
+        if place is not None and (r := self._named(*place, snapshot)).actions:
+            return r
         parts = [p for p in _RUSSIAN_SPLIT.split(utterance) if p.strip()]
         actions: list[Action] = []
         rules: list[str] = []
@@ -556,7 +566,43 @@ class RuleRouter(IntentRouter):
             [Action(kind, target=Target(element=el.id), raw=f"{verb_text} #{el.id}")], 0.9, "click_name"
         )
 
+    def _named(self, name: str, place: bool, snap: AXSnapshot | None) -> RouteResult:
+        """A click on the one thing in view that is called so. Whatever is unclear is for the planner:
+        also a link, unless they said it is a place here (`place`), since it may be a site they mean."""
+        el = self.sounds_like(name, snap) if snap is not None else None
+        if el is None or el.role == "link" and not place:
+            return RouteResult([], 0.0, "")
+        return RouteResult([Action(ActionKind.CLICK, target=Target(element=el.id), raw=f"click #{el.id}")], 0.9, "go_to_name")
+
     # ------------------------------------------------------------ matching
+
+    @staticmethod
+    def sounds_like(name: str, snap: AXSnapshot) -> UIElement | None:
+        """The only thing with this name in its label, when the label begins with it ("Worker" for
+        "Worker Idle") and it is in view. None when another one has it anywhere in its label, or when
+        a click on it might do more than show something."""
+        said = _WORD.findall(name)
+        size, sounds = len(said), russian.name_sounds(said)
+        if not sounds or size > 5 or intent.risky(name):
+            return None
+        hits: list[tuple[UIElement, bool]] = []
+        for el in snap.elements.values():
+            if el.role not in _GOES_TO:
+                continue
+            words = _WORD.findall(el.name)[:_LABEL_WORDS]
+            at = [i for i in range(len(words)) for n in (size, size + 1, size - 1)
+                  if 0 < n <= len(words) - i and russian.same_sound(sounds, russian.name_sounds(words[i:i + n]))]
+            if at:
+                hits.append((el, at[0] == 0))
+        # (a link and the button inside it are one)
+        outer = [(el, first) for el, first in hits if not any(
+            o is not el and o.id == el.parent and o.bounds and o.bounds.overlap(el.bounds) for o, _ in hits)]
+        if len(outer) != 1 or not outer[0][1]:
+            return None
+        el = outer[0][0]
+        if el.bounds is None or el.extra.get("offscreen"):
+            return None
+        return el if el.enabled and not intent.risky(el.name) and "?" not in el.name else None
 
     @staticmethod
     def match_element(name: str, snap: AXSnapshot) -> UIElement | None:

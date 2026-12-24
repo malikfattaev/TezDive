@@ -17,6 +17,7 @@ import sys
 from collections import deque
 from dataclasses import dataclass, replace
 
+from .core import russian
 from .core.events import (
     ActionFinished,
     ActionStarted,
@@ -284,6 +285,17 @@ class Agent(AgentControl):
             return True
         runner = await self._runner_of(running)
         return runner is not None and hasattr(runner, "draft") and runner.draft(text, correction=correction)
+
+    async def one_click(self, text: str) -> bool:
+        """These words name one thing that is on the screen now: the rules will click on it by
+        themselves, so the planner need not be asked."""
+        if self.router is None or russian.place_name(text) is None:
+            return False
+        try:
+            actions = self.router.route(text, await self.platform.read_tree()).actions
+        except Exception:  # noqa: BLE001 - then the planner is asked, as for anything else
+            return False
+        return bool(actions) and actions[0].kind == ActionKind.CLICK
 
     async def close_draft(self, text: str) -> bool:
         """They have finished that step. False: nobody was working on it, so it is a new request."""

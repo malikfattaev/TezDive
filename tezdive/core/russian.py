@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import difflib
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
+from functools import lru_cache
 
 from .names import Names
 
@@ -512,6 +513,54 @@ def to_english(text: str, apps: AppNames | None = None) -> str | None:
 def _open_name(low: str) -> str | None:
     m = _OPEN.match(low)
     return m.group("name").strip(" \"«»“”") if m else None
+
+
+# What a place on the screen may be called before its name ("чат Работа"): then no program is meant.
+_PLACE = r"(?:чат|диалог|переписк|бесед|канал|групп|вкладк|раздел|папк|проект|страниц|меню|список|кнопк|ссылк)\w*"
+_GO_TO = re.compile(
+    rf"^(?:(?:открой|открывай|открыть|открой-ка|покажи|выбери|нажми|нажать|жми|кликни)\s+(?:на\s+|по\s+)?|"
+    rf"(?:{_GO}|зайди-ка|перейди-ка|вернись|вернуться|возвращайся)(?:\s+(?:обратно|назад|сейчас|снова))?\s+(?:в|во|на|к)\s+)"
+    rf"(?:(?P<place>{_PLACE})\s+)?(?P<name>.+?)$")
+
+
+_WHERE = re.compile(r"(?:^|\s)(?:в|во|из|у|от|к)\s")
+_PLEASE = re.compile(r"[\s,]+(?:пожалуйста|плиз)[\s,]+", re.IGNORECASE)
+
+
+def place_name(text: str) -> tuple[str, bool] | None:
+    """What a bare request to go somewhere names, and whether it says that this is a place on the
+    screen: "зайди в чат Работа" is ("работа", True), "открой почту" is ("почту", False)."""
+    said = _PLEASE.sub(" ", clean(text))
+    if not is_russian(text) or re.search(SEPARATOR, said, re.IGNORECASE):  # (more than going there)
+        return None
+    if (m := _GO_TO.match(re.sub(r"[.,!?;:]+(?=\s|$)", "", said.lower().replace("ё", "е")))) is None:
+        return None
+    if _WHERE.search(m.group("name")):  # "the chat X in the project Y"
+        return None
+    return m.group("name").strip(" \"«»“”"), m.group("place") is not None
+
+
+_SAME = 0.88
+
+
+@lru_cache(maxsize=8192)
+def _word_sounds(word: str) -> tuple[str, str, str]:
+    """As written, with a soft g ("General" is heard as "дженерал"), and without its case."""
+    return sound(word), sound(re.sub(r"^g(?=[eiy])", "j", word)), sound(_CASES.sub("", word))
+
+
+def name_sounds(words: Sequence[str]) -> set[str]:
+    """How a name may sound; compared with same_sound()."""
+    return {"".join(way) for way in zip(*(_word_sounds(w.lower()) for w in words), strict=True)} - {""}
+
+
+def same_sound(a: set[str], b: set[str]) -> bool:
+    """Two names that are one, as far as a recogniser can tell ("воркер", "Worker"); a short one must
+    sound exactly so."""
+    if not a.isdisjoint(b):
+        return True
+    return any(min(len(x), len(y)) >= 5 and 2 * min(len(x), len(y)) >= _SAME * (len(x) + len(y))
+               and difflib.SequenceMatcher(None, x, y).ratio() >= _SAME for x in a for y in b)
 
 
 def open_name(text: str) -> str | None:

@@ -12,7 +12,7 @@ from scripted import speak_text
 from tezdive.agent import Agent
 from tezdive.core.events import ActionStarted, EventBus, SpeechFinal, SpeechPartial
 from tezdive.core.russian import AppNames
-from tezdive.core.types import Rect
+from tezdive.core.types import Rect, UIElement
 from tezdive.decide.router import RuleRouter
 from tezdive.decide.settle import NoSettler
 from tezdive.live.conductor import Conductor
@@ -646,3 +646,18 @@ async def test_talk_near_the_mac_costs_nothing_until_something_is_asked():
         assert len(planner.seen) == 2  # soon after an answer it is likely to be about it
         await s.say("Мы потом поехали домой.", 4)
         assert len(planner.seen) == 2  # it was not
+
+
+async def test_one_click_on_a_name_costs_no_call():
+    async with Session(Planner()) as s:
+        s.platform.elements["e30"] = UIElement("e30", "button", "Marketing Idle", bounds=Rect(20, 20, 90, 20))
+        opened = s.platform.perform
+
+        async def perform(action, snapshot=None):
+            s.platform.elements["e31"] = UIElement("e31", "text", "Messages", bounds=Rect(200, 20, 90, 20))
+            return await opened(action, snapshot)
+        s.platform.perform = perform
+        await s.say("Зайди в чат маркетинг")
+        assert s.lines == ["click #e30"] and not s.planner.seen
+        await s.say("Зайди в чат бухгалтерия", 2)  # there is none: the planner is asked as before
+        assert s.planner.seen
