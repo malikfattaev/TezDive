@@ -191,7 +191,8 @@ class Action:
     target: Target | None = None
     to: Target | None = None  # drag destination
     text: str = ""  # TYPE text, KEY combo ("cmd+shift+t"), OPEN app/url, SAY/ASK/DONE message
-    amount: int = 0  # SCROLL tenths of the visible height, WAIT milliseconds, or VOLUME percent
+    amount: int = 0  # SCROLL tenths of the visible height, WAIT milliseconds, VOLUME percent, or
+    # TYPE: how long the whole text is, when this is one line of it
     direction: str = ""  # SCROLL: up/down/left/right; VOLUME: up/down/mute/unmute
     raw: str = ""  # the planner line this came from
     id: str = ""  # set by the runner, e.g. "a17"

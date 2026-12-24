@@ -45,6 +45,9 @@ class FakeSource(DictAdapter):
     def frontmost(self):
         return (77, "TextEdit")
 
+    def list_windows(self):
+        return []
+
     def window_root(self, pid):
         return self.win
 
@@ -97,6 +100,12 @@ class FakeDriver:
 
     def type_text(self, text, pid=None):
         self.calls.append(("type", text, pid))
+
+    def write(self, text, go_on, whole=0, pid=None):
+        if not go_on():
+            return False
+        self.calls.append(("type", text, pid))
+        return True
 
 
 class FakeOpener:
@@ -491,3 +500,63 @@ def test_a_minimised_program_is_brought_back_although_it_is_the_front_one(monkey
     opener = mac_input.AppOpener(lambda: "Notes")
     assert opener.open(classify_open("Notes"))[0] and ran == [["open", "/Applications/Notes.app"]]
     assert opener.open(classify_open("Notes"))[0] and len(ran) == 1  # it is on the screen now: nothing to do
+
+
+class SlowDriver(FakeDriver):
+    """Types a letter at a time; `at` is called before each."""
+
+    def __init__(self, at):
+        super().__init__()
+        self.at, self.typed = at, ""
+
+    def write(self, text, go_on, whole=0, pid=None):
+        for ch in text:
+            self.at(self.typed)
+            if not go_on():
+                return False
+            self.typed += ch
+        return True
+
+
+async def test_the_rest_is_not_typed_into_a_window_that_comes_to_the_front():
+    src = FakeSource()
+
+    def at(typed):
+        if typed == "при":
+            src.frontmost = lambda: (88, "Telegram")
+
+    drv = SlowDriver(at)
+    r = await MacPlatform(source=src, driver=drv).perform(Action(ActionKind.TYPE, text="привет"))
+    assert not r.ok and "not typed" in r.error and drv.typed == "при"
+
+
+async def test_a_clicked_window_may_take_a_moment_to_come_to_the_front():
+    src = FakeSource()
+    src.list_windows = lambda: [{"pid": 88, "bounds": (0, 0, 500, 500)}]
+
+    def at(typed):
+        if typed == "п":
+            src.frontmost = lambda: (88, "Atox")
+
+    drv = SlowDriver(at)
+    r = await MacPlatform(source=src, driver=drv).perform(parse_line('type "привет" into @5,5'))
+    assert r.ok and drv.typed == "привет"
+
+
+async def test_typing_ends_at_once_when_it_is_stopped():
+    begun, stopped = threading.Event(), threading.Event()
+
+    def at(typed):
+        if typed == "при":
+            begun.set()
+            stopped.wait(2)
+
+    drv = SlowDriver(at)
+    task = asyncio.create_task(MacPlatform(source=FakeSource(), driver=drv).perform(Action(ActionKind.TYPE, text="привет")))
+    await asyncio.to_thread(begun.wait, 2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    stopped.set()
+    await asyncio.sleep(0.05)
+    assert drv.typed == "при"

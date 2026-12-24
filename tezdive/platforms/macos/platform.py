@@ -89,6 +89,11 @@ def find_window(wins: list[dict[str, Any]], want: str, web: tuple[str, ...] | No
     return None
 
 
+def _within(bounds: tuple[float, float, float, float], p: Point) -> bool:
+    x, y, w, h = bounds
+    return x <= p.x < x + w and y <= p.y < y + h
+
+
 class MacPlatform(Platform):
     """macOS backend.
 
@@ -317,12 +322,17 @@ class MacPlatform(Platform):
 
     # ---------------------------------------------------------------- action
     async def perform(self, action: Action, snapshot: AXSnapshot | None = None) -> ActionResult:
-        return await asyncio.to_thread(self._perform_sync, action, snapshot)
+        stopped = threading.Event()
+        try:
+            return await asyncio.to_thread(self._perform_sync, action, snapshot, stopped)
+        except asyncio.CancelledError:
+            stopped.set()  # (the thread goes on by itself: what is left of the text must not be typed)
+            raise
 
     def _kb_pid(self, snapshot: AXSnapshot | None) -> int | None:
         return snapshot.pid if (self.background_keyboard and snapshot is not None) else None
 
-    def _perform_sync(self, action: Action, snapshot: AXSnapshot | None) -> ActionResult:
+    def _perform_sync(self, action: Action, snapshot: AXSnapshot | None, stopped: threading.Event) -> ActionResult:
         start = now_ms()
 
         def result(ok: bool, error: str = "", point: Point | None = None) -> ActionResult:
@@ -356,7 +366,7 @@ class MacPlatform(Platform):
                 w1, w2 = scroll_deltas(action.direction or "down", action.amount, area)
                 self.driver.scroll(w1, w2, point)
             elif k == ActionKind.TYPE:
-                point = self._type(action, snapshot)
+                point = self._type(action, snapshot, stopped)
             elif k == ActionKind.QUIT or k == ActionKind.KEY and action.text.replace(" ", "") == "cmd+q":
                 ok, msg = self.opener.quit(action.text if k == ActionKind.QUIT else "")
                 if not ok:
@@ -514,12 +524,14 @@ class MacPlatform(Platform):
         node = self.registry.node_for(el.id)
         return node is not None and bool(self.source.press(node))
 
-    def _type(self, action: Action, snapshot: AXSnapshot | None) -> Point | None:
+    def _type(self, action: Action, snapshot: AXSnapshot | None, stopped: threading.Event) -> Point | None:
         target = action.target
         point: Point | None = None
+        front = self._front_pid()
         el = element_for(target, snapshot) if target is not None else None
         if target is not None and el is None:
             point = resolve_point(target, snapshot)  # a screen point: click it to focus
+            front = next((w["pid"] for w in self.source.list_windows() if _within(w["bounds"], point)), front)
             self.driver.click(point)
         elif el is not None:
             point = el.bounds.center if el.bounds else None
@@ -533,8 +545,21 @@ class MacPlatform(Platform):
                 if point is None:
                     raise TargetError(f"cannot focus #{el.id}: no bounds to click")
                 self.driver.click(point)
-        self.driver.type_text(action.text, self._kb_pid(snapshot))
+        pid, there = self._kb_pid(snapshot), False
+
+        def go_on() -> bool:
+            nonlocal there
+            here = pid is not None or self._front_pid() == front
+            there = there or here  # (the window that was clicked may take a moment to come to the front)
+            return not stopped.is_set() and (here or not there)
+
+        if not self.driver.write(action.text, go_on, whole=action.amount, pid=pid):
+            raise TargetError("another window came to the front, so the rest of the text was not typed")
         return point
+
+    def _front_pid(self) -> int | None:
+        front = self.source.frontmost()
+        return front[0] if front else None
 
     # ---------------------------------------------------------------- the human
     def _dispatch(self, ev: UserInputEvent) -> None:

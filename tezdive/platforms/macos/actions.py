@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from ...core.types import AXSnapshot, Point, Rect, Target, UIElement
@@ -13,6 +14,7 @@ from ...core.types import AXSnapshot, Point, Rect, Target, UIElement
 PRESSABLE_ROLES = frozenset({"button", "checkbox", "menuitem", "tab", "link"})
 
 TYPE_MODES = ("keys", "set_value")
+LETTER_MS, WRITING_MS = 15.0, 1500.0  # typing that is watched: between two letters, and in all at most
 MAX_UNICODE_CHUNK = 20  # UTF-16 units per key event; longer strings get truncated by some apps
 
 
@@ -127,6 +129,35 @@ def chunk_utf16(text: str, max_units: int = MAX_UNICODE_CHUNK) -> list[str]:
     if cur:
         chunks.append("".join(cur))
     return chunks
+
+
+def letters(text: str) -> list[str]:
+    """The text in what is seen as one letter each: an accent, or an emoji made of several, is not split."""
+    out: list[str] = []
+    for ch in text:
+        joins = unicodedata.category(ch) in ("Mn", "Mc", "Me", "Cf") or "\U0001F3FB" <= ch <= "\U0001F3FF"
+        flag = "\U0001F1E6" <= ch <= "\U0001F1FF"
+        if out and (joins or out[-1][-1] == "\u200d" or flag and len(out[-1]) == 1 and "\U0001F1E6" <= out[-1] <= "\U0001F1FF"):
+            out[-1] += ch
+        else:
+            out.append(ch)
+    return out
+
+
+def plan_writing(text: str, whole: int = 0) -> tuple[list[tuple[str, str]], float]:
+    """(as plan_typing, ms between two pieces) for text whose typing is watched: letter by letter, or
+    several at a time when it is long. `whole`: how long all of it is, when this is one line of it."""
+    whole = max(whole, len(text), 1)
+    n = min(math.ceil(whole * LETTER_MS / WRITING_MS), MAX_UNICODE_CHUNK)
+    out: list[tuple[str, str]] = []
+    for kind, val in plan_typing(text, max_units=len(text) * 2 or 1):
+        if kind == "key":
+            out.append((kind, val))
+            continue
+        ls = letters(val)
+        for i in range(0, len(ls), n):
+            out.extend(("text", c) for c in chunk_utf16("".join(ls[i:i + n])))
+    return out, min(LETTER_MS, WRITING_MS * n / whole)
 
 
 _SPECIAL_TYPED_KEYS = {"\n": "enter", "\r": "enter", "\t": "tab"}

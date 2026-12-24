@@ -24,6 +24,7 @@ from .actions import (
     drag_path,
     drag_steps,
     plan_typing,
+    plan_writing,
     scroll_steps,
     utf16_len,
 )
@@ -40,14 +41,13 @@ class InputDriver:
     """Posts CGEvents (blocking; call from a worker thread)."""
 
     def __init__(self, own: OwnEventFilter, *, marker: int = C.TEZDIVE_EVENT_MARKER,
-                 drag_step_ms: float = 8.0, scroll_step_ms: float = 8.0, type_chunk_delay_ms: float = 0.0,
+                 drag_step_ms: float = 8.0, scroll_step_ms: float = 8.0,
                  flags_changed_for_modifiers: bool = True,
                  clock: Callable[[], float] = now_ms) -> None:
         self.own = own
         self.marker = marker
         self.drag_step_ms = drag_step_ms
         self.scroll_step_ms = scroll_step_ms  # one screen refresh: seen as a movement, not a jump
-        self.type_chunk_delay_ms = type_chunk_delay_ms
         self.flags_changed_for_modifiers = flags_changed_for_modifiers
         self.clock = clock
         self._Q: Any = None
@@ -141,19 +141,32 @@ class InputDriver:
             self._post(ev, pid=pid)
 
     def type_text(self, text: str, pid: int | None = None) -> None:
-        """Layout-independent typing: Unicode chunks on keycode 0; newlines/tabs as real keys."""
-        Q = self._q()
+        """Layout-independent typing, at once: Unicode chunks on keycode 0; newlines/tabs as real keys."""
         for kind, val in plan_typing(text):
-            if kind == "key":
-                self.key(val, pid)
-                continue
-            for down in (True, False):
-                ev = Q.CGEventCreateKeyboardEvent(self._src, 0, down)
-                Q.CGEventSetFlags(ev, 0)  # don't inherit modifiers the human is holding
-                Q.CGEventKeyboardSetUnicodeString(ev, utf16_len(val), val)
-                self._post(ev, pid=pid)
-            if self.type_chunk_delay_ms:
-                time.sleep(self.type_chunk_delay_ms / 1000)
+            self._put(kind, val, pid)
+
+    def write(self, text: str, go_on: Callable[[], bool], *, whole: int = 0, pid: int | None = None) -> bool:
+        """Type it as they watch, letter by letter. `go_on` is asked before each: once it says no, the
+        rest is not typed, and this returns False. `whole`: see plan_writing."""
+        pieces, gap_ms = plan_writing(text, whole)
+        due = time.monotonic()
+        for kind, val in pieces:
+            time.sleep(max(0.0, due - time.monotonic()))
+            if not go_on():
+                return False
+            self._put(kind, val, pid)
+            due += gap_ms / 1000
+        return True
+
+    def _put(self, kind: str, val: str, pid: int | None) -> None:
+        if kind == "key":
+            return self.key(val, pid)
+        Q = self._q()
+        for down in (True, False):
+            ev = Q.CGEventCreateKeyboardEvent(self._src, 0, down)
+            Q.CGEventSetFlags(ev, 0)  # don't inherit modifiers the human is holding
+            Q.CGEventKeyboardSetUnicodeString(ev, utf16_len(val), val)
+            self._post(ev, pid=pid)
 
 
 @functools.cache

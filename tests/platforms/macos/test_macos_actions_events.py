@@ -11,7 +11,9 @@ from tezdive.platforms.macos.actions import (
     classify_open,
     drag_path,
     drag_steps,
+    letters,
     plan_typing,
+    plan_writing,
     resolve_point,
     scroll_area,
     scroll_deltas,
@@ -111,6 +113,23 @@ def test_chunk_utf16_respects_surrogates():
     assert "".join(chunk_utf16("x" * 45)) == "x" * 45
     assert [len(c) for c in chunk_utf16("x" * 45)] == [20, 20, 5]
     assert chunk_utf16("") == []
+
+
+def test_a_letter_made_of_several_characters_is_typed_as_one():
+    family, thumb, flag, accent = "👨\u200d👩\u200d👧", "👍🏽", "🇺🇿", "и\u0306"
+    assert letters(f"a{family}{thumb}{flag}{flag}{accent}b") == ["a", family, thumb, flag, flag, accent, "b"]
+
+
+def test_watched_typing_goes_letter_by_letter_and_never_takes_long():
+    pieces, gap = plan_writing("Привет, я еду\n")
+    assert pieces == [*(("text", c) for c in "Привет, я еду"), ("key", "enter")] and gap == 15
+    for size in (99, 101, 450, 3000, 20_000):
+        pieces, gap = plan_writing("x" * size)
+        assert "".join(c for _, c in pieces) == "x" * size and max(len(c) for _, c in pieces) <= 20
+        assert len(pieces) * gap <= 1600
+    line, _ = plan_writing("x" * 50, whole=1000)  # one line of a long text goes at the speed of the whole
+    assert len(line) == 5
+    assert plan_writing("")[0] == []
 
 
 def test_plan_typing():

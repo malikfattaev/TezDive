@@ -1549,7 +1549,7 @@ class TaskRunner:
                 pieces.append(Action(ActionKind.KEY, text="shift+enter", raw="key shift+enter", id=action.id))
             if line:
                 pieces.append(Action(ActionKind.TYPE, target=None if pieces else action.target, text=line,
-                                     raw=action.raw, id=action.id))
+                                     amount=len(body), raw=action.raw, id=action.id))
         if action.target is not None and (not pieces or pieces[0].kind != ActionKind.TYPE):
             pieces.insert(0, Action(ActionKind.CLICK, target=action.target, raw=action.raw, id=action.id))
         if tail := text[len(body):]:
