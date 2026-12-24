@@ -25,7 +25,6 @@ PLAY, PLAY_CORNER = 0.27, 0.06  # from the middle to the triangle's corners, bef
 BAR_W, BAR_H, BAR_APART = 0.16, 0.50, 0.28  # the pause; apart: from middle to middle
 WHITE = 0.96
 ROOM = 34.0  # round the flower, for its light
-TURN_S = 9.0  # one turn while it works
 CALM_AFTER_S = 0.35  # it goes grey only when nothing follows: from hearing straight to working
 
 # mood -> (the glass from the top to the bottom, the shine at its top left, the light around it)
@@ -69,7 +68,7 @@ def outline(cx: float, cy: float, radius: float) -> Any:
 
 
 def _shape(size: float, room: float) -> Any:
-    """A layer with the flower's path, that turns about its middle."""
+    """A layer with the flower's path."""
     s = Quartz.CAShapeLayer.layer()
     s.setFrame_(Quartz.CGRectMake(0, 0, size + 2 * room, size + 2 * room))
     s.setPath_(outline(room + size / 2, room + size / 2, size / 2))
@@ -291,7 +290,6 @@ class Flower:
         self.listening = False
         self.on_press: Callable[[], bool] = lambda: False  # True: the press counts
         self._token = 0
-        self._turning = False
         self.win: Any = None
         self.hand: Any = None
         self.layer = self._build()
@@ -334,7 +332,6 @@ class Flower:
         self.lights: dict[str, Any] = {}
         self.glasses: dict[str, Any] = {}
         self.seas: dict[str, _Sea] = {}
-        turning = [shade]
         for mood in ("hearing", "working"):
             light = _shape(FLOWER, ROOM)
             light.setFillColor_(_rgb(MOODS[mood][2]))
@@ -345,7 +342,6 @@ class Flower:
             light.setOpacity_(0.0)
             self.body.addSublayer_(light)
             self.lights[mood] = light
-            turning.append(light)
         cut = Quartz.CALayer.layer()
         cut.setFrame_(root.bounds())
         mask = _shape(FLOWER, ROOM)
@@ -372,7 +368,6 @@ class Flower:
         rim.setStrokeColor_(col((1, 1, 1), 0.42))
         rim.setLineWidth_(1.0)
         self.body.addSublayer_(rim)
-        self.petals = [*turning, mask, rim]
         self.middle = Quartz.CALayer.layer()
         self.middle.setFrame_(root.bounds())
         self.middle.setOpacity_(WHITE)
@@ -428,10 +423,7 @@ class Flower:
             self.body.setTransform_(Quartz.CATransform3DIdentity)
         if self.win is not None:
             AppHelper.callLater(SOFT_S + 0.1, self._calm)
-        if mood == "working":
-            self._turn()
-        else:
-            self._rest()
+        self._breathe(mood == "working")
 
     def _calm(self) -> None:
         """Waves that are gone stop."""
@@ -449,48 +441,16 @@ class Flower:
                 self.seas["hearing"].reach(DEEP["hearing"][1] + VOICE_LIFTS * loud)
                 self.body.setTransform_(Quartz.CATransform3DMakeScale(1 + 0.07 * loud, 1 + 0.07 * loud, 1))
 
-    def _turn(self) -> None:
-        if self.still or self._turning or self.win is None:
-            return
-        self._turning = True
-        now = self._angle()
-        for p in self.petals:
-            a = Quartz.CABasicAnimation.animationWithKeyPath_("transform.rotation.z")
-            a.setFromValue_(now)
-            a.setToValue_(now - 2 * math.pi)
-            a.setDuration_(TURN_S)
-            a.setRepeatCount_(1e9)
-            p.addAnimation_forKey_(a, "turn")
-        breathe = Quartz.CABasicAnimation.animationWithKeyPath_("shadowRadius")
-        breathe.setFromValue_(9.0)
-        breathe.setToValue_(16.0)
-        breathe.setDuration_(1.3)
-        breathe.setAutoreverses_(True)
-        breathe.setRepeatCount_(1e9)
-        breathe.setTimingFunction_(Quartz.CAMediaTimingFunction.functionWithName_("easeInEaseOut"))
-        self.lights["working"].addAnimation_forKey_(breathe, "breathe")
-
-    def _angle(self) -> float:
-        seen = self.petals[0].presentationLayer()
-        return float(seen.valueForKeyPath_("transform.rotation.z") or 0.0) if seen is not None else 0.0
-
-    def _rest(self) -> None:
-        """The petals run on to the next place where the flower looks the same, and stop there."""
-        if not self._turning:
-            return
-        self._turning = False
-        now = self._angle()
-        step = 2 * math.pi / PETALS
-        end = (math.floor(now / step) - (1 if now % step < step * 0.35 else 0)) * step
-        speed = 2 * math.pi / TURN_S
-        for p in self.petals:
-            a = Quartz.CABasicAnimation.animationWithKeyPath_("transform.rotation.z")
-            a.setFromValue_(now)
-            a.setToValue_(end)
-            a.setDuration_(2.0 * (now - end) / speed)  # starts as fast as it was turning
-            a.setTimingFunction_(Quartz.CAMediaTimingFunction.functionWithControlPoints____(0.33, 0.66, 0.66, 1.0))
-            p.addAnimation_forKey_(a, "turn")  # (it looks the same at `end` as unturned, which is what follows)
-        self.lights["working"].removeAnimationForKey_("breathe")
+    def _breathe(self, on: bool) -> None:
+        """The light round it, while it works."""
+        light = self.lights["working"]
+        if not on:
+            light.removeAnimationForKey_("breathe")
+        elif not self.still and self.win is not None and light.animationForKey_("breathe") is None:
+            breathe = _forever("shadowRadius", 9.0, 16.0, 1.3)
+            breathe.setAutoreverses_(True)
+            breathe.setTimingFunction_(Quartz.CAMediaTimingFunction.functionWithName_("easeInEaseOut"))
+            light.addAnimation_forKey_(breathe, "breathe")
 
     # ------------------------------------------------------------ where it is
     def place(self, x: float, y: float, screen_h: float) -> None:
