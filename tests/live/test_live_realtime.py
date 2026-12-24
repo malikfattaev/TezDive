@@ -163,6 +163,7 @@ PLACES = 'window left "https://a.com"\nwindow right "https://b.com"'
 
 async def test_the_planner_starts_on_a_long_request_while_it_is_spoken():
     planner = Planner([
+        ("before seeing what came of it", False, "done"),
         ("the weather", False, 'open "https://weather.com"\ndone "All four are open."'),
         ("train status", True, PIX),  # it writes the last part again
         ("Pixabay", True, PIX),

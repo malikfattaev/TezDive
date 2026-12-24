@@ -292,7 +292,7 @@ async def test_user_takeover_from_bus_stops_task():
 
 async def test_stop_requested_event_and_stale_events_ignored():
     bus = EventBus()
-    planner = FakePlanner([[(20, "scroll down\n")] * 5 + ['done "ok"'], [(30, "scroll down\n")] * 50])
+    planner = FakePlanner([[(20, "scroll down\n")] * 5 + ['done "ok"'], "done\n", [(30, "scroll down\n")] * 50])
     runner, _ = make(planner, bus=bus)
     bus.publish(StopRequested(reason="old"))  # queued before the task started: ignored
     await asyncio.sleep(0.002)

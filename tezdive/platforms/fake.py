@@ -51,7 +51,7 @@ class FakePlatform(Platform):
         return AXSnapshot(self.app, self.window, els)
 
     async def capture_frame(self, max_width: int = 1280, min_change: float = 0.002) -> Frame | None:
-        if self._frame_counter == self._last_frame_counter:
+        if self._frame_counter == self._last_frame_counter and min_change > 0:
             return None
         self._last_frame_counter = self._frame_counter
         return Frame(taken_ms=now_ms(), width=800, height=600, png=b"\x89PNG-fake")

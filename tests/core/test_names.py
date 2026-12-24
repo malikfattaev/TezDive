@@ -36,12 +36,12 @@ def test_asked_for_again_at_once_it_was_the_wrong_thing(monkeypatch):
 
 async def test_what_the_planner_opened_once_the_rules_open_from_then_on():
     bus, plat = EventBus(), FakePlatform()
-    planner = FakePlanner([f'open "{SITE}"\ndone', 'click #e3\ndone "Сохранил"', "done"])
+    planner = FakePlanner([f'open "{SITE}"\ndone', "done", 'click #e3\ndone "Сохранил"', "done"])
     agent = Agent(plat, planner, router=RuleRouter(platform_name="fake"), bus=bus)
     assert (await agent.wait(await agent.start_task("открой ютуб"), 5)).state == "done"
-    assert len(planner.calls) == 1 and [a.text for a in plat.performed] == [SITE]
+    assert len(planner.calls) == 2 and [a.text for a in plat.performed] == [SITE]  # (it looks at the page that came)
     assert (await agent.wait(await agent.start_task("Открой ютуб."), 5)).state == "done"
-    assert len(planner.calls) == 1 and [a.text for a in plat.performed] == [SITE, SITE]  # no model this time
+    assert len(planner.calls) == 2 and [a.text for a in plat.performed] == [SITE, SITE]  # no model this time
     # more than opening one thing is not a name for it
     assert (await agent.wait(await agent.start_task("открой сохранение"), 5)).state == "done"
     assert agent.router.apps.learned.find("сохранение") is None

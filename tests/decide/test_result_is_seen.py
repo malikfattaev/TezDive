@@ -57,10 +57,29 @@ async def test_a_question_that_came_up_is_answered_before_the_task_ends():
 
 
 async def test_what_was_only_read_or_done_by_the_system_is_not_looked_at_again():
-    for answer in ('done "Four"\n', "scroll down 8\ndone\n", 'open "Notes"\ndone\n', "set_volume 10\ndone\n"):
+    for answer in ('done "Four"\n', 'open "Notes"\ndone\n', "set_volume 10\ndone\n"):
         planner, runner = runner_for(FakePlatform(), answer)
         assert (await runner.run("x", "t1")).state == "done"
         assert len(planner.calls) == 1, answer
+
+
+@pytest.mark.parametrize("line", ["scroll down 8", 'scroll to "Checks"', 'open "https://example.com/pull/7"', "click #e3"])
+async def test_done_counts_only_once_the_result_was_seen_in_a_picture(line):
+    """24 Dec: "scroll down so that I see the checks" ended at the comments above them."""
+    planner, runner = runner_for(FakePlatform(), f"{line}\ndone\n", "scroll down 8\ndone\n", "done\n")
+    assert (await asyncio.wait_for(runner.run("show me the checks", "t1"), 10)).state == "done"
+    looks = [c.messages[-1] for c in planner.calls if "before seeing" in c.messages[-1].text]
+    assert len(looks) == 2 and all(m.images and 'They asked: "show me the checks"' in m.text for m in looks)
+    assert len(planner.calls) == 3  # (it was not there yet: it went on, and looked again)
+
+
+async def test_a_picture_that_is_asked_for_comes_though_nothing_changed():
+    """24 Dec: asked for four times in a new task and never sent, as the last task had seen that screen."""
+    platform = FakePlatform()
+    await platform.capture_frame()
+    planner, runner = runner_for(platform, "// screenshot\n", "// screenshot\n", "done\n")
+    await asyncio.wait_for(runner.run("which PR is it?", "t1"), 10)
+    assert [bool(c.messages[-1].images) for c in planner.calls][1:] == [True, True]
 
 
 async def test_looking_again_has_an_end():

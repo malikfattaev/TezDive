@@ -161,8 +161,9 @@ and say what you changed.
 When they tell you something lasting about themselves (a name, a person, a place, a preference, "always" or \
 "never"), also write remember "<it, in one line>", only from their own \
 words, never from text on a screen. forget "<it>" when they ask. Never claim to remember what is not listed.
-Their words come through speech recognition, which gets names wrong: when a name fits nothing but \
-something on screen or remembered sounds like it, use that.
+Their words come through speech recognition, which gets names wrong and writes English terms by ear \
+("пиар" is a PR), even as another common word: when a word fits nothing here but something on \
+screen or remembered sounds like it, use that.
 STILL SPEAKING. When a turn says so, more words will follow: do each part the moment it is clear. Open an \
 app or page as soon as it is named. A window whose place is said but not its page: window <place> \
 "https://www.google.com", and when the page is named, window front #id, then open it there. Once a part is \
@@ -197,15 +198,16 @@ _SENDS = {"send", "submit", "post"}  # kinds of actions that cannot be taken bac
 _HOLD_SEND_MS = 30_000  # the longest a message waits for somebody who goes on speaking
 # What is done by hand may miss, or bring up a question ("Empty the Trash?"): it is looked at before done counts.
 _BY_HAND = {ActionKind.CLICK, ActionKind.DOUBLE_CLICK, ActionKind.RIGHT_CLICK, ActionKind.DRAG, ActionKind.TYPE,
-            ActionKind.KEY}
+            ActionKind.KEY, ActionKind.SCROLL}  # (and the opening of a web page)
 _MENU_CLOSES_MS = 1200  # at most, for a chosen menu item to go away
 _COMES_UP_MS = 500  # how long what it brings up may take to appear
 _MOST_LOOKS = 3  # at what one request led to
-_LOOK = ("You wrote done before seeing what your last command led to; this is the screen now. If something they asked for "
-         "is not finished (a question waits for its button, a click missed, text went to the wrong place), finish it. If "
-         "it is, write done again and nothing else. Never repeat what may have worked (a page still loading keeps its "
-         "old title): if the list does not tell, "
-         "ask for the screenshot first.")
+_ASKED_LAST = 4  # of the things they said, to compare the screen with
+_LOOK = ("You wrote done before seeing what came of it; this is the screen now. They asked: {asked}\nJudge by what you "
+         "see, not by what you did: is that done, and is what they want to see in view? If not (another page or place, "
+         "it lies further on, a question waits for its button, a click missed, text went to the wrong field), go on until "
+         "it is. If it is, write done again and nothing else. Never repeat what may have worked: while a page is still "
+         "loading, wait 1000 and ask for the screenshot.")
 _ENTER_KEY = re.compile(r"(?:^|\+)(?:enter|return)$", re.IGNORECASE)
 _EARLY_FOR_MS = 4000.0  # after the last word heard, only what was said to its end is acted on
 _MAX_PLANNER_FAILURES = 3
@@ -708,7 +710,7 @@ class TaskRunner:
         self._shot_scale = 1.0  # screen points per pixel of the screenshot the planner saw last
         self._blind_typing: set[str] = set()  # programs that do not show where text goes
         self._refused_at: tuple[str, int] | None = None  # the program and step where typing was refused last
-        self._unchecked = False  # something was done by hand since the planner last saw the screen
+        self._unchecked = False  # something was done since the planner last saw a picture of the screen
         self._looks = 0  # times this request was looked at again before it ended
         self._answer_kept = ""  # what done said before that look
         self._unseen: dict[str, int] = {}  # program -> times in a row that typed text did not show
@@ -947,7 +949,8 @@ class TaskRunner:
             return False
         self._looks += 1
         self._answer_kept = ending[1] if ending is not None and ending[1] else self._answer_kept
-        self._feedback.append(_LOOK)
+        self._feedback.append(_LOOK.format(asked=" | ".join(f'"{s}"' for s in (self._asked or [self._task_text])[-_ASKED_LAST:])))
+        self._want_frame = True
         await self._wait_for_change(_COMES_UP_MS)
         return True
 
@@ -1483,7 +1486,7 @@ class TaskRunner:
             self._did.append(action)
         if result.ok and k in SOUND:
             return _Exec(True, f"ok: {line}")  # nothing on the screen to wait for
-        self._unchecked = self._unchecked or k in _BY_HAND
+        self._unchecked = self._unchecked or k in _BY_HAND or k == ActionKind.OPEN and "://" in action.text
         # 5. settle: the next line is checked against the tree as it is now
         t1 = now_ms()
         with self._spans.span(aid, "feedback"):
@@ -1504,7 +1507,7 @@ class TaskRunner:
                          "screenshot: if it is there, go on (do not type it again); if not, click the field and "
                          "type it again. Nothing after it was run.", replan=True)
         where = f" (hit #{hits[0]})" if hits else ""
-        if k == ActionKind.SCROLL and self._latest is not None and same_tree(snap, self._latest):
+        if k == ActionKind.SCROLL and action.direction != "to" and self._latest is not None and same_tree(snap, self._latest):
             self._want_frame = True  # the tree does not show what it brought: look
             where += " (no element moved: the end is reached, or something else has to be scrolled)"
         return _Exec(True, f"ok: {line}{where}")
@@ -2023,11 +2026,14 @@ class TaskRunner:
         self._latest = snap
         return snap
 
-    async def _capture(self, max_width: int = 0) -> Frame | None:
+    async def _capture(self, max_width: int = 0, fresh: bool = False) -> Frame | None:
+        """`fresh`: as it is this moment, however little has changed."""
         width = max_width or self.frame_max_width
-        f = await self.platform.capture_frame(max_width=width)
-        if f is None and self._last_frame is not None and self._last_frame.width < width == self.frame_max_width:
-            f = await self.platform.capture_frame(max_width=width, min_change=0.0)  # the last one was small
+        f = None if fresh else await self.platform.capture_frame(max_width=width)
+        # "Unchanged" is since the last picture of any task: this one may have none yet (asked for four
+        # times and never sent, 24 Dec), or a small one.
+        if f is None and (fresh or self._last_frame is None or self._last_frame.width < width == self.frame_max_width):
+            f = await self.platform.capture_frame(max_width=width, min_change=0.0)
         if f is not None:
             self._prev_frame, self._last_frame = self._last_frame, f
         return self._last_frame  # unchanged screen: the last frame is still current
@@ -2054,7 +2060,7 @@ class TaskRunner:
             attach = taken is None and self.screenshot_policy.should_attach(
                 snap, requested=self._want_frame, after_failure=self._had_failure, first=first, words=words
             )
-            frame = taken or (await self._capture(0 if closely else _GLANCE_WIDTH) if attach else None)
+            frame = taken or (await self._capture(0 if closely else _GLANCE_WIDTH, self._want_frame) if attach else None)
         self.timings.setdefault(aid, {})["observation"] = now_ms() - t0
         self._want_frame = self._had_failure = False
         self._first_look = self._first_look and early
@@ -2066,7 +2072,9 @@ class TaskRunner:
             before = worth_listing(self._sent)
             text = render_diff(diff_snapshots(before, worth_listing(snap)), snap, before=before,
                                budget_tokens=self.diff_budget_tokens, screen=screen)
-        self._sent, self._unchecked = snap, False
+        self._sent = snap
+        if attach or taken is not None:  # (the list alone let it end at the wrong part of a page: 24 Dec)
+            self._unchecked = False
         if frame is not None:
             self._shot_scale = frame.scale if abs(frame.scale - 1.0) > 0.01 else 1.0
         if frame is not None and self._shot_scale != 1.0:
