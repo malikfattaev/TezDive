@@ -18,6 +18,8 @@ from tezdive.platforms.fake import demo_elements
         'quit "Telegram"',
         "quit",
         "scroll up 3 on #e5",
+        "scroll to #e5",
+        'scroll to "Failed checks"',
         'type "hello \\"world\\""',
         'type "abc" into #e2',
         "key cmd+shift+t",
@@ -46,7 +48,7 @@ def test_comments_and_blank():
     assert parse_line("   // thinking") is None
 
 
-@pytest.mark.parametrize("bad", ["click", "fly away", "scroll sideways", "type hello", "wait soon", "click e12"])
+@pytest.mark.parametrize("bad", ["click", "fly away", "scroll sideways", "scroll to", "scroll to @1,2", "type hello", "wait soon", "click e12"])
 def test_errors(bad):
     with pytest.raises(ParseError):
         parse_line(bad)

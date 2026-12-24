@@ -36,7 +36,7 @@ class FakeSource(DictAdapter):
     def __init__(self):
         self.win = window()
         self.calls = []
-        self.press_ok = True
+        self.press_ok = self.scrolls = True
         self.focus_ok = True
         self.focused_after = True
         self.value_ok = True
@@ -63,6 +63,10 @@ class FakeSource(DictAdapter):
     def press(self, key):
         self.calls.append(("press", key))
         return self.press_ok
+
+    def scroll_to(self, key):
+        self.calls.append(("scroll_to", key))
+        return self.scrolls
 
     def set_focused(self, key):
         self.calls.append(("focus", key))
@@ -560,3 +564,62 @@ async def test_typing_ends_at_once_when_it_is_stopped():
     stopped.set()
     await asyncio.sleep(0.05)
     assert drv.typed == "при"
+
+
+class Page(FakeSource):
+    """A long page: a tab and a section of the same name, both out of view."""
+
+    def __init__(self, lands=None):
+        super().__init__()
+        self.lands = lands
+        self.section = node("AXGroup", "section", description="Checks", pos=(0, 0), size=(700, 1))
+        self.win["children"] = [
+            node("AXLink", "tab", title="Checks (5)", pos=(0, 0), size=(60, 1), actions=["AXPress"]),
+            node("AXLink", "price", title="Pricing", pos=(0, 0), size=(60, 1), actions=["AXPress"]),
+            node("AXStaticText", "tabtext", value="Checks", pos=(0, 0), size=(50, 1)),
+            node("AXStaticText", "talk", value="all the checks have passed here", pos=(0, 30), size=(700, 20)), self.section]
+
+    def scroll_to(self, key):
+        if self.lands is not None:
+            self.section.update(position=self.lands, size=(700, 90))
+        return super().scroll_to(key)
+
+    def read(self, n):
+        return super().read(self.section if n == "section" else n)  # (on a Mac a node is its own key)
+
+
+def make(source):
+    driver = FakeDriver()
+    return MacPlatform(source=source, driver=driver, opener=FakeOpener(), capture=FakeCapture(), tap_factory=FakeTap,
+                       screen_size=(1440, 900), check_permissions_fn=lambda **kw: []), driver
+
+
+@pytest.mark.parametrize("said", ["checks", "CI checks"])
+async def test_a_part_of_the_page_is_scrolled_to_by_its_name(said):
+    p, driver = make(source := Page(lands=(0, 100)))
+    r = await p.perform(parse_line(f'scroll to "{said}"'), await p.read_tree())
+    assert r.ok and source.calls == [("scroll_to", "section")] and driver.calls == []
+
+
+async def test_what_lies_below_the_part_that_is_seen_is_found_too():
+    source = Page(lands=(0, 100))
+    source.section["size"] = (700, 0)  # a browser gives it no height, 24 Dec
+    p, _ = make(source)
+    assert "Checks" not in {e.name for e in (await p.read_tree()).elements.values() if e.role == "group"}
+    assert (await p.perform(parse_line('scroll to "checks"'), await p.read_tree())).ok
+    assert source.calls == [("scroll_to", "section")]
+
+
+async def test_what_comes_in_at_the_bottom_edge_is_brought_up():
+    p, driver = make(Page(lands=(0, 500)))
+    assert (await p.perform(parse_line('scroll to "checks"'), await p.read_tree())).ok
+    assert driver.calls == [("scroll", -380, 0, Point(350, 300))]
+
+
+async def test_a_place_that_cannot_be_scrolled_to_is_reported():
+    p, _ = make(source := Page())
+    snap = await p.read_tree()
+    assert "is called" in (await p.perform(parse_line('scroll to "reviews"'), snap)).error
+    assert "did not come into view" in (await p.perform(parse_line('scroll to "checks"'), snap)).error
+    source.scrolls = False
+    assert "cannot scroll to it" in (await p.perform(parse_line('scroll to "checks"'), snap)).error

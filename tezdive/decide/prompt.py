@@ -50,6 +50,7 @@ VERB_EXAMPLES: list[tuple[str, str]] = [
     ("move <target>", "move #e3"),
     ("drag <target> to <target>", "drag #e4 to #e9"),
     ("scroll <up|down|left|right> [n] [on <target>]", "scroll down 8 on #e5"),
+    ('scroll to <#id|"text">', 'scroll to "Reviews"'),
     ('type "<text>" [into <target>]', 'type "hello world" into #e2'),
     ("key <combo>", "key {mod}+shift+t"),
     ('open "<app name or url>"', 'open "Slack"'),
@@ -98,7 +99,7 @@ RULES
 - FINISH IN THE SAME ANSWER. Every answer costs the user seconds and money. When your commands do all \
 that was asked, write done as the last line right after them: type "On my way" into #e8, key enter, done. \
 If one of them fails, done does not count and you get another turn. Stop without done only when you must \
-see the result to know what to do next, or to answer.
+see the result first.
 - When the list lacks an element (many apps list little or nothing), work from the screenshot just as \
 well: click @x,y on what you see.
 - set_volume and playback work for whatever plays: never keys (f1-f12 do neither) or the \
@@ -111,7 +112,7 @@ when they ask you to. What goes with it (a file) is attached first, then the tex
 - type inserts text at the focus: target a field with into, or click it first. To replace \
 text, key {mod}+a then type. A line break is \\n in the quotes; in a chat box or email body a \
 new line is never key enter (it sends): use \\n or key shift+enter.
-- The screen text is the truth. The moment it shows the task is complete, write \
+- The moment the screen shows the task is complete, write \
 done: do not re-check or tidy up. Ask for a screenshot only when the words ask about something the list \
 lacks (a picture, colours, layout, what else is on screen: the list describes the front window only).
 - The user watches the screen. Never tell them what you did or are doing, with say or with done. \
@@ -135,12 +136,11 @@ whenever something belongs in, or is to be read from, a window that is not the f
 open "https://..." with the full address goes to a website, in a new tab of the FRONT window (never type \
 addresses into the address bar); for a page in its own window write window <place> "https://...". Places: \
 full left right top bottom top-left top-right bottom-left bottom-right center minimize; they and close \
-also take #w3 or an app name. Several windows are placed in one turn; use windows that are already open \
-first, never drag them. Tiled in corners, the user may call them tabs: first = top-left, second = \
-top-right, third = bottom-left, fourth = bottom-right. To end a program use quit, never its menu \
+also take #w3 or an app name. Several windows are placed in one turn; use open windows first, never drag them. Tiled in corners, the user may call them tabs, \
+counted in reading order. To end a program use quit, never its menu \
 ("Log out" is not it).
-- SCROLL. n is in tenths of the visible height: 8 (or no n) is the next screenful, 25 is far, 1000 the very end. Aim at \
-the list to move. What came into view follows.
+- SCROLL. To show some part of a page: scroll to "<its heading, in the page's words>". n is in tenths of \
+the visible height: 8 (or no n) is the next screenful, 1000 the very end. Aim at the list to move.
 - A User: line is what they have just said. While you are working it changes or adds to the task and \
 takes priority: do what it asks and keep going. Finish early only if they say to stop.
 """

@@ -5,6 +5,7 @@ Grammar (case-insensitive verbs):
     click <target>                 double_click <target>       right_click <target>
     move <target>                  drag <target> to <target>
     scroll <up|down|left|right> [<n>] [on <target>]
+    scroll to <#id|"text on the page">
     type "<text>" [into <target>]
     key <combo>                    e.g. key cmd+shift+t, key enter
     open "<app name or url>"
@@ -113,6 +114,15 @@ def parse_line(line: str) -> Action | None:
         if len(args) != 3 or args[1].lower() != "to":
             raise ParseError(f"use: drag <target> to <target>: {raw}")
         return Action(ActionKind.DRAG, target=parse_target(args[0]), to=parse_target(args[2]), raw=raw)
+
+    if verb == "scroll" and args and args[0].lower() == "to":
+        words = " ".join(args[1:])
+        if words[:1] == "#":
+            return Action(ActionKind.SCROLL, target=parse_target(words), direction="to", raw=raw)
+        words = (_unquote(args[1]) or "").strip() if len(args) == 2 and args[1][0] == '"' else words
+        if not words or words[0] == "@":
+            raise ParseError(f'use: scroll to <#id|"text">: {raw}')
+        return Action(ActionKind.SCROLL, text=words, direction="to", raw=raw)
 
     if verb == "scroll":
         if not args or args[0].lower() not in {"up", "down", "left", "right"}:
@@ -385,6 +395,8 @@ def format_action(a: Action) -> str:
         return f"{k.value} {format_target(a.target)}"  # type: ignore[arg-type]
     if k == ActionKind.DRAG:
         return f"drag {format_target(a.target)} to {format_target(a.to)}"  # type: ignore[arg-type]
+    if k == ActionKind.SCROLL and a.direction == "to":
+        return f"scroll to {format_target(a.target) if a.target else json.dumps(a.text, ensure_ascii=False)}"
     if k == ActionKind.SCROLL:
         s = f"scroll {a.direction} {a.amount}"
         return s + (f" on {format_target(a.target)}" if a.target else "")

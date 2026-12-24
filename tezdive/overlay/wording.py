@@ -51,7 +51,7 @@ def describe(action: Action, label: str = "") -> str:
     if k == ActionKind.QUIT:
         return f"Quitting {clip(action.text, 48)}" if action.text else "Quitting the app"
     if k == ActionKind.SCROLL:
-        return f"Scrolling {action.direction or 'down'}"
+        return "Scrolling to it" if action.direction == "to" else f"Scrolling {action.direction or 'down'}"
     if k == ActionKind.VOLUME:
         return "Changing the volume"
     if k == ActionKind.PLAYBACK:

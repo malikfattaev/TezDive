@@ -14,7 +14,7 @@ import time
 from collections.abc import AsyncIterator, Callable
 from typing import Any
 
-from ...core.platform import Platform, UserInputEvent
+from ...core.platform import Platform, UserInputEvent, place_of, search_snapshot
 from ...core.protocol import WINDOW_PLACES
 from ...core.types import (
     Action,
@@ -92,6 +92,9 @@ def find_window(wins: list[dict[str, Any]], want: str, web: tuple[str, ...] | No
 def _within(bounds: tuple[float, float, float, float], p: Point) -> bool:
     x, y, w, h = bounds
     return x <= p.x < x + w and y <= p.y < y + h
+
+_PLACE_FROM_TOP = 0.2  # of the window: where a place that was scrolled to is put (page headers cover the edge)
+_SCROLLED_MS = 800  # how long a page may take to get there
 
 
 class MacPlatform(Platform):
@@ -249,14 +252,11 @@ class MacPlatform(Platform):
     async def find_text(self, query: str, limit: int = 8) -> list[str]:
         """A deep read of the focused window (thousands of elements, a few seconds at most),
         with its own id registry so the ids the planner is using do not move."""
-        from ...core.platform import search_snapshot
-        from .tree import ElementRegistry
+        return search_snapshot(await asyncio.to_thread(self._read_all, ElementRegistry()), query, limit=limit)
 
-        def deep() -> AXSnapshot:
-            return read_snapshot(self.source, ElementRegistry(), max_elements=8000, budget_ms=4000.0,
-                                 max_visit=60000, include_extra_roots=False)
-
-        return search_snapshot(await asyncio.to_thread(deep), query, limit=limit)
+    def _read_all(self, registry: ElementRegistry) -> AXSnapshot:
+        return read_snapshot(self.source, registry, max_elements=8000, budget_ms=4000.0,
+                             max_visit=60000, include_extra_roots=False, all_of_it=True)
 
     async def find_faces(self) -> list[Rect]:
         """Faces on the main display, in screen points, left to right (Vision, on this Mac)."""
@@ -361,6 +361,8 @@ class MacPlatform(Platform):
                 a = resolve_point(action.target, snapshot)
                 point = resolve_point(action.to, snapshot)
                 self.driver.drag(a, point)
+            elif k == ActionKind.SCROLL and action.direction == "to":
+                point = self._scroll_to(action, snapshot)
             elif k == ActionKind.SCROLL:
                 point, area = scroll_area(action.target, snapshot, self.driver.location(), self.screen_size())
                 w1, w2 = scroll_deltas(action.direction or "down", action.amount, area)
@@ -523,6 +525,40 @@ class MacPlatform(Platform):
             return False
         node = self.registry.node_for(el.id)
         return node is not None and bool(self.source.press(node))
+
+    def _scroll_to(self, action: Action, snapshot: AXSnapshot | None) -> Point:
+        """Bring a place of the page into view, wherever on it that is, and what follows it too."""
+        if action.target is not None:
+            el, registry = element_for(action.target, snapshot), self.registry
+        else:
+            registry = ElementRegistry()
+            el = place_of(self._read_all(registry), action.text)
+        if el is None:
+            raise TargetError(f'nothing in this window is called "{action.text}": use a word the page itself has')
+        node = registry.node_for(el.id)
+        if node is None or not self.source.scroll_to(node):
+            raise TargetError("this program cannot scroll to it: use scroll up or down")
+        place = self._at_rest(node)
+        if place is None:
+            raise TargetError("it did not come into view: use scroll up or down")
+        _, area = scroll_area(None, snapshot, place.center, self.screen_size())
+        lower = place.y - area.y - area.h * _PLACE_FROM_TOP
+        if place.y > area.y + area.h / 2:  # it came in at the bottom edge: what follows it is still hidden
+            self.driver.scroll(-round(lower), 0, Point(place.center.x, area.center.y))
+            place = self._at_rest(node) or place
+        return place.center
+
+    def _at_rest(self, node: Any) -> Rect | None:
+        """Where it is once it has stopped moving; None if it is still out of view."""
+        until, last = now_ms() + _SCROLLED_MS, None
+        while now_ms() < until:
+            raw = self.source.read(node)
+            now = Rect(*raw.position, *raw.size) if raw.position and raw.size else None
+            if now is not None and now.w > 1 and now.h > 1 and now == last:
+                return now
+            last = now
+            time.sleep(0.04)
+        return last if last is not None and last.w > 1 and last.h > 1 else None
 
     def _type(self, action: Action, snapshot: AXSnapshot | None, stopped: threading.Event) -> Point | None:
         target = action.target

@@ -6,11 +6,12 @@ and the core is testable with `FakePlatform` (tezdive/platforms/fake.py).
 
 from __future__ import annotations
 
+import re
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
-from .types import Action, ActionResult, AXDiff, AXSnapshot, Frame, Point, Rect
+from .types import Action, ActionResult, AXDiff, AXSnapshot, Frame, Point, Rect, UIElement
 
 
 @dataclass
@@ -126,6 +127,20 @@ def search_snapshot(snapshot: AXSnapshot, query: str, *, limit: int = 8, after: 
         if len(out) >= limit:
             break
     return out
+
+
+def place_of(snapshot: AXSnapshot, query: str) -> UIElement | None:
+    """What on the page the words name best: the most of what they say, then a name that says little
+    else, then the widest (a section is called like the tab that leads to it, and is wider)."""
+    words = re.findall(r"\w+", query.casefold())
+
+    def fit(el: UIElement) -> tuple[int, int, float]:
+        name = " ".join(el.name.casefold().split())
+        return sum(len(w) for w in words if re.search(rf"\b{w}", name)), -len(name), el.bounds.w if el.bounds else 0
+
+    named = [el for el in snapshot.elements.values() if el.name and el.role != "window"]
+    best = max(named, key=fit, default=None)
+    return best if best is not None and 2 * fit(best)[0] >= len("".join(words)) > 0 else None
 
 
 def diff_snapshots(old: AXSnapshot | None, new: AXSnapshot) -> AXDiff:

@@ -412,6 +412,9 @@ class AXSource:
     def press(self, node: Any) -> bool:
         return self._mod().AXUIElementPerformAction(node, "AXPress") == C.kAXErrorSuccess
 
+    def scroll_to(self, node: Any) -> bool:
+        return self._mod().AXUIElementPerformAction(node, "AXScrollToVisible") == C.kAXErrorSuccess
+
     def set_focused(self, node: Any) -> bool:
         return self._mod().AXUIElementSetAttributeValue(node, "AXFocused", True) == C.kAXErrorSuccess
 
