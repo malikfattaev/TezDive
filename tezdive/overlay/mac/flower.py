@@ -320,7 +320,7 @@ class Flower:
         full, mid = FLOWER + 2 * ROOM, FLOWER / 2 + ROOM
         root = Quartz.CALayer.layer()
         root.setFrame_(Quartz.CGRectMake(0, 0, full, full))
-        self.body = Quartz.CALayer.layer()  # all of it but the button: it swells with the voice
+        self.body = Quartz.CALayer.layer()  # all of it but the button
         self.body.setFrame_(root.bounds())
         root.addSublayer_(self.body)
         shade = _shape(FLOWER, ROOM)
@@ -420,7 +420,6 @@ class Flower:
                 light.setOpacity_(0.55 if name == mood else 0.0)
             for name, sea in self.seas.items():  # one comes out of the middle while the other goes back into it
                 sea.reach(DEEP[name][1] if name == mood else 0.0)
-            self.body.setTransform_(Quartz.CATransform3DIdentity)
         if self.win is not None:
             AppHelper.callLater(SOFT_S + 0.1, self._calm)
         self._breathe(mood == "working")
@@ -432,14 +431,10 @@ class Flower:
                 sea.flow(False)
 
     def level(self, loud: float) -> None:
-        """How loud the voice is: the waves reach further with it, and it swells and glows a little."""
-        if self.mood != "hearing" or not self.shown:
-            return
-        with moving(0.4, gently=True):
-            self.lights["hearing"].setOpacity_(0.45 + 0.4 * loud)
-            if not self.still:
+        """How loud the voice is: the waves reach further with it. Nothing else follows it."""
+        if self.mood == "hearing" and self.shown and not self.still:
+            with moving(0.4, gently=True):
                 self.seas["hearing"].reach(DEEP["hearing"][1] + VOICE_LIFTS * loud)
-                self.body.setTransform_(Quartz.CATransform3DMakeScale(1 + 0.07 * loud, 1 + 0.07 * loud, 1))
 
     def _breathe(self, on: bool) -> None:
         """The light round it, while it works."""
