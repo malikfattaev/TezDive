@@ -191,6 +191,7 @@ _UNTIL_STOP = re.compile(
 _CLOSING_KEY = re.compile(r"(?:^|\+)(?:w|q)$|alt\+f4|ctrl\+w", re.IGNORECASE)
 _TAKES_TEXT = {"textfield", "securetextfield"}
 _CLICKS = {ActionKind.CLICK, ActionKind.DOUBLE_CLICK}
+_BESIDE_PT = 80  # the buttons of a message box (attach, send) lie this near to it
 _TEXT_SHOWS_MS = 600  # how long typed text may take to show in the tree
 _SENDS = {"send", "submit", "post"}  # kinds of actions that cannot be taken back once their words are out
 _HOLD_SEND_MS = 30_000  # the longest a message waits for somebody who goes on speaking
@@ -277,6 +278,11 @@ def freeze(snapshot: AXSnapshot) -> AXSnapshot:
     (diffs against the planner's last view must compare real old state)."""
     return replace(snapshot, elements={k: copy.copy(v) for k, v in snapshot.elements.items()},
                    windows=list(snapshot.windows))
+
+
+def _beside(a: Rect | None, b: Rect | None) -> bool:
+    d = _BESIDE_PT
+    return a is not None and b is not None and b.x - d <= a.center.x <= b.x + b.w + d and b.y - d <= a.center.y <= b.y + b.h + d
 
 
 def _closes(action: Action) -> bool:
@@ -949,9 +955,9 @@ class TaskRunner:
         """Why this step leaves the place they want something written in, or "". (24 Dec: "напиши, что
         окей, отправь ему", said in a talk with an AI, went to people in a messenger behind it.)"""
         said = [*self._asked, self._shown]
-        here = intent.writes_here(said)
+        here = intent.kept_here(said)
         if action.kind in _CLICKS:
-            return self._leaves_the_field(action, snap) if here else ""
+            return self._leaves_the_field(action, snap) if intent.writes_here(said) else ""
         if not (action.kind == ActionKind.OPEN or action.kind == ActionKind.WINDOW and action.shape == "front"):
             return ""
         to = action.text
@@ -960,11 +966,12 @@ class TaskRunner:
         if not to or to.casefold() == snap.app.casefold():
             return ""
         apps = getattr(self.router, "apps", None)
-        words = re.findall(r"\w+", " ".join(said))
+        # ("Why do you go to Telegram again? In this chat!" does not ask for Telegram: 24 Dec)
+        words = re.findall(r"\w+", " ".join(here or said))
         if any(w.casefold() == to.casefold() or apps is not None and (apps.find(w) or "").casefold() == to.casefold() for w in words):
             return ""  # they did say where
         if here:
-            return f"they said to write it here, in {snap.app}: stay in this window"
+            return f"they said to do it here, in {snap.app}: stay in this window"
         if self._kept_here or not intent.writes_to_nobody_named(said):
             return ""
         self._kept_here = True
@@ -975,13 +982,13 @@ class TaskRunner:
         """Another chat is clicked in the list, though the place to write in is open before them."""
         line = action.raw or format_action(action)
         el = snap.elements.get(action.target.element or "") if action.target is not None else None
-        fields = [f"#{e.id}" for e in snap.elements.values()
+        fields = [e for e in snap.elements.values()
                   if e.role in _TAKES_TEXT and not e.extra.get("offscreen") and not intent.search_box(e.role, e.name)]
         if el is None or el.role in _TAKES_TEXT or not fields or line in self._click_refused \
-                or any(a.kind == ActionKind.TYPE for a in self._did):
+                or any(_beside(el.bounds, f.bounds) for f in fields) or any(a.kind == ActionKind.TYPE for a in self._did):
             return ""
         self._click_refused.add(line)
-        return (f"they said to write it here, in what is open now: click {' or '.join(fields)} and type it there. "
+        return (f"they said to write it here, in what is open now: click {' or '.join('#' + f.id for f in fields)} and type it there. "
                 "Do not open another chat. Only if there is no writing here without that click, write that line again.")
 
     def _programs_in(self, said: list[str]) -> dict[str, str]:

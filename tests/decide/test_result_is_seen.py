@@ -270,6 +270,19 @@ def test_writing_here_is_understood(said, here):
     assert intent.writes_here(said) == here
 
 
+@pytest.mark.parametrize(("said", "since"), [
+    (["Вот скриншот в этом чате прикрепи, пожалуйста"], 0),
+    (["Прикрепи сюда скриншот"], 0),
+    (["attach it to this same chat"], 0),
+    (["Зачем ты опять в Telegram переходишь?", "Вот в этом же окне", "Прикрепи"], 1),
+    (["Тут начальник написал, посмотри"], None),  # (only a way of speaking)
+    (["Прикрепи сюда", "Открой почту"], None),
+    (["Прикрепи скриншот"], None),
+])
+def test_anything_asked_for_in_this_chat_is_understood(said, since):
+    assert intent.kept_here(said) == ([] if since is None else said[since:])
+
+
 class Chats(TwoWindows):
     """The list of chats beside the open one, and its message box."""
 
@@ -280,10 +293,11 @@ class Chats(TwoWindows):
             self.elements["e51"] = UIElement("e51", "textfield", "Message", bounds=Rect(200, 500, 300, 30), focused=True)
 
 
-async def test_written_here_never_goes_to_another_window():
+@pytest.mark.parametrize("said", ["спроси тут у него, что проверить", "Вот скриншот в этом чате прикрепи"])
+async def test_asked_for_here_never_goes_to_another_window(said):
     platform = Chats()
     planner, runner = runner_for(platform, "window front #w2\n", 'open "Telegram"\n', "window front #w2\n", "done\n")
-    await asyncio.wait_for(runner.run("спроси тут у него, что проверить", "t1"), 5)
+    await asyncio.wait_for(runner.run(said, "t1"), 5)
     assert platform.performed == []
     assert "stay in this window" in newest(planner, 3)
 
@@ -302,3 +316,11 @@ async def test_other_clicks_are_left_alone(box, said):
     _, runner = runner_for(platform, "click #e50\ndone\n", "done\n")
     await asyncio.wait_for(runner.run(said, "t1"), 5)
     assert [a.raw for a in platform.performed] == ["click #e50"]
+
+
+async def test_the_buttons_of_the_message_box_may_be_clicked():
+    platform = Chats()
+    platform.elements["e52"] = UIElement("e52", "button", "Attach", bounds=Rect(205, 535, 20, 20))
+    _, runner = runner_for(platform, "click #e52\ndone\n", "done\n")
+    await asyncio.wait_for(runner.run("прикрепи сюда скриншот и напиши, что готово", "t1"), 5)
+    assert [a.raw for a in platform.performed] == ["click #e52"]

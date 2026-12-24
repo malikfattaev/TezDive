@@ -69,8 +69,11 @@ _WRITES = re.compile(
     r"\b(?:write|reply|answer|respond|send|text|message|(?:tell|ask)(?!\s+me\b)|"
     r"(?:на|от|до)?пиш(?:и|ите)|написать|ответь|ответить|отвечай|отправ(?:ь|ляй|ить)|отошли|скинь|кинь|перешли|передай|"
     r"спроси(?:те|ть)?|задай(?:те)?|уточни(?:те|ть)?|(?:скажи|сообщи)(?!\s+мне\b))\b", re.IGNORECASE)
-_THIS_PLACE = r"(?:тут|здесь|сюда|эт\w+\s+(?:чат|окн|переписк|бесед|диалог)\w*|here|this\s+(?:chat|window|conversation))\b"
+_THIS_CHAT = (r"(?:сюда|эт\w+\s+(?:(?:же|сам\w+)\s+)*(?:чат|окн|переписк|бесед|диалог)\w*|"
+              r"this\s+(?:same\s+|very\s+)?(?:chat|window|conversation))\b")
+_THIS_PLACE = rf"(?:(?:тут|здесь|here)\b|{_THIS_CHAT})"  # (the first three are often said without meaning a place)
 _HERE = re.compile(rf"\b{_THIS_PLACE}", re.IGNORECASE)
+_IN_THIS_CHAT = re.compile(rf"\b{_THIS_CHAT}", re.IGNORECASE)
 _ELSEWHERE = re.compile(
     rf"\b(?:не|ни|not)\s+(?:(?:в|in)\s+)?{_THIS_PLACE}|\b(?:друг\w+\s+(?:чат|окн)\w*|(?:an)?other\s+(?:chat|window))\b|"
     r"(?<!\bне )(?<!\bnot )(?<!n't )\b(?:(?:перей|зай)(?:ди|дите|ти)|(?:пере|за)ходи(?:те)?|вернись|открой(?:те)?|открыть|"
@@ -85,11 +88,27 @@ def writes_to_nobody_named(said: list[str]) -> bool:
     return any(_WRITES.search(s) for s in said) and not any(_NAME.search(_WHAT_TO_WRITE.split(s)[0]) for s in said)
 
 
+def _since_here(said: list[str]) -> list[str]:
+    """What they said from where they pointed at the place they look at, or nothing. What they said
+    last about the place counts."""
+    for i in range(len(said) - 1, -1, -1):
+        if _ELSEWHERE.search(said[i]):
+            return []
+        if _HERE.search(said[i]):
+            return said[i:]
+    return []
+
+
 def writes_here(said: list[str]) -> bool:
-    """They want it written in the very place they look at: "спроси тут у него, что...". What they
-    said last about the place counts."""
-    place = next((s for s in reversed(said) if _ELSEWHERE.search(s) or _HERE.search(s)), "")
-    return bool(place) and not _ELSEWHERE.search(place) and any(_WRITES.search(s) for s in said)
+    """They want it written in the very place they look at: "спроси тут у него, что..."."""
+    return bool(_since_here(said)) and any(_WRITES.search(s) for s in said)
+
+
+def kept_here(said: list[str]) -> list[str]:
+    """What they said since they asked for something in this very window ("прикрепи сюда"), whatever
+    it is; nothing if they did not."""
+    since = _since_here(said)
+    return since if since and (writes_here(said) or any(_IN_THIS_CHAT.search(s) for s in since)) else []
 
 
 def searching(text: str) -> bool:
