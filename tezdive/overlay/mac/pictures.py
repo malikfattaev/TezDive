@@ -92,8 +92,6 @@ STATES: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {
                  {"window": "mail"}),
     "no-notch": ([{"state": "step", "text": "Opening Mail"}],
                  {"screen": "plain"}),
-    "no-notch-full-screen": ([{"state": "step", "text": "Pressing →"}],
-                             {"screen": "plain", "room": {"menu_bar_shown": False}}),
 }
 
 
@@ -207,7 +205,6 @@ def main(folder: str, names: list[str]) -> int:
             if opts.get("screen"):
                 look["screen"] = opts["screen"]
             menus = MAIL if opts.get("window") in ("mail", "send") or opts.get("menus") == "mail" else FINDER
-            look["room"] = opts.get("room") or {}
             o.handle(look)
             for m in msgs:
                 o.handle({"t": "strip", "on": True, **m} if "t" not in m else m)

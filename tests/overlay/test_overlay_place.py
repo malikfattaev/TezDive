@@ -2,9 +2,6 @@
 
 
 from tezdive.overlay.place import (
-    blockers,
-    choose_home,
-    homes,
     label_place,
     over,
     ring,
@@ -28,42 +25,10 @@ def test_the_flower_sits_beside_the_dock_or_in_the_corner_and_speaks_from_there(
     assert y + h == 916 - 14
 
 
-def test_cards_go_over_the_flower_first_and_keep_off_tezdives_things_the_mouse_and_faces():
-    options = homes(420, 120, VISIBLE, FLOWER)
-    assert [n for n, _ in options] == ["flower", "sill", "top", "bottom left", "top right", "top left"]
-    assert options[0][1] == (1492.0 - 420, 33 + 880 - 16 - 120, 420, 120)
-    assert options[1][1] == (546.0, 33 + 880 - 16 - 120, 420, 120)
-    assert choose_home(options, [])[0] == "flower"
-    mouse = blockers(things=[], mouse=(1300.0, 830.0))
-    assert choose_home(options, mouse)[0] == "sill"
-    scoreboard = (700.0, 820.0, 120.0, 40.0)  # a canvas widget at the bottom centre
-    assert choose_home(options, mouse + blockers(things=[scoreboard]))[0] == "top"
-    face = blockers(things=[], faces=[(650.0, 200.0, 200.0, 200.0)])  # name tags go 60 above
-    assert choose_home(options, mouse + face + blockers(things=[scoreboard]))[0] == "bottom left"
-
-
-def test_the_top_home_is_under_the_front_windows_tab_bar_when_the_card_lies_across_it():
-    window = (0.0, 33.0, SCREEN, 900.0)
-    top = dict(homes(420, 120, VISIBLE, FLOWER, window=window, bars=[74.0, 115.0]))["top"]
-    assert top[1] == 125.0
-    narrow = (600.0, 40.0, 300.0, 600.0)
-    assert dict(homes(420, 120, VISIBLE, FLOWER, window=narrow, bars=[90.0]))["top"][1] == 43.0
-
-
-def test_the_home_is_sticky_for_30_s_and_a_card_with_buttons_never_goes_under_the_pointer():
-    options = homes(420, 120, VISIBLE, FLOWER)
-    assert choose_home(options, [], last="bottom left", last_at=100.0, now=120.0)[0] == "bottom left"
-    assert choose_home(options, [], last="bottom left", last_at=100.0, now=131.0)[0] == "flower"
-    first = options[0][1]
-    assert choose_home(options, [], avoid=(first[0] + 10, first[1] + 10))[0] == "sill"
-    # everything covered: the least covered home
-    everything = [(0.0, 0.0, SCREEN, 982.0)]
-    assert choose_home(options, everything)[0] == "flower"
-
-
-def test_a_full_screen_video_keeps_cards_off_its_bottom():
-    options = homes(420, 120, (0.0, 0.0, SCREEN, 982.0), FLOWER)
-    assert choose_home(options, blockers(things=[], fullscreen=(0.0, 0.0, SCREEN, 982.0)))[0] == "top"
+def test_whatever_it_says_is_just_over_the_flower_however_long():
+    for w, h in ((93, 34), (420, 142), (560, 700)):
+        x, y, _w, _h = over(w, h, FLOWER, VISIBLE)
+        assert (x + w, y + h) == (FLOWER[0] + FLOWER[2], 913 - 16) and y > VISIBLE[1]
 
 
 def test_the_ring_is_round_on_a_round_button_and_a_capsule_on_a_wide_one():

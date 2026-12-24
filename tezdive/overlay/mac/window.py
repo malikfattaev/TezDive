@@ -37,7 +37,7 @@ import Quartz
 from PyObjCTools import AppHelper
 
 from .. import style
-from ..place import blockers, choose_home, homes, label_place, over, ring, seat
+from ..place import label_place, over, ring, seat
 from ..style import Card
 from .draw import (
     DEAD_S,
@@ -57,7 +57,6 @@ from .draw import (
     wrap,
 )
 from .flower import Flower, sign
-from .room import Room, ScreenRoom
 
 RIGHT_OPTION_KEYCODE = 61
 ESC_KEYCODE = 53
@@ -593,17 +592,14 @@ class Overlay:
         self._shown_at = 0.0  # when the card's buttons appeared (they are dead for DEAD_S)
         self._card_key: Any = None
         self._dismissed: Any = None
-        self._home, self._home_at = "", -1e9
+        self._unfolded: Any = None  # the long answer they opened
         self._target: tuple[float, float, float, float] | None = None
         self._count: dict[str, Any] = {}
         self._watching = False
         self._number: Any = None
-        self.room = ScreenRoom(self.w, self.h) if not look else None
-        self._fake_room = Room()
         self._looks()
         self._draw_buddy()
         if not look:
-            self.room.start()
             self.win.orderFrontRegardless()
             self.paper.orderFrontRegardless()
 
@@ -668,9 +664,6 @@ class Overlay:
         self.c = style.colours(self.dark, solid=self.solid, contrast=self.contrast)
         return changed
 
-    def _room(self) -> Room:
-        return self.room.snapshot() if self.room is not None else self._fake_room
-
     # ------------------------------------------------------------ messages
     def _flip(self, x: float, y: float) -> Any:
         return Quartz.CGPointMake(x, self.h - y)
@@ -698,11 +691,9 @@ class Overlay:
             self.flower.hands_off()
             emit({"t": "hands_off", "n": msg.get("n")})
         elif t == "look":
-            self._forced.update({k: v for k, v in msg.items() if k not in ("t", "screen", "room")})
+            self._forced.update({k: v for k, v in msg.items() if k not in ("t", "screen")})
             if self.look and msg.get("screen"):
                 self._screen(str(msg["screen"]))
-            if self.look and msg.get("room"):
-                self._fake_room = Room(**msg["room"])
             self._looks()
             self._draw_buddy()
             self.show_state(dict(self.msg), force=True)
@@ -738,8 +729,6 @@ class Overlay:
         old, self.msg = self.msg, msg
         state = msg.get("state", "none")
         same = _key_of(msg) == _key_of(old) and not force
-        if self.room is not None and state not in ("none", "listening"):
-            self.room.poke()
         # the strip says whether listening is on; its "Off" goodbye must not switch it back on
         self.on = bool(msg["on"]) if "on" in msg else state not in ("none",)
         self._draw_capsule()
@@ -829,13 +818,16 @@ class Overlay:
             self.card_spec = spec
             self._set_number(spec.number)
             return
-        layer, w, h, buttons, number = self._card_layer(spec)
+        layer, w, h, buttons, number = self._card_layer(spec, unfolded=key == self._unfolded)
         self.card_spec = spec
         new = key != self._card_key
         self._card_key = key
         if new:
             self._shown_at = time.monotonic()
-        x, y = self._card_place(spec, w, h, new)
+        if spec.ring and self._count.get("ring") is not None:
+            x, y, _w, _h = label_place(self._count["ring"], w, h, (0.0, 0.0, self.w, self.h), top_limit=self.menu_h + 8.0)
+        else:
+            x, y, _w, _h = over(w, h, self.flower.frame, self.visible)
         self.card.set(layer, w, h, style.CARD_RADIUS, buttons=buttons if not self.look else None)
         self._number = number
         was = self.card.shown
@@ -843,8 +835,9 @@ class Overlay:
         if not was:
             self.card.show(1.0, 0.1 if self.still else 0.22)
 
-    def _card_layer(self, spec: Card) -> tuple[Any, float, float, list[Any], Any]:
-        """The card's layers: (layer, w, h, buttons, the number's layer)."""
+    def _card_layer(self, spec: Card, *, unfolded: bool = False) -> tuple[Any, float, float, list[Any], Any]:
+        """The card's layers: (layer, w, h, buttons, the number's layer). `unfolded`: a long answer in
+        full, as far as the screen has room."""
         c, sheet = self.c, Sheet(self.scale)
         top, side, bottom = spec.padding
         w = spec.width
@@ -864,11 +857,20 @@ class Overlay:
             for ln in lines:
                 sheet.text(ln, side, y + 10, 15, 600, c["text"])
                 y += 20
+        folded = False
         if spec.body:
             more = "… more"
-            lines = wrap(spec.body, inner, 15, 400, most=style.ANSWER_LINES, more=more)
+            if unfolded:
+                room = over(w, 0, self.flower.frame, self.visible)[1] - self.visible[1] - 10
+                most = max(style.ANSWER_LINES, int((room - y - bottom) / 21))
+                if len(wrap(spec.body, inner, 15, 400)) > most:
+                    w, inner = style.CAPSULE_MOST, style.CAPSULE_MOST - 2 * side
+                lines = wrap(spec.body, inner, 15, 400, most=most)
+            else:
+                lines = wrap(spec.body, inner, 15, 400, most=style.ANSWER_LINES, more=more)
+                folded = len(wrap(spec.body, inner, 15, 400)) > style.ANSWER_LINES
             for i, ln in enumerate(lines):
-                if i == len(lines) - 1 and ln.endswith(more) and len(lines) == style.ANSWER_LINES:
+                if folded and i == len(lines) - 1:
                     x = side + sheet.text(ln[: -len(more)], side, y + 10.5, 15, 400, c["text"])
                     sheet.text(more, x, y + 10.5, 14, 600, c["text2"])
                 else:
@@ -927,6 +929,8 @@ class Overlay:
                 x -= 8
             y += 30
         h = y + bottom
+        if folded:  # a click anywhere on it
+            buttons.append(({"label": "Show more", "do": "more"}, (0, 0, w, h)))
         content = Sheet(self.scale)
         content.add(glass(w, h, style.CARD_RADIUS, c), 0, 0, w, h)
         layer = content.layer(w, h)
@@ -942,62 +946,21 @@ class Overlay:
         with moving(0):
             self._number.setContents_(layer.contents())
 
-    def _things(self, extra: list[tuple[float, float, float, float]] | None = None) -> list[Any]:
-        """TezDive's own things a card keeps off: target, outline, teaching tag, drawings, canvas."""
-        out = list(extra or [])
-        if self._target is not None:
-            out.append(self._target)
-        if self._tag_box is not None:
-            out.append(self._tag_box)
-        for d in self.drawings.values():
-            out.append(d["box"])
-        out += list(self.canvas_view.boxes.values())
-        return out
-
-    def _faces(self) -> list[tuple[float, float, float, float]]:
-        return [d["base"] for d in self.drawings.values() if d["spec"].get("shape") == "label"]
-
     def _mouse(self) -> tuple[float, float] | None:
         if self.look:
             return None
         p = AppKit.NSEvent.mouseLocation()
         return (p.x, self.h - p.y)
 
-    def _card_place(self, spec: Card, w: float, h: float, new: bool, avoid_also: Any = None) -> tuple[float, float]:
-        room = self._room()
-        if spec.ring and self._count.get("ring") is not None:
-            x, y, _w, _h = label_place(self._count["ring"], w, h, (0.0, 0.0, self.w, self.h),
-                                       top_limit=self.menu_h + 8.0)
-            return x, y
-        if not new and self.card.shown:
-            return self.card.frame[:2]
-        options = homes(w, h, self.visible, self.flower.frame, window=room.window, bars=room.bars)
-        mouse = self._mouse()
-        block = blockers(things=self._things(avoid_also), faces=self._faces(), mouse=mouse,
-                         fullscreen=room.fullscreen)
-        name, box = choose_home(options, block, last=self._home, last_at=self._home_at, now=time.monotonic(),
-                                avoid=mouse if spec.buttons else None)
-        self._home, self._home_at = name, time.monotonic()
-        return box[0], box[1]
-
     def make_room(self, x: float, y: float, w: float, h: float) -> float:
-        """TezDive is about to act or draw here: a card under it goes to the next free home, and
-        a flower or a capsule over it steps aside for a moment. Returns how long that takes."""
+        """TezDive is about to act or draw here: what TezDive shows there steps aside for a
+        moment. Returns how long that takes."""
         took = 0.0
-        target = (x, y, w, h)
         # (the countdown's label is placed by its ring, which is the target itself)
         if self.card.shown and self.card_spec is not None and not self.card_spec.ring:
             fx, fy, fw, fh = self.card.frame
             if fx - 24 < x + w and x < fx + fw + 24 and fy - 24 < y + h and y < fy + fh + 24:
-                self._home_at = -1e9  # not sticky: that home is taken now
-                nx, ny = self._card_place(self.card_spec, fw, fh, True, avoid_also=[target])
-                self.card.hide(0.12)
-                self._shown_at = time.monotonic() + 0.12  # buttons dead for 0.4 again
-
-                def back() -> None:
-                    self.card.place(nx, ny)
-                    self.card.show(1.0, 0.16)
-                AppHelper.callLater(0.12, back)
+                self.card.step_aside(1.0)
                 took = 0.12
         for piece in (self.pill, self.flower):
             if piece.contains(x + w / 2, y + h / 2, 12):
@@ -1149,6 +1112,10 @@ class Overlay:
             return
         do, value = str(spec.get("do") or ""), str(spec.get("value") or "")
         if time.monotonic() - self._shown_at < DEAD_S or str(spec.get("ref") or "") != str(self.msg.get("ref") or ""):
+            return
+        if do == "more":
+            self._unfolded = self._card_key
+            self._draw_card(False)
             return
         if do == "open":
             if value.startswith("x-apple.systempreferences:"):
