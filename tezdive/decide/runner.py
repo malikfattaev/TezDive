@@ -36,7 +36,7 @@ import logging
 import os
 import re
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -89,6 +89,7 @@ from ..core.types import (
     Rect,
     Risk,
     Target,
+    UIElement,
     now_ms,
 )
 from ..safety.answer import not_done
@@ -193,6 +194,7 @@ _UNTIL_STOP = re.compile(
 _CLOSING_KEY = re.compile(r"(?:^|\+)(?:w|q)$|alt\+f4|ctrl\+w", re.IGNORECASE)
 _TAKES_TEXT = {"textfield", "securetextfield"}
 _CLICKS = {ActionKind.CLICK, ActionKind.DOUBLE_CLICK}
+_PROOF_CHARS = 40  # of the end of what was typed, to know it again in its field
 _BESIDE_PT = 80  # the buttons of a message box (attach, send) lie this near to it
 _TEXT_SHOWS_MS = 600  # how long typed text may take to show in the tree
 _SENDS = {"send", "submit", "post"}  # kinds of actions that cannot be taken back once their words are out
@@ -287,6 +289,10 @@ def freeze(snapshot: AXSnapshot) -> AXSnapshot:
     (diffs against the planner's last view must compare real old state)."""
     return replace(snapshot, elements={k: copy.copy(v) for k, v in snapshot.elements.items()},
                    windows=list(snapshot.windows))
+
+
+def _inside(p: Point | None, r: Rect | None) -> bool:
+    return p is not None and r is not None and r.contains(p)
 
 
 def _beside(a: Rect | None, b: Rect | None) -> bool:
@@ -695,6 +701,7 @@ class TaskRunner:
         self._later_notes: list[str] = []  # additions that wait for the current answer to finish
         self._asked: list[str] = []  # everything the user has said during this task, in order
         self._did: list[Action] = []  # what was done in it, with success
+        self._said_in = ""  # the program in front when they last said something
         self._kept_here = False  # it was told once to write in the window they are looking at
         self._click_refused: set[str] = set()  # clicks it was told lead away from the field
         self._first_look = True
@@ -718,6 +725,7 @@ class TaskRunner:
         self._blind_typing: set[str] = set()  # programs that do not show where text goes
         self._refused_at: tuple[str, int] | None = None  # the program and step where typing was refused last
         self._unchecked = False  # something was done since the planner last saw a picture of the screen
+        self._by_hand: list[Action] = []  # what that was
         self._looks = 0  # times this request was looked at again before it ended
         self._answer_kept = ""  # what done said before that look
         self._unseen: dict[str, int] = {}  # program -> times in a row that typed text did not show
@@ -791,6 +799,7 @@ class TaskRunner:
                 if self._released:
                     said, self._shown, self._released = self._shown, "", False
                     self._asked.append(said)
+                    self._said_in = self._sent.app if self._sent is not None else ""
                     self._task_text = said
                     if not await self._run_held() or ending is None or broken_off or self._dropped:
                         ending, working = None, True
@@ -868,7 +877,10 @@ class TaskRunner:
                 if not self._asked:
                     self._task_text = notes[0]
                 self._asked.extend(n for n in notes if n not in self._asked)
+                self._said_in = ""
                 self._looks, self._answer_kept = 0, ""
+            if not gated and not self._said_in and self._sent is not None:
+                self._said_in = self._sent.app
             if not gated:
                 working, broken_off, self._dropped = True, False, False
             text = build_turn_text(
@@ -965,7 +977,8 @@ class TaskRunner:
         """Why this step leaves the place they want something written in, or "". (24 Dec: "напиши, что
         окей, отправь ему", said in a talk with an AI, went to people in a messenger behind it.)"""
         said = [*self._asked, self._shown]
-        here = intent.kept_here(said)
+        # ("In this chat you made two requests: find them" led to a browser, where "this chat" is not: 24 Dec)
+        here = intent.kept_here(said) if self._said_in in ("", snap.app) else []
         if action.kind in _CLICKS:
             return self._leaves_the_field(action, snap) if intent.writes_here(said) else ""
         if not (action.kind == ActionKind.OPEN or action.kind == ActionKind.WINDOW and action.shape == "front"):
@@ -1493,12 +1506,14 @@ class TaskRunner:
             self._did.append(action)
         if result.ok and k in SOUND:
             return _Exec(True, f"ok: {line}")  # nothing on the screen to wait for
-        self._unchecked = self._unchecked or k in _BY_HAND or k == ActionKind.OPEN and "://" in action.text
+        if k in _BY_HAND or k == ActionKind.OPEN and "://" in action.text:
+            self._unchecked = True
+            self._by_hand.append(original)
         # 5. settle: the next line is checked against the tree as it is now
         t1 = now_ms()
         with self._spans.span(aid, "feedback"):
             try:
-                st = await self.settler.settle(self.platform, snap)
+                st = await self.settler.settle(self.platform, snap, self._proof(action, snap))
                 self._latest = freeze(st.snapshot)
                 if k == ActionKind.CLICK and result.ok:
                     await self._menu_closed(snap, (action.target and action.target.element) or next(iter(hits), ""))
@@ -1517,7 +1532,56 @@ class TaskRunner:
         if k == ActionKind.SCROLL and action.direction != "to" and self._latest is not None and same_tree(snap, self._latest):
             self._want_frame = True  # the tree does not show what it brought: look
             where += " (no element moved: the end is reached, or something else has to be scrolled)"
+        if self._latest is not None and k == ActionKind.KEY and (gone := self._proof(action, snap)) is not None \
+                and gone(self._latest):
+            self._unchecked, self._by_hand = False, []
         return _Exec(True, f"ok: {line}{where}")
+
+    def _proof(self, action: Action, before: AXSnapshot | None) -> Callable[[AXSnapshot], bool] | None:
+        """What tells for certain, from the list alone, that text is in its field, or that a message has
+        gone. Then there is nothing to wait for, and for a message no picture to look at: 12 of 34 looks
+        were at that and found nothing, and each text was waited for 0.6 s more (24 Dec)."""
+        if before is None or action.kind not in (ActionKind.TYPE, ActionKind.KEY):
+            return None
+
+        def field_in(snap: AXSnapshot) -> UIElement | None:
+            return next((e for e in snap.elements.values() if e.focused and e.role in _TAKES_TEXT), None)
+
+        def same_place(snap: AXSnapshot) -> bool:
+            return (before.app, before.window) == (snap.app, snap.window)
+
+        def holds(field: UIElement, text: str) -> bool:
+            end = " ".join(text.split())[-_PROOF_CHARS:]
+            return bool(end) and end in " ".join(field.value.split())
+
+        if action.kind == ActionKind.TYPE:
+            there = field_in(before)
+
+            def written(snap: AXSnapshot) -> bool:
+                # (a line, not a text area, may be about to offer what to choose from)
+                field = field_in(snap)
+                return field is not None and field.extra.get("ax_role") == "AXTextArea" and same_place(snap) \
+                    and holds(field, action.text) and not (there and there.id == field.id and holds(there, action.text))
+
+            return written
+        # Enter: all that was done was to write into one field, which it empties, in the same window. A search
+        # box says nothing: a page is to come.
+        field = field_in(before)
+        typed = [a for a in self._by_hand if a.kind == ActionKind.TYPE]
+        if field is None or not typed or not _ENTER_KEY.search(action.text) or not holds(field, typed[-1].text) \
+                or intent.search_box(field.role, field.name):
+            return None
+        for a in self._by_hand:
+            into_it = a.kind in _CLICKS and a.target is not None and (
+                a.target.element == field.id or _inside(a.target.point, field.bounds))
+            if not (into_it or a.kind == ActionKind.TYPE or a is self._by_hand[-1] and a.kind == ActionKind.KEY):
+                return None
+
+        def gone(snap: AXSnapshot) -> bool:
+            now = snap.elements.get(field.id)
+            return now is not None and not now.value.strip() and same_place(snap)
+
+        return gone
 
     async def _menu_closed(self, before: AXSnapshot | None, hit: str) -> None:
         """A chosen menu item blinks and fades before the choice counts: a click on the next thing
@@ -2081,7 +2145,7 @@ class TaskRunner:
                                budget_tokens=self.diff_budget_tokens, screen=screen)
         self._sent = snap
         if attach or taken is not None:  # (the list alone let it end at the wrong part of a page: 24 Dec)
-            self._unchecked = False
+            self._unchecked, self._by_hand = False, []
         if frame is not None:
             self._shot_scale = frame.scale if abs(frame.scale - 1.0) > 0.01 else 1.0
         if frame is not None and self._shot_scale != 1.0:

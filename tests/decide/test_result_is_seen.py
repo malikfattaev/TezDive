@@ -10,13 +10,13 @@ import pytest
 from tezdive.core.events import EventBus, UserInterrupted
 from tezdive.core.protocol import ParseError, format_action, parse_line
 from tezdive.core.russian import AppNames
-from tezdive.core.types import ActionKind, AXSnapshot, Rect, UIElement, WindowInfo
+from tezdive.core.types import ActionKind, AXSnapshot, Rect, UIElement, WindowInfo, now_ms
 from tezdive.decide import intent
 from tezdive.decide.planners.fake import FakePlanner
 from tezdive.decide.prompt import render_diff, render_snapshot
 from tezdive.decide.router import RuleRouter
-from tezdive.decide.runner import TaskRunner
-from tezdive.decide.settle import NoSettler
+from tezdive.decide.runner import TaskRunner, freeze
+from tezdive.decide.settle import NoSettler, Settler
 from tezdive.platforms.fake import FakePlatform
 
 
@@ -343,3 +343,89 @@ async def test_the_buttons_of_the_message_box_may_be_clicked():
     _, runner = runner_for(platform, "click #e52\ndone\n", "done\n")
     await asyncio.wait_for(runner.run("прикрепи сюда скриншот и напиши, что готово", "t1"), 5)
     assert [a.raw for a in platform.performed] == ["click #e52"]
+
+
+class Messenger(FakePlatform):
+    """Enter sends what is in the message box (`goes`), and empties it."""
+
+    def __init__(self, goes=True, name="Message", then=None):
+        super().__init__()
+        self.goes, self.then, self.focused = goes, then, "e60"
+        self.elements["e60"] = UIElement("e60", "textfield", name, bounds=Rect(200, 500, 300, 30), focused=True)
+
+    async def perform(self, action, snapshot=None):
+        r = await super().perform(action, snapshot)
+        if action.raw == "key enter":
+            if self.goes:
+                self.elements["e61"] = UIElement("e61", "text", self.elements["e60"].value, bounds=Rect(200, 400, 300, 30))
+                self.elements["e60"].value = ""
+            if self.then:
+                self.window = self.then
+        return r
+
+
+@pytest.mark.parametrize(("platform", "answer", "calls"), [
+    (Messenger(), 'type "hello there" into #e60\nkey enter\ndone\n', 1),
+    (Messenger(), 'click #e60\ntype "hello there"\nkey enter\ndone\n', 1),
+    (Messenger(), 'click @300,515\ntype "hello there"\nkey enter\ndone\n', 1),
+    (Messenger(goes=False), 'type "hello there" into #e60\nkey enter\ndone\n', 2),  # it is still in the box
+    (Messenger(), 'click #e3\ntype "hello there" into #e60\nkey enter\ndone\n', 2),  # what did that click do?
+    (Messenger(name="Search"), 'type "hello there" into #e60\nkey enter\ndone\n', 2),  # a page is to come
+    (Messenger(then="Error"), 'type "hello there" into #e60\nkey enter\ndone\n', 2),
+    (Messenger(), 'type "hello there" into #e60\nkey enter\nclick #e3\ndone\n', 2),
+    (Messenger(), "key enter\ndone\n", 2),
+])
+async def test_a_message_that_has_surely_gone_needs_no_look(platform, answer, calls):
+    planner, runner = runner_for(platform, answer, "done\n", "done\n")
+    assert (await asyncio.wait_for(runner.run("write hello there", "t1"), 10)).state == "done"
+    assert len(planner.calls) == calls
+
+
+async def test_here_means_the_window_it_was_said_in():
+    """24 Dec: "in this chat you made two requests, find them" went to a browser, and could not open them there."""
+    platform = TwoWindows()
+
+    async def read_tree(max_elements=400):
+        snap = await FakePlatform.read_tree(platform, max_elements)
+        snap.app = "Dia" if any(a.raw == "click #e3" for a in platform.performed) else "Atox"
+        return snap
+
+    platform.read_tree = read_tree
+    _, runner = runner_for(platform, "click #e3\n", 'open "https://example.com/pull/7"\ndone\n', "done\n", "done\n")
+    await asyncio.wait_for(runner.run("в этом чате вы делали два запроса, покажи их", "t1"), 10)
+    assert [a.raw for a in platform.performed] == ["click #e3", 'open "https://example.com/pull/7"']
+
+
+class Busy(Messenger):
+    """Something on the screen changes all the time, so it never settles."""
+
+    def __init__(self, role="AXTextArea", **kw):
+        super().__init__(**kw)
+        self.elements["e60"].extra["ax_role"] = role
+        self.elements["e70"] = UIElement("e70", "text", "0", bounds=Rect(0, 0, 50, 10))
+
+    async def read_tree(self, max_elements=400):
+        self.elements["e70"].name = str(int(self.elements["e70"].name) + 1)
+        return freeze(await super().read_tree(max_elements))
+
+
+@pytest.mark.parametrize(("platform", "waits"), [
+    (Busy(), 0),  # the text is in the box, and then the box is empty: nothing is left to wait for
+    (Busy(role="AXTextField"), 1),  # it may be about to offer addresses
+    (Busy(goes=False), 1),
+])
+async def test_nothing_is_waited_for_once_the_screen_proves_it(platform, waits):
+    planner = FakePlanner(['type "hello there"\nkey enter\ndone\n', "done\n", "done\n"])
+    runner = TaskRunner(platform, planner, settler=Settler(poll_ms=5, timeout_ms=400), conversation=True)
+    took = []
+    settle = runner.settler.settle
+
+    async def timed(*args):
+        start = now_ms()
+        r = await settle(*args)
+        took.append(now_ms() - start)
+        return r
+
+    runner.settler.settle = timed
+    assert (await asyncio.wait_for(runner.run("write hello there", "t1"), 10)).state == "done"
+    assert sum(ms >= 390 for ms in took) == waits and len(took) == 2

@@ -10,6 +10,7 @@ notifications, ScreenCaptureKit dirty rects) by implementing the same `settle()`
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..core.platform import Platform, diff_snapshots
@@ -45,10 +46,14 @@ class Settler:
         self.use_frames = use_frames  # also require "no new frame" (capture_frame -> None)
         self.max_elements = max_elements
 
-    async def settle(self, platform: Platform, before: AXSnapshot | None) -> SettleResult:
+    async def settle(self, platform: Platform, before: AXSnapshot | None,
+                     enough: Callable[[AXSnapshot], bool] | None = None) -> SettleResult:
+        """`enough`: the screen shows for certain what the action was for, so nothing is left to wait for."""
         start = now_ms()
         prev = await platform.read_tree(self.max_elements)
         reads = 1
+        if enough is not None and enough(prev):
+            return SettleResult(prev, now_ms() - start, True, True, reads)
         while True:
             elapsed = now_ms() - start
             if elapsed >= self.timeout_ms:
@@ -56,6 +61,8 @@ class Settler:
             await asyncio.sleep(self.poll_ms / 1000)  # a poll interval, not a fixed delay
             cur = await platform.read_tree(self.max_elements)
             reads += 1
+            if enough is not None and enough(cur):
+                return SettleResult(cur, now_ms() - start, True, True, reads)
             frame_quiet = True
             if self.use_frames:
                 frame_quiet = await platform.capture_frame() is None
@@ -70,7 +77,8 @@ class Settler:
 class NoSettler(Settler):
     """Reads the tree once and returns (for tests and for apps that never settle)."""
 
-    async def settle(self, platform: Platform, before: AXSnapshot | None) -> SettleResult:
+    async def settle(self, platform: Platform, before: AXSnapshot | None,
+                     enough: Callable[[AXSnapshot], bool] | None = None) -> SettleResult:
         start = now_ms()
         snap = await platform.read_tree(self.max_elements)
         return SettleResult(snap, now_ms() - start, True, not same_tree(before, snap), 1)

@@ -354,6 +354,8 @@ def flatten(
     later: list[tuple[Any, int | None, tuple[int, ...], bool, int | None, Rect | None, bool]] = []
     while stack or later:
         if not stack:
+            if len(recs) >= max_elements:
+                break  # what is in view fills the list: more of what is not would be left out of it
             stack, later = later[::-1], []
         if (max_visit is not None and visited >= max_visit) or (
             deadline_ms is not None and clock() > deadline_ms
