@@ -22,6 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..core.called import Called
 from .audio import SAMPLE_RATE, pcm_samples
 
 _NON_SPEECH = re.compile(r"\[[^\]]*\]|\([^)]*\)|♪+|\*[^*]*\*")
@@ -82,6 +83,21 @@ class GigaamTranscriber(Transcriber):
             text = str(self._load().recognize(pcm_to_float32(pcm), sample_rate=self.sample_rate))
         # it ends every piece of sound with a full stop, also in the middle of a sentence
         return clean_text(text if final else text.rstrip(" .…"))
+
+
+class NamedTranscriber(Transcriber):
+    """Another transcriber, with the name the user gave the assistant written as ours."""
+
+    def __init__(self, inner: Transcriber, name: str) -> None:
+        self.inner, self.called = inner, Called(name)
+        self.sample_rate = inner.sample_rate
+
+    def transcribe(self, pcm: bytes, *, final: bool = True, prompt: str = "") -> str:
+        text = self.inner.transcribe(pcm, final=final, prompt=prompt)
+        return text if prompt else self.called(text)  # (with a prompt it is not the beginning)
+
+    def warm(self) -> None:
+        self.inner.warm()
 
 
 # ---------------------------------------------------------------- fake

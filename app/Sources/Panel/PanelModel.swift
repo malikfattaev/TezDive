@@ -14,11 +14,12 @@ import SwiftUI
     @Published var keyState: KeyState = Keychain.get() == nil ? .missing : .good
     @Published var granted = Permission.granted
     @Published var showsSettings = false
+    @Published var name = Name.given
     @Published var spend = Spend.now
 
     var onToggle: () -> Void = {}
     var onReady: () -> Void = {}  // everything it needs is there, or the key is another one
-    var onAskChanged: () -> Void = {}
+    var onSettingsChanged: () -> Void = {}
     var onOpenLog: () -> Void = {}
     var onLook: () -> Void = {}
     private var timer: Timer?
@@ -61,8 +62,16 @@ import SwiftUI
         Binding(get: { kind.isOn }, set: { [weak self] on in
             self?.objectWillChange.send()
             kind.isOn = on
-            self?.onAskChanged()
+            self?.onSettingsChanged()
         })
+    }
+
+    /// The name in the field is the one it answers to from now on.
+    func saveName() {
+        name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        guard name != Name.given else { return }
+        Name.given = name
+        onSettingsChanged()
     }
 
     func pasteKey() {

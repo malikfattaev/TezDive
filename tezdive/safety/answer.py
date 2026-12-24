@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..core import russian
+from ..core.called import unaddressed
 from ..core.types import Action, ActionKind, now_ms
 from .card import category
 
@@ -67,7 +68,7 @@ class Question:
 
     def meaning(self, text: str) -> str:
         """"full" (a yes that says to what), "bare" (a yes), "no", or "" (none of these)."""
-        said = plain(text)
+        said = plain(unaddressed(text))
         if (means := russian.yes_to(said, self.verbs)):
             return means
         verbs = "|".join(self.verbs)
@@ -93,7 +94,7 @@ class Question:
         means = self.meaning(text)
         if means == "no":
             return "no"
-        said = plain(text)
+        said = plain(unaddressed(text))
         if said in _FILLER or said in russian.YES_FILLER:
             return ""  # "okay" is said to everybody; the count acts by itself anyway
         goes = means in ("full", "bare") or said in _GO or "send" in self.verbs and said in _SEND_NOW

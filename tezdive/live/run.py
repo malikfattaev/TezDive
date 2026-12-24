@@ -122,6 +122,7 @@ async def build_live(
     spend: str | None = None,  # the file that keeps what the model has cost
 ) -> LiveRuntime:
     from ..agent import build_agent
+    from ..core.called import given_name
     from ..core.names import DEFAULT_PATH as NAMES_PATH
     from ..core.names import Names
     from ..core.russian import AppNames
@@ -129,7 +130,7 @@ async def build_live(
     from ..hear.audio import MicSource
     from ..hear.models import ready
     from ..hear.stream import SpeechConfig, StreamingSpeech
-    from ..hear.transcribe import GigaamTranscriber
+    from ..hear.transcribe import GigaamTranscriber, NamedTranscriber
     from ..hear.vad import SileroVad
     from .conductor import Conductor
     from .mode import LiveMode
@@ -147,7 +148,7 @@ async def build_live(
         agent.memory = Memory()
     if not await asyncio.to_thread(ready):
         line(DOWNLOADING)
-    transcriber, vad = GigaamTranscriber(), SileroVad()
+    transcriber, vad = NamedTranscriber(GigaamTranscriber(), given_name()), SileroVad()
     await asyncio.gather(asyncio.to_thread(transcriber.warm), asyncio.to_thread(vad.warm))
     talk = make_planner(talker) if talker else agent.planner
     if spend:

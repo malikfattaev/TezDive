@@ -20,7 +20,7 @@ import AppKit
         core.onExit = { [weak self] in MainActor.assumeIsolated { self?.coreStopped() } }
         model.onToggle = { [weak self] in self?.toggle() }
         model.onReady = { [weak self] in self?.begin() }
-        model.onAskChanged = { [weak self] in self?.restartCore() }
+        model.onSettingsChanged = { [weak self] in self?.restartCore() }
         model.onOpenLog = { [weak self] in self.map { _ = NSWorkspace.shared.open(URL(fileURLWithPath: $0.core.logPath)) } }
         if let button = item.button {
             panel = Panel(model: model, under: button)

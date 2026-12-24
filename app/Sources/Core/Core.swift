@@ -79,6 +79,7 @@ final class Core {
         var env = p.environment ?? [:]
         env[Keychain.key] = key
         env["TEZDIVE_DONT_ASK"] = Ask.turnedOff
+        env["TEZDIVE_NAME"] = Name.given
         env["TEZDIVE_SPEND"] = Spend.file.path
         env["TEZDIVE_MIC_HELPER"] = Bundle.main.bundlePath + "/Contents/MacOS/tezdive-mic"  // the microphone with echo cancellation
         p.environment = env

@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 
 from ..core import russian as ru
+from ..core.called import unaddressed
 
 _VERB = re.compile(
     r"^(?:open|go|click|press|hit|tap|search|google|look\s+up|find|select|choose|clear|reset|play|pause|"
@@ -85,6 +86,7 @@ _NAME = re.compile(r"(?<=[^\s.?!…])\s+(?!I\b)[A-ZА-ЯЁ]\w+")  # a capital le
 def writes_to_nobody_named(said: list[str]) -> bool:
     """They want something written or sent, and named nobody: "напиши, что окей", "отправь ему".
     (A name in what is to be written does not say who it is for.)"""
+    said = [unaddressed(s) for s in said]  # (our own name says nothing of who it is for)
     return any(_WRITES.search(s) for s in said) and not any(_NAME.search(_WHAT_TO_WRITE.split(s)[0]) for s in said)
 
 

@@ -4,6 +4,7 @@ struct PanelView: View {
     @ObservedObject var model: PanelModel
     var onHeight: (CGFloat) -> Void = { _ in }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var isNaming: Bool
 
     var body: some View {
         VStack(spacing: Style.gap) {
@@ -29,6 +30,13 @@ struct PanelView: View {
                     AmountRow(title: "This month", dollars: model.spend.month)
                 }
                 .padding(.horizontal, Style.inset).padding(.vertical, 12)
+                if model.showsSettings {
+                    VStack(spacing: 0) {
+                        Line()
+                        namePart
+                    }
+                    .transition(.opacity)
+                }
                 if model.showsKey {
                     VStack(spacing: 0) {
                         Line()
@@ -84,6 +92,25 @@ struct PanelView: View {
             }
         }
         .padding(.vertical, Style.inset).padding(.horizontal, 13)
+    }
+
+    private var namePart: some View {
+        VStack(spacing: 8) {
+            Caption(text: "Name")
+            HStack(spacing: 8) {
+                Image(systemName: "person.wave.2").foregroundStyle(.white.opacity(0.7))
+                TextField("TezDive", text: $model.name)
+                    .textFieldStyle(.plain).focused($isNaming).onSubmit { isNaming = false }
+                    .accessibilityLabel("Name")
+            }
+            .padding(.horizontal, 10).frame(height: 26)
+            .background(Capsule().fill(.white.opacity(0.1)))
+            note("Write it the way you say it")
+        }
+        .padding(Style.inset)
+        .onChange(of: isNaming) { _, naming in if !naming { model.saveName() } }
+        .onChange(of: model.isOpen) { _, open in if !open { model.saveName() } }
+        .onDisappear(perform: model.saveName)
     }
 
     private var keyPart: some View {

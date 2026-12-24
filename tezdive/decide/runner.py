@@ -42,6 +42,7 @@ from typing import Any
 
 from ..brain.memory import Memory
 from ..core import russian
+from ..core.called import OURS, given_name, unaddressed
 from ..core.events import (
     ActionFinished,
     ActionStarted,
@@ -256,8 +257,14 @@ def signal_line(ev: CanvasSignal) -> str:
     return f"{ev.name}{where}{data}{state}"
 
 
+def _name_rule(name: str) -> str:
+    """What they say to it by its name is for it, whatever name they have given it."""
+    named = f' They have named you "{name}": that is your name when they ask.' if name else ""
+    return f"\nCALLED BY NAME. Words that begin or end with {OURS} are said to you: never ignore them.{named}"
+
+
 def is_stop_phrase(text: str) -> bool:
-    t = re.sub(r"[^\w\s]", "", text.lower())
+    t = re.sub(r"[^\w\s]", "", unaddressed(text).lower())
     t = " ".join(t.split())
     return t in STOP_PHRASES or russian.plain(t) in russian.STOP
 
@@ -449,7 +456,7 @@ class TaskRunner:
         self.show_wait_s = show_wait_s  # how long a `show` step waits for the user to act
         self.lead_ms = lead_ms  # pause between pointing at a target and acting on it
         self.system_prompt = system_prompt or build_system_prompt(
-            getattr(platform, "name", "macos"), extra_rules=_CONVERSATION_RULE if conversation else "",
+            getattr(platform, "name", "macos"), extra_rules=_CONVERSATION_RULE + _name_rule(given_name()) if conversation else "",
             pointer=pointer is not None,
         )
         self.max_tokens = max_tokens

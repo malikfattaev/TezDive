@@ -384,3 +384,11 @@ def test_a_name_they_have_for_something_makes_the_words_theirs():
     assert not c._for_us("Есть новое в телеге?")  # could be said to anybody
     agent.router.apps.learned.learn("телега", "Telegram")
     assert c._for_us("Есть новое в телеге?")
+
+
+@pytest.mark.parametrize(("said", "decision"), [
+    ("TezDive?", "start"), ("TezDive, она вчера звонила", "start"), ("TezDive, стоп", "stop"), ("Она вчера звонила", "ignore")])
+async def test_called_by_name_it_answers(said, decision):
+    agent = FakeAgent()
+    agent.conversation, agent.overheard = True, lambda text: None
+    assert await Conductor(agent, EventBus()).hear(said) == decision

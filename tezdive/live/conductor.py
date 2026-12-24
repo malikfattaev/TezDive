@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..core import russian as ru
+from ..core.called import addressed, unaddressed
 from ..core.events import (
     ActionStarted,
     AgentSaid,
@@ -93,7 +94,7 @@ Write the instruction or answer in plain words. No quotes, no explanations, one 
 
 
 def normalise(text: str) -> str:
-    return " ".join(re.sub(r"[^\w\s]", "", text.lower().replace("ё", "е")).split())
+    return " ".join(re.sub(r"[^\w\s]", "", unaddressed(text).lower().replace("ё", "е")).split())
 
 
 def is_noise(text: str) -> bool:
@@ -732,7 +733,7 @@ class Conductor:
             if is_noise(text) or is_remark(text):
                 return "ignore", "noise"
             talking = getattr(self.agent, "conversation", False) and now_ms() - self._last_end_ms < _TALKING_MS
-            if len(words.split()) <= 1 and not talking and not is_stop_phrase(text) \
+            if len(words.split()) <= 1 and not talking and not is_stop_phrase(text) and not addressed(text) \
                     and words not in _CONTINUE and not self._routable(text):
                 return "ignore", "fragment"  # "It's.", "Uh.": the start of something unsaid
         if is_stop_phrase(text):
