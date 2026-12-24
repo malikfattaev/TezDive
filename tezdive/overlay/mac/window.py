@@ -506,7 +506,8 @@ class Piece:
     def set_alpha(self, alpha: float, seconds: float) -> None:
         if self.shown and abs(alpha - self.alpha) > 0.01:
             self.alpha = alpha
-            self._alpha(alpha, seconds)
+            if self.win is not None:
+                self._alpha(alpha, seconds)
 
     def step_aside(self, seconds: float) -> None:
         """Out of the way of a click under it, and back."""
