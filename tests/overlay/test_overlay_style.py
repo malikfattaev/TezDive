@@ -1,4 +1,4 @@
-"""What the accent overlay says in the capsule and on its cards (overlay-v3.md section 0)."""
+"""What the accent overlay says in the capsule and on its cards."""
 
 import pytest
 

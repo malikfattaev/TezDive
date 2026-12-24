@@ -43,11 +43,6 @@ class VoiceActivity(Event):
 
 
 @dataclass
-class UserTyped(Event):
-    text: str  # a typed instruction (the command line)
-
-
-@dataclass
 class UserInterrupted(Event):
     kind: str  # "mouse" | "key" | "voice"
     detail: str = ""  # for the mouse: "move" | "click" | "drag" | "scroll" ("" = unknown)

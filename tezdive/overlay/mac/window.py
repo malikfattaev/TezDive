@@ -593,7 +593,6 @@ class Overlay:
         self._card_key: Any = None
         self._dismissed: Any = None
         self._unfolded: Any = None  # the long answer they opened
-        self._target: tuple[float, float, float, float] | None = None
         self._count: dict[str, Any] = {}
         self._watching = False
         self._number: Any = None
@@ -1054,7 +1053,6 @@ class Overlay:
             frac = min(1.0, left / total)
             arc.setStrokeEnd_(1.0 if self.still or phase == "done" else frac)
             self.ring.addSublayer_(arc)
-        self._arc = arc
         if phase == "counting" and not self.still:
             drain = Quartz.CABasicAnimation.animationWithKeyPath_("strokeEnd")
             drain.setFromValue_(frac)
@@ -1186,7 +1184,6 @@ class Overlay:
 
     def point(self, x: float, y: float, press: bool) -> None:
         x, y = min(max(x, 0.0), self.w), min(max(y, 0.0), self.h)
-        self._target = (x - 12, y - 12, 24, 24)
         wait = self.make_room(x - 4, y - 4, 30, 32)
         self.come_out()
         took = self._fly(x, y, least=wait + 0.02 if wait else 0.0)
@@ -1218,7 +1215,6 @@ class Overlay:
     def show_outline(self, x: float, y: float, w: float, h: float, *, hold: bool) -> None:
         """accent round a control, 4 outside it, on a white halo. `hold`: it draws itself round
         and stays (teaching); otherwise it is there for a moment (TezDive is acting on it)."""
-        self._target = (x, y, w, h)
         self.make_room(x - 7, y - 7, w + 14, h + 14)
         rect = Quartz.CGRectMake(x - 4, self.h - (y + h) - 4, w + 8, h + 8)
         radius = min(10.0, rect.size.height / 2, rect.size.width / 2)

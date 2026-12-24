@@ -49,8 +49,6 @@ kCGSessionEventTap = 1
 kCGHeadInsertEventTap = 0
 kCGEventTapOptionListenOnly = 1
 kCGScrollEventUnitPixel = 0
-kCGEventSourceStatePrivate = -1
-kCGEventSourceStateCombinedSessionState = 0
 kCGEventSourceStateHIDSystemState = 1
 
 # ---------------------------------------------------------------- CGEventFlags
@@ -63,20 +61,12 @@ kCGEventFlagMaskSecondaryFn = 0x00800000
 
 # ---------------------------------------------------------------- AXError
 kAXErrorSuccess = 0
-kAXErrorFailure = -25200
-kAXErrorIllegalArgument = -25201
 kAXErrorInvalidUIElement = -25202
 kAXErrorCannotComplete = -25204
-kAXErrorAttributeUnsupported = -25205
-kAXErrorActionUnsupported = -25206
-kAXErrorAPIDisabled = -25211
-kAXErrorNoValue = -25212
 
 # ---------------------------------------------------------------- AXValueType
 kAXValueCGPointType = 1
 kAXValueCGSizeType = 2
-kAXValueCGRectType = 3
-kAXValueCFRangeType = 4
 kAXValueAXErrorType = 5
 
 # ---------------------------------------------------------------- CGImage
