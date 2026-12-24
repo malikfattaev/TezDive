@@ -211,3 +211,40 @@ async def test_the_next_click_waits_until_a_chosen_menu_item_counts():
     _planner, runner = runner_for(platform, "click #e90\nclick #e3\ndone\n", "done\n")
     await asyncio.wait_for(runner.run("choose Pro and save", "t1"), 10)
     assert platform.saved_with == "Pro"
+
+
+class TwoWindows(FakePlatform):
+    """They are looking at a talk with an AI; a messenger is open behind it."""
+
+    async def read_tree(self, max_elements=400):
+        snap = await super().read_tree(max_elements)
+        snap.app = "Atox"
+        snap.windows = [WindowInfo("w1", "Atox", "Atox"), WindowInfo("w2", "Telegram", "")]
+        return snap
+
+
+@pytest.mark.parametrize(("said", "stays"), [
+    ("Напиши, что окей, тогда лучше не надо. Отправь ему", True),
+    ("Напиши, что Миша придёт", True),
+    ("reply that it is fine", True),
+    ("Напиши Мише, что я приду", False),
+    ("Напиши в телеграм, что я приду", False),
+    ("Напиши ему в телеге, что я приду", False),
+    ("Посмотри, что он ответил", False),
+])
+async def test_what_is_written_to_nobody_named_stays_in_the_window_they_look_at(said, stays):
+    router = RuleRouter("macos")
+    router.apps = AppNames(["Atox", "Telegram"])
+    router.apps.learned.learn("телега", "Telegram")
+    platform = TwoWindows()
+    planner, runner = runner_for(platform, 'window front #w2\ntype "x"\ndone\n', "done\n", "done\n", router=router)
+    await asyncio.wait_for(runner.run(said, "t1"), 5)
+    assert ([a.raw for a in platform.performed] == []) == stays
+    assert ("they are looking at Atox" in newest(planner, 1)) == stays
+
+
+async def test_the_planner_may_insist_that_another_place_is_meant():
+    platform = TwoWindows()
+    _, runner = runner_for(platform, "window front #w2\n", "window front #w2\ndone\n", "done\n")
+    await asyncio.wait_for(runner.run("напиши маме, что я приду", "t1"), 5)
+    assert [a.raw for a in platform.performed] == ["window front #w2"]

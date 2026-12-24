@@ -65,6 +65,20 @@ def dictating(text: str) -> bool:
     return bool(_DICTATING.search(text))
 
 
+_WRITES = re.compile(
+    r"\b(?:write|reply|answer|respond|send|text|message|tell|"
+    r"(?:на|от|до)?пиш(?:и|ите)|написать|ответь|ответить|отвечай|отправ(?:ь|ляй|ить)|отошли|скинь|кинь|перешли|передай|скажи|сообщи)\b",
+    re.IGNORECASE)
+_WHAT_TO_WRITE = re.compile(r"\b(?:что|чтобы?|that|saying)\b|[:\"«“]", re.IGNORECASE)
+_NAME = re.compile(r"(?<=[^\s.?!…])\s+(?!I\b)[A-ZА-ЯЁ]\w+")  # a capital letter, not at the start of a sentence
+
+
+def writes_to_nobody_named(said: list[str]) -> bool:
+    """They want something written or sent, and named nobody: "напиши, что окей", "отправь ему".
+    (A name in what is to be written does not say who it is for.)"""
+    return any(_WRITES.search(s) for s in said) and not any(_NAME.search(_WHAT_TO_WRITE.split(s)[0]) for s in said)
+
+
 def searching(text: str) -> bool:
     """The step under way asks for a search, a page or a sum: what it types is what was said."""
     return bool(_SEARCH.match(current_clause(text)))

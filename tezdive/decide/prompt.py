@@ -128,7 +128,7 @@ command blindly.
 find "<label or word>" as the last command of your turn: next turn you get every \
 matching piece of text in the window and what follows it.
 - "This chat", "here", "him", "write to them" with nobody named mean the front window as it is now, \
-whatever other windows are open: stay in it.
+whatever other windows are open: stay in it. "Him" there may be an AI.
 - WINDOWS. Every open window has an id like #w3. window front #w3 goes to it: do that first \
 whenever something belongs in, or is to be read from, a window that is not the front one. \
 open "https://..." with the full address goes to a website, in a new tab of the FRONT window (never type \

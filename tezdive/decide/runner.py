@@ -679,6 +679,7 @@ class TaskRunner:
         self._later_notes: list[str] = []  # additions that wait for the current answer to finish
         self._asked: list[str] = []  # everything the user has said during this task, in order
         self._did: list[Action] = []  # what was done in it, with success
+        self._kept_here = False  # it was told once to write in the window they are looking at
         self._first_look = True
         self._teaching = False  # show / draw / faces / canvas was used: their own input is expected
         self._stop_state, self._stop_message = "stopped", "stopped by user"
@@ -940,6 +941,25 @@ class TaskRunner:
         self._answer_kept = ending[1] if ending is not None and ending[1] else self._answer_kept
         self._feedback.append(_LOOK)
         await self._wait_for_change(_COMES_UP_MS)
+        return True
+
+    def _strays(self, action: Action, snap: AXSnapshot) -> bool:
+        """It leaves the window they are looking at to write something, though they named no other
+        place and nobody. Said once a task. (24 Dec: "напиши, что окей, отправь ему", said in a talk
+        with an AI, went to people in a messenger that was open behind it.)"""
+        if self._kept_here or not (action.kind == ActionKind.OPEN or action.kind == ActionKind.WINDOW and action.shape == "front"):
+            return False
+        to = action.text
+        if action.target is not None and action.target.element:
+            to = next((w.app for w in snap.windows if w.id == action.target.element), "")
+        said = [*self._asked, self._shown]
+        if not to or to.casefold() == snap.app.casefold() or not intent.writes_to_nobody_named(said):
+            return False
+        apps = getattr(self.router, "apps", None)
+        words = re.findall(r"\w+", " ".join(said))
+        if any(w.casefold() == to.casefold() or apps is not None and (apps.find(w) or "").casefold() == to.casefold() for w in words):
+            return False  # they did say where
+        self._kept_here = True
         return True
 
     def _programs_in(self, said: list[str]) -> dict[str, str]:
@@ -1346,6 +1366,11 @@ class TaskRunner:
                     self._spans.end("dispatch")
                     return _Exec(False, f"NOT RUN: {line} -> #{t.element} is not on the screen now",
                                  replan=True)
+        if snap is not None and self._strays(action, snap):
+            self._spans.end("dispatch")
+            return _Exec(False, f"NOT RUN: {line} -> they are looking at {snap.app} and named no other place and nobody: "
+                         "write it there, to whoever that window is a talk with (an AI too). Only if their words "
+                         "clearly mean somewhere else, write that line again.", replan=True)
         original = copy.copy(action)
         # 2. described targets -> pointer model -> screen point (checked with element_at)
         hits: list[str] = []
