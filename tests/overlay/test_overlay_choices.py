@@ -49,10 +49,48 @@ o.handle({"t": "strip", "on": True, "state": "listening"})
 assert o.on
 o.handle({"t": "strip", "on": False, "state": "off", "text": "Off.", "hold": 1.6})
 assert not o.on
-o._expire(o._token)  # the goodbye's time is up
+o._expire(("off", None, None, None))  # the goodbye's time is up
 assert o.msg["state"] == "none" and not (o.pill.shown)
 print("ok")
 """
+
+
+HOVER = """
+from tezdive.overlay.mac import window
+later = []
+window.AppHelper.callLater = lambda seconds, what, *args: later.append((seconds, what, args))
+o = window.Overlay(look=True)
+over = [False]
+o._mouse_on = lambda piece, margin=0.0: over[0] and piece.shown
+for n, msg in enumerate((
+        {"state": "answer", "text": "Short"},
+        {"state": "answer", "text": "long " * 30},
+        {"state": "question", "text": "Which one?", "choices": ["A", "B"], "ref": "t1"},
+        {"state": "trouble", "title": "No", "text": "x", "buttons": [{"label": "Try again", "do": "say"}]})):
+    msg = {"t": "strip", "on": True, "n": n, "hold": 3.0, **msg}
+    shown = lambda: o.pill.shown or o.card.shown
+    later.clear()
+    o.handle(msg)
+    (seconds, expire, args), = [x for x in later if x[1] == o._expire]
+    assert seconds == 3.0 and shown()
+    over[0] = True
+    later.clear()
+    expire(*args)
+    assert shown() and later[0][1] == o._expire, msg  # under the mouse it stays
+    over[0] = False
+    later[0][1](*later[0][2])
+    assert not shown(), msg
+    o.handle({**msg, "on": False})
+    assert not shown() and not o.on, msg  # and does not come back
+print("ok")
+"""
+
+
+def test_a_text_goes_by_itself_but_not_from_under_the_mouse():
+    if importlib.util.find_spec("AppKit") is None:
+        pytest.skip("needs the Mac's AppKit")
+    done = subprocess.run([sys.executable, "-c", HOVER], check=False, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0 and "ok" in done.stdout, done.stderr[-2000:]
 
 
 def test_after_off_the_goodbye_leaves_nothing_in_the_menu_bar():

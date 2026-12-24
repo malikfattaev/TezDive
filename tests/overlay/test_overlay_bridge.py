@@ -143,7 +143,7 @@ async def test_many_events_at_once_are_sent_as_one_message():
 # ---------------------------------------------------------------- answers, questions, yes
 
 
-def test_an_answer_waits_until_they_stop_talking_and_holds_long_enough_to_read():
+def test_an_answer_waits_until_they_stop_talking_and_goes_after_three_seconds():
     bridge, sink = make()
     bridge.handle(SpeechPartial("and what about", 1))
     bridge.handle(AgentSaid("It is 9 km away.", "t1"))
@@ -151,9 +151,9 @@ def test_an_answer_waits_until_they_stop_talking_and_holds_long_enough_to_read()
     bridge.handle(SpeechFinal("and what about", 1))
     bridge.clock.pass_(0.5)
     assert sink.strip["state"] == "answer" and sink.strip["text"] == "It is 9 km away."
-    assert sink.strip["hold"] == pytest.approx(3 + 16 / 14, abs=0.1)
-    bridge.handle(AgentSaid("x" * 900, "t1"))
-    assert sink.strip["hold"] == 15.0
+    assert sink.strip["hold"] == 3
+    bridge.handle(AgentSaid("Which one?", "t1", is_question=True))
+    assert sink.strip["state"] == "question" and sink.strip["hold"] == 3
 
 
 def test_the_end_of_a_task_is_announced_twice_but_shown_once():
@@ -248,10 +248,10 @@ def test_trouble_says_what_happened_and_what_to_do():
     bridge.handle(ActionStarted(Action(ActionKind.OPEN, text="Notes")))
     bridge.handle(TaskStatus("t1", "failed", "turn limit reached (40 planner turns)"))
     assert sink.strip["title"] == "I got stuck after opening Notes."
-    assert sink.strip["buttons"][0]["label"] == "Try again" and sink.strip["hold"] == 0
+    assert sink.strip["buttons"][0]["label"] == "Try again" and sink.strip["hold"] == 3
     assert {"t": "pose", "pose": "fallen"} in sink.sent
     bridge.handle(Trouble("No internet.", "I'll carry on when it's back."))
-    assert sink.strip["title"] == "No internet." and sink.strip["hold"] == 10
+    assert sink.strip["title"] == "No internet." and sink.strip["hold"] == 3
     assert "Error" not in str(trouble_for("TimeoutError: boom"))
 
 

@@ -152,7 +152,7 @@ def short_answer(msg: dict[str, Any], *, fits: bool = True) -> str:
 @dataclass
 class Card:
     """One card. `kind` picks its width; `buttons` are dicts {label, do, value, main}; a card
-    without buttons goes see-through under the mouse and closes on Esc (`light`)."""
+    without buttons closes on Esc (`light`)."""
 
     kind: str
     title: str = ""
@@ -200,7 +200,7 @@ def card(msg: dict[str, Any], *, answer_fits: bool = True) -> Card | None:
         for choice in choices:
             name, _, more = str(choice).partition(", ")
             rows.append((name, more))
-        return Card("question", title=text, rows=rows, hint=_say_choices(len(rows)) if rows else "",
+        return Card("question", title=text, rows=rows, hold=float(msg.get("hold") or 0.0), hint=_say_choices(len(rows)) if rows else "",
                     buttons=[{"label": c, "do": "choose", "value": c, "ref": ref, "row": True} for c in choices])
     if state == "yes":
         buttons = [] if typed else [

@@ -9,10 +9,10 @@ Messages (one JSON object per line to the helper):
         step: text                                   one line: what is being done
         hello | off | stopped: text, hold            one line for `hold` seconds
         answer: text, hold
-        question: text, choices, ref
+        question: text, choices, ref, hold
         yes: title, rows [[label, text]], yes, no, ref
         took_over
-        trouble: title, text, buttons [{"label", "do", "value"}], hold (0: stays)
+        trouble: title, text, buttons [{"label", "do", "value"}], hold
         countdown: phase (counting | paused | done | cancelled), ref (the task), left, total,
                    what (in full), target [x, y, w, h] or null, hold (done, cancelled)
     {"t": "level", "v": 0.4}                         how loud the voice is: the flower follows it

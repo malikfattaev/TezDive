@@ -32,6 +32,7 @@ from .wording import choices_in, describe, trouble_for
 THINKING_S = 1.2  # nothing to show for this long: say "Thinking"
 ANSWER_WAITS_S = 0.4  # an answer that came while they spoke is shown this long after
 STEP_STAYS_S = 1.0  # after the work is done
+TEXT_STAYS_S = 3.0  # an answer, a question or trouble: then it goes, but never from under the mouse
 COUNTDOWN_ENDS_S = {"done": 2.0, "cancelled": 3.0}  # how long the end of a countdown is said
 TO_ITSELF = (ActionKind.SAY, ActionKind.ASK, ActionKind.DONE, ActionKind.IGNORE, ActionKind.SHOW)
 
@@ -101,8 +102,7 @@ class Strip:
         text = text.strip()
         if not text:
             return
-        # long enough to read: about 14 characters a second
-        self._say("answer", text=text, hold=round(min(15.0, 3.0 + len(text) / 14), 1))
+        self._say("answer", text=text, hold=TEXT_STAYS_S)
         if self.speaking:  # they would not read it now
             self._held, self.notice = self.notice, None
 
@@ -160,8 +160,7 @@ class Strip:
             self._count(ev)
         elif isinstance(ev, Trouble):
             self._held = None
-            self._say("trouble", title=ev.title, text=ev.detail, buttons=list(ev.buttons),
-                      hold=0.0 if ev.buttons else 10.0)
+            self._say("trouble", title=ev.title, text=ev.detail, buttons=list(ev.buttons), hold=TEXT_STAYS_S)
         elif isinstance(ev, TaskStatus):
             self._task(ev)
 
@@ -191,7 +190,8 @@ class Strip:
             return  # said by `ask`, and again by the end of the task
         title, found = (" ".join(text.split()), choices[:4]) if choices else choices_in(text)
         self._n += 1
-        self.question = {"state": "question", "n": self._n, "text": title, "choices": found, "ref": task, "said": text}
+        self.question = {"state": "question", "n": self._n, "text": title, "choices": found, "ref": task, "said": text,
+                         "hold": TEXT_STAYS_S}  # (it can be answered after it has gone, too)
         self.notice = self._held = None
 
     def _needs_yes(self, ev: NeedsConfirmation) -> None:
@@ -243,8 +243,7 @@ class Strip:
         elif ev.state == "failed":
             self._set_step("")
             t = trouble_for(msg, self._last_step)
-            self._say("trouble", title=t["title"], text=t["text"], buttons=t.get("buttons", []),
-                      hold=0.0 if t.get("buttons") else 10.0)
+            self._say("trouble", title=t["title"], text=t["text"], buttons=t.get("buttons", []), hold=TEXT_STAYS_S)
 
     # ------------------------------------------------------------ what to show
     @property

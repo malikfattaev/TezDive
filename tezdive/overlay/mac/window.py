@@ -380,6 +380,11 @@ def _fade(layer: Any, to: float, seconds: float) -> None:
         layer.setOpacity_(to)
 
 
+def _key_of(msg: dict[str, Any]) -> tuple[Any, ...]:
+    """What makes two messages of the strip the same card."""
+    return (msg.get("state", "none"), msg.get("ref"), msg.get("n"), msg.get("phase"))
+
+
 class Piece:
     """One small window of glass: a capsule or a card. Its content is a layer laid
     out top-down; `frame` is where the glass is on the screen (top-left origin). On screen a
@@ -582,7 +587,7 @@ class Overlay:
         self.card_spec: Card | None = None
         self.on = False
         self.pose, self.out, self.pos = "normal", False, (self.w / 2, 12.0)
-        self._token = 0
+        self._gone: Any = None  # the text that was shown last and has had its time
         self._teach_token = 0
         self._flights = 0
         self._shown_at = 0.0  # when the card's buttons appeared (they are dead for DEAD_S)
@@ -592,7 +597,6 @@ class Overlay:
         self._target: tuple[float, float, float, float] | None = None
         self._count: dict[str, Any] = {}
         self._watching = False
-        self._held = 0.0  # seconds a light card's clock was stopped by the mouse
         self._number: Any = None
         self.room = ScreenRoom(self.w, self.h) if not look else None
         self._fake_room = Room()
@@ -728,11 +732,12 @@ class Overlay:
     def show_state(self, msg: dict[str, Any], *, force: bool = False) -> None:
         if not self.look and self._looks():
             force = True
+        key = _key_of(msg)
+        if key == self._gone:  # it has had its time: the same text does not come back
+            msg = {"state": "listening" if msg.get("on") else "none", "on": bool(msg.get("on"))}
         old, self.msg = self.msg, msg
         state = msg.get("state", "none")
-        key = (state, msg.get("ref"), msg.get("n"), msg.get("phase"))
-        same = key == (old.get("state"), old.get("ref"), old.get("n"), old.get("phase")) and not force
-        self._token += 1
+        same = _key_of(msg) == _key_of(old) and not force
         if self.room is not None and state not in ("none", "listening"):
             self.room.poke()
         # the strip says whether listening is on; its "Off" goodbye must not switch it back on
@@ -743,18 +748,18 @@ class Overlay:
         if not same and not self.look:
             self._announce(msg)
         hold = float(msg.get("hold") or 0.0)
-        if hold > 0 and state != "countdown":
-            AppHelper.callLater(hold, self._expire, self._token)
+        if hold > 0 and state != "countdown" and not same:
+            AppHelper.callLater(hold, self._expire, key)
         self._watch_on()
 
-    def _expire(self, token: int) -> None:
-        if token != self._token:
+    def _expire(self, key: Any) -> None:
+        if key != _key_of(self.msg):
             return
-        if self.card_spec is not None and self.card_spec.light and self._mouse_on(self.card):
-            AppHelper.callLater(0.5, self._expire, token)  # they are reading it: its clock stops
+        if self._mouse_on(self.card) or self._mouse_on(self.pill):
+            AppHelper.callLater(0.1, self._expire, key)  # they are reading it: it goes when the mouse does
             return
+        self._gone = key
         self.msg = {"state": "listening" if self.on else "none", "on": self.on}
-        self._token += 1
         self._draw_capsule()
         self._draw_card(False)
 
@@ -815,7 +820,7 @@ class Overlay:
         msg = self.msg
         fits = self._answer_fits(msg) if msg.get("state") == "answer" else True
         spec = style.card(msg, answer_fits=fits)
-        key = (msg.get("state"), msg.get("ref"), msg.get("n"), msg.get("phase"))
+        key = _key_of(msg)
         if spec is None or key == self._dismissed:
             self.card_spec = None
             self.card.hide(0.16)
@@ -1006,13 +1011,10 @@ class Overlay:
         return m is not None and piece.contains(m[0], m[1], margin)
 
     def _watch(self) -> None:
-        """Ten times a second while a card is up: see-through under the mouse, its countdown."""
+        """Ten times a second while a card is up: its countdown."""
         if not self.card.shown:
             self._watching = False
             return
-        spec = self.card_spec
-        if spec is not None and spec.light:
-            self.card.set_alpha(0.12 if self._mouse_on(self.card) else 1.0, 0.12 if self._mouse_on(self.card) else 0.2)
         if self._count.get("phase") == "counting" and self.card_spec is not None and self.card_spec.ring == "counting":
             left = max(0.0, self._count["left"] - (time.monotonic() - self._count["at"]))
             n = str(style.seconds(left))
@@ -1030,8 +1032,7 @@ class Overlay:
             return
         spec = self.card_spec
         if self.card.shown and spec is not None and spec.light and not spec.ring:
-            m = self.msg
-            self._dismissed = (m.get("state"), m.get("ref"), m.get("n"), m.get("phase"))
+            self._dismissed = _key_of(self.msg)
             self.card_spec = None
             self.card.hide(0.16)
 
