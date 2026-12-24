@@ -88,7 +88,7 @@ def test_reading_order_and_ids_sequential():
 
 
 def test_text_folded_into_web_link():
-    tree = node("AXWindow", "w", children=[
+    tree = node("AXWindow", "w", size=(100, 100), children=[
         node("AXWebArea", "web", children=[
             node("AXLink", "link", actions=["AXPress"], children=[
                 node("AXStaticText", "t1", value="Read"),
@@ -105,6 +105,18 @@ def test_text_folded_into_web_link():
     assert els["link"].name == "Read more"
     assert "t1" not in els and "t2" not in els
     assert els["div"].role == "button" and els["div"].name == "Buy now"
+
+
+def test_a_page_that_takes_clicks_anywhere_is_no_button():
+    """24 Dec: a whole chat was one button, named by the first 200 letters of it."""
+    tree = node("AXWindow", "w", size=(100, 100), children=[
+        node("AXWebArea", "web", size=(100, 100), children=[
+            node("AXGroup", "chat", size=(80, 100), actions=["AXPress"], children=[
+                node("AXStaticText", "t1", value="The PR is open: #7"), node("AXStaticText", "t2", value="Tests pass")])])])
+    reg = ElementRegistry()
+    reg.begin_read(1)
+    els = by_key(reg, flatten([tree], DictAdapter(), reg))
+    assert "chat" not in els and [els[k].name for k in ("t1", "t2")] == ["The PR is open: #7", "Tests pass"]
 
 
 def test_group_actions_ignored_outside_web():

@@ -284,6 +284,9 @@ def element_priority(
 # ---------------------------------------------------------------- flatten
 
 
+_PAGE_ROLES = {"AXGroup", "AXUnknown", ""}
+
+
 @dataclass
 class _Rec:
     path: tuple[int, ...]  # sorts in reading order
@@ -320,6 +323,7 @@ def flatten(
     max_depth: int = 64,
     max_name: int = 200,
     max_value: int = 1000,
+    all_of_it: bool = False,
     clock: Callable[[], float] = now_ms,
 ) -> FlattenResult:
     """Depth-first walk (reading order) of `roots`, returning at most `max_elements` elements.
@@ -328,12 +332,15 @@ def flatten(
     - Unnamed layout groups (and zero-size or empty text nodes) are skipped; their children
       attach to the nearest kept ancestor.
     - Plain descendants of buttons/links/menu items/checkboxes/tabs are folded into the
-      control (they supply its name if it has none) instead of being listed.
+      control (they supply its name if it has none) instead of being listed. Not those of a group
+      as large as a page, though it takes clicks: a whole chat was one button of 200 letters (24 Dec).
     - If more than max_elements remain, roots, focused and interactive elements win, then
       named ones, then the rest; off-window elements rank lower. Output stays in reading order.
     - What lies in something scrolled out of view is read last, so that when the time runs out it
       is that which is missing. (A long chat's old links used it up, and the message box below
       them was not read: 23 Dec. The same with the unnamed groups that hold them: 24 Dec.)
+    - What lies below the part of a page that is seen may have no height at all; so has what is folded
+      away. It is listed only with `all_of_it`, to search the whole page.
     - Stops early (truncated=True) at max_visit nodes or when clock() passes deadline_ms.
     """
     recs: list[_Rec] = []
@@ -363,10 +370,12 @@ def flatten(
                 continue
             seen.add(raw.key)
         ax_actions = adapter.actions(node) if should_fetch_actions(raw.role, in_web) else []
+        rect = _rect(raw)
+        if raw.role in _PAGE_ROLES and clip is not None and rect is not None and rect.w * rect.h > clip.w * clip.h / 4:
+            ax_actions = []  # a page that takes clicks anywhere is no button: its text is not its name
         role = normalize_role(raw.role, raw.subrole, ax_actions)
         actions = normalize_actions(ax_actions, role)
         name, value, vtrunc = name_and_value(raw, role, max_name=max_name, max_value=max_value)
-        rect = _rect(raw)
         child_in_web = in_web or raw.role == "AXWebArea"
         children = [(c, (*path, i)) for i, c in enumerate(raw.children)] if len(path) <= max_depth else []
 
@@ -383,16 +392,17 @@ def flatten(
                 stack.extend(reversed(below))
             continue
 
-        zero_area = rect is not None and (rect.w <= 0 or rect.h <= 0)
+        flat = rect is not None and (rect.w > 0) != (rect.h > 0)
+        zero_area = rect is not None and (rect.w <= 0 or rect.h <= 0) and not (flat and all_of_it)
         transparent = not is_root and not raw.focused and (
             (role in LAYOUT_ROLES and not name and not value and not actions)
             or (role == "text" and not name)
             or zero_area
         )
-        offscreen = bool(not is_root and rect and (rect.sliver or clip and not _intersects(rect, clip)))
+        offscreen = bool(not is_root and rect and (rect.sliver or flat or clip and not _intersects(rect, clip)))
         if transparent:
             below = [(c, parent, at, child_in_web, None, clip, False) for c, at in children]
-            if offscreen and not zero_area:
+            if offscreen and (flat or not zero_area):
                 later.extend(below)
             else:
                 stack.extend(reversed(below))
@@ -469,6 +479,7 @@ def read_snapshot(
     budget_ms: float = 250.0,
     max_visit: int | None = None,
     include_extra_roots: bool = True,
+    all_of_it: bool = False,
     clock: Callable[[], float] = now_ms,
 ) -> AXSnapshot:
     """Read the frontmost app's focused window into a snapshot (blocking; run in a thread)."""
@@ -488,7 +499,7 @@ def read_snapshot(
         max_visit = max(200, max_elements * 6)
     res = flatten(
         roots, source, registry, max_elements=max_elements, deadline_ms=start + budget_ms,
-        max_visit=max_visit, clock=clock,
+        max_visit=max_visit, all_of_it=all_of_it, clock=clock,
     )
     registry.end_read()
     title = res.root_names[0] if (window is not None and res.root_names) else ""
