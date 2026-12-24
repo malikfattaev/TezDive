@@ -702,6 +702,7 @@ async def test_going_on_after_a_pause_drops_the_guess_and_costs_two_calls_at_mos
         s.bus.publish(SpeechFinal(whole, 1))
         await asyncio.sleep(0.3)
         assert s.lines == [] and len(planner.seen) == 3 and f"User: {whole}" in planner.seen[2]
+        assert f'only paused after "{more}"' in planner.seen[2]
         assert planner.pictures == [True] * 3  # the finished words get their own look at the screen
 
 
@@ -716,3 +717,18 @@ async def test_what_is_surely_no_whole_request_is_not_guessed_at(text, stable):
         heard(s, text, stable)
         await asyncio.sleep(0.15)
         assert not planner.seen
+
+
+async def test_what_needs_no_planner_does_not_wake_it_at_a_pause():
+    async with Session(planner := Planner()) as s:
+        s.conductor._marks = 1  # something of ours is on the overlay
+        heard(s, "Убери это с экрана")
+        await asyncio.sleep(0.15)
+        assert not planner.seen
+
+
+async def test_a_click_never_runs_on_a_pause():
+    async with Session(Planner([("", True, "click #e4\ndone")])) as s:
+        heard(s, "Open the report from June")  # a whole command, as far as its words go
+        await asyncio.sleep(0.2)
+        assert s.lines == []

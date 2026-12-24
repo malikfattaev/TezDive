@@ -858,10 +858,11 @@ class TaskRunner:
                 self._feedback.append("NOT RUN, they had not finished speaking: " + " | ".join(self._held)
                                       + "\n(write it again if it is still wanted)")
                 self._held, self._dropped = [], True
-            if self._look_spent and self._shown and not (gated and _same_words(self._draft, self._shown)):
-                self._first_look = True  # it was not all: the picture is for all of it
-            self._look_spent = False
             again_whole = gated and self._as_whole and _same_words(self._draft, self._shown)
+            if self._as_whole and self._shown and not again_whole:  # it was not all
+                self._feedback.append(f'They had only paused after "{self._shown}": what they say now takes its place.')
+                self._first_look = self._first_look or self._look_spent  # (the picture is for all of it)
+            self._look_spent = False
             self._as_whole = gated and (self._draft_whole or again_whole)
             self._shown = self._draft if gated else ""
             if gated:  # nothing else goes on either until that step has been said to its end
@@ -1296,7 +1297,7 @@ class TaskRunner:
             ok = bool(re.match(r"https?://", action.text, re.IGNORECASE)) or not re.search(r"[:/~]", action.text)
         else:
             ok = k in (ActionKind.FIND, ActionKind.SCROLL) or k == ActionKind.WINDOW and action.shape != "close"
-            if not ok:
+            if not ok and not self._as_whole:  # (if it was all, the end is here before the answer)
                 ok = self._clear_enough(action)
         if not ok or k == ActionKind.FIND:
             return ok

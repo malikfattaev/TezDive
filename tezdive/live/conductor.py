@@ -517,7 +517,7 @@ class Conductor:
                 return False  # done in a moment, without the planner
             self._guessed = not self._names_something(text)
             if not (doing and correction) and (
-                    len(text.split()) < 3 or self._guessed and (doing or not whole or is_noise(text) or is_remark(text))
+                    len(text.split()) < 3 or self._guessed and (doing or not whole or self._needs_no_planner(text))
                     or (_DICTATED.search if self._guessed else _DICTATED.match)(text) or self._surely_routable(text)):
                 return False  # nothing in it that could be done early: not worth a call
             if not doing and hasattr(self.agent, "one_click") and await self.agent.one_click(text):
@@ -525,6 +525,12 @@ class Conductor:
         self._wholes += whole
         self.drafting, self._drafted = await self.agent.draft(text, correction=correction, whole=whole), text.strip()
         return self.drafting
+
+    def _needs_no_planner(self, text: str) -> bool:
+        """What _decide() deals with by itself, or drops."""
+        return is_noise(text) or is_remark(text) or is_stop_phrase(text) or bool(moves_in(text)) \
+            or self._paused and normalise(text) in _CONTINUE \
+            or bool(self._marks or self._guiding) and (is_dismissal(text) or self._guiding and is_got_it(text))
 
     def _names_something(self, text: str) -> bool:
         return bool(_EARLY.search(text)) or not self._known.isdisjoint(normalise(text).split())
