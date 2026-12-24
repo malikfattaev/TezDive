@@ -1,6 +1,6 @@
 """TezDive's sign at the bottom right of the screen: six round petals of glass and a button in the
-middle: play while it does not listen, pause while it does. The glass is grey, and waves rise in it:
-blue while it hears somebody, as high as the voice is loud, green while it works. The app draws the same petals in app/Sources/App/Flower.swift.
+middle: play while it does not listen, pause while it does. The glass is grey, and waves run out in it
+from the middle: blue while it hears somebody, further as the voice is louder, green while it works. The app draws the same petals in app/Sources/App/Flower.swift.
 
 Everything that moves is a Core Animation the window server runs, and nothing moves while it
 waits."""
@@ -36,16 +36,14 @@ MOODS: dict[str, tuple[list[int], int, int]] = {
     "trouble": ([0xFFC46B, 0xFF8A1F, 0xE2560F], 0xFFEBC4, 0xFF8A1F),
 }
 
-# mood -> (the glass behind its waves, from the top to the bottom, and how high they stand: 0 to 1)
+# mood -> (the glass behind its waves, from the top to the bottom, and how far they reach: 1 is the edge)
 DEEP: dict[str, tuple[list[int], float]] = {
-    "hearing": ([0x4A5F8E, 0x26376A, 0x1A2350], 0.46),
-    "working": ([0x4B7A68, 0x1F4F40, 0x12352C], 0.56),
+    "hearing": ([0x4A5F8E, 0x26376A, 0x1A2350], 0.92),
+    "working": ([0x4B7A68, 0x1F4F40, 0x12352C], 1.04),
 }
-# The waves from the back to the front: (length and height of one, in flowers; seconds for it to pass;
-# how far above the front one; how clear)
-WAVES = ((1.25, 0.105, 6.1, 0.20, 0.34), (0.90, 0.085, 4.7, 0.11, 0.46), (1.05, 0.070, 3.7, 0.0, 0.92))
-SUNK = -0.35  # out of sight, under the flower
-VOICE_LIFTS = 0.30
+WAVES, WAVE_S = 4, 5.2  # on their way out at a time, and how long each takes from the middle to the edge
+POOL = 0.56  # what they come from, in the middle: its radius, in flowers
+VOICE_LIFTS = 0.26
 
 
 def _rgb(hex_: int, a: float = 1.0) -> Any:
@@ -108,67 +106,98 @@ def _glint(size: float, room: float, shine: int, strength: float) -> Any:
     return glint
 
 
+def _ripple(middle: float, r: float, bumps: int, turn: float) -> Any:
+    """A circle with a soft wave along it."""
+    path = Quartz.CGPathCreateMutable()
+    for i in range(121):
+        a = 2 * math.pi * i / 120
+        far = r * (1 + 0.045 * math.sin(bumps * a + turn) + 0.022 * math.sin(2 * a - 2 * turn))
+        go = Quartz.CGPathAddLineToPoint if i else Quartz.CGPathMoveToPoint
+        go(path, None, middle + math.cos(a) * far, middle + math.sin(a) * far)
+    Quartz.CGPathCloseSubpath(path)
+    return path
+
+
 class _Sea:
-    """The waves of one mood. Each is a strip one wave longer than the flower is wide that glides by that
-    much and begins again, which cannot be seen. They stand at the foot of the flower; rise() lifts them."""
+    """The waves of one mood: they come up in the middle of the flower and run out to its edge, one after
+    another. reach() says how far they get, and at 0 they are gone."""
 
     def __init__(self, size: float, room: float, mood: str) -> None:
-        self.size = size
-        top, body, foot = MOODS[mood][0]
+        full, r = size + 2 * room, size / 2 * 1.1
+        top, body, _foot = MOODS[mood][0]
         self.layer = Quartz.CALayer.layer()
-        self.layer.setFrame_(Quartz.CGRectMake(0, 0, size + 2 * room, size + 2 * room))
-        self.waves = []
-        for i, (long, high, seconds, above, clear) in enumerate(WAVES):
-            long, high, deep = long * size, high * size, 1.7 * size
-            strip = Quartz.CAGradientLayer.layer()
-            width = size + 2 + long
-            strip.setFrame_(Quartz.CGRectMake(room - 1, room + above * size - deep, width, deep + 2 * high))
-            strip.setColors_([_rgb(top, clear), _rgb(body, clear), _rgb(foot, clear)])
-            strip.setLocations_([0.02, 0.30, 0.64])
-            strip.setStartPoint_(Quartz.CGPointMake(0.5, 1.0))
-            strip.setEndPoint_(Quartz.CGPointMake(0.5, 0.0))
-            crest = Quartz.CGPathCreateMutable()
-            for step in range(int(width * 2) + 2):
-                x = step / 2
-                turn = 2 * math.pi * x / long + i * 2.1
-                y = deep + high * (0.8 * math.sin(turn) + 0.2 * math.sin(2 * turn + 0.9))
-                (Quartz.CGPathAddLineToPoint if step else Quartz.CGPathMoveToPoint)(crest, None, x, y)
-            water = Quartz.CGPathCreateMutableCopy(crest)
-            Quartz.CGPathAddLineToPoint(water, None, width + 1, 0)
-            Quartz.CGPathAddLineToPoint(water, None, 0, 0)
-            Quartz.CGPathCloseSubpath(water)
-            mask = Quartz.CAShapeLayer.layer()
-            mask.setFrame_(strip.bounds())
-            mask.setPath_(water)
-            strip.setMask_(mask)
-            foam = Quartz.CAShapeLayer.layer()  # the light along its edge
-            foam.setFrame_(strip.bounds())
-            foam.setPath_(crest)
-            foam.setFillColor_(None)
-            foam.setStrokeColor_(_rgb(MOODS[mood][1], 0.42 * clear))
-            foam.setLineWidth_(1.0)
-            strip.addSublayer_(foam)
-            self.layer.addSublayer_(strip)
-            self.waves.append((strip, long, seconds))
-        self.rise(SUNK)
+        self.layer.setFrame_(Quartz.CGRectMake(0, 0, full, full))
+        # (each lies in a layer of its own that grows, while it turns inside)
+        self.waves = [self._wave(full, r, 3 + i % 3, i * 1.7, [(top, 0.0, 0.30), (body, 0.62, 0.66), (top, 0.95, 0.96)],
+                                 MOODS[mood][1]) for i in range(WAVES)]
+        self.pool = self._wave(full, r * POOL, 4, 0.6, [(top, 1.0, 0.0), (body, 0.92, 0.6), (body, 0.5, 1.0)],
+                               MOODS[mood][1])
+        for i, (wave, _shape) in enumerate(self.waves):  # as they stand when nothing moves
+            part = (i + 0.5) / WAVES
+            wave.setTransform_(Quartz.CATransform3DMakeScale(part, part, 1))
+            wave.setOpacity_(1 - part ** 3)
+        for wave, _shape in [*self.waves, self.pool]:
+            self.layer.addSublayer_(wave)
+        self.reach(0.0)
 
-    def rise(self, to: float, steep: float = 1.0) -> None:
-        """`steep`: how many times higher than at rest the waves are."""
-        up = Quartz.CATransform3DMakeTranslation(0, (to + (steep - 1) / 2) * self.size, 0)  # (it scales about the middle)
-        self.layer.setTransform_(Quartz.CATransform3DScale(up, 1, steep, 1))
+    @staticmethod
+    def _wave(full: float, r: float, bumps: int, turn: float, colours: list[tuple[int, float, float]],
+              shine: int) -> tuple[Any, Any]:
+        """`colours`: (colour, how clear, how far from the middle)."""
+        middle, wide = full / 2, r * 1.09
+        grows = Quartz.CALayer.layer()
+        grows.setFrame_(Quartz.CGRectMake(0, 0, full, full))
+        fill = Quartz.CAGradientLayer.layer()
+        fill.setType_(Quartz.kCAGradientLayerRadial)
+        fill.setFrame_(Quartz.CGRectMake(middle - wide, middle - wide, 2 * wide, 2 * wide))
+        fill.setColors_([_rgb(c, clear) for c, clear, _far in colours])
+        fill.setLocations_([far for _c, _clear, far in colours])
+        fill.setStartPoint_(Quartz.CGPointMake(0.5, 0.5))
+        fill.setEndPoint_(Quartz.CGPointMake(1.0, 1.0))
+        edge = _ripple(wide, r, bumps, turn)
+        mask = Quartz.CAShapeLayer.layer()
+        mask.setFrame_(fill.bounds())
+        mask.setPath_(edge)
+        fill.setMask_(mask)
+        foam = Quartz.CAShapeLayer.layer()  # the light along its edge
+        foam.setFrame_(fill.bounds())
+        foam.setPath_(edge)
+        foam.setFillColor_(None)
+        foam.setStrokeColor_(_rgb(shine, 0.4))
+        foam.setLineWidth_(1.0)
+        fill.addSublayer_(foam)
+        grows.addSublayer_(fill)
+        return grows, fill
+
+    def reach(self, far: float) -> None:
+        self.layer.setTransform_(Quartz.CATransform3DMakeScale(max(far, 0.02), max(far, 0.02), 1))
+        self.layer.setOpacity_(1.0 if far else 0.0)
 
     def flow(self, on: bool) -> None:
-        for i, (strip, long, seconds) in enumerate(self.waves):
+        for i, (wave, shape) in enumerate([*self.waves, self.pool]):
             if not on:
-                strip.removeAllAnimations()
-            elif strip.animationForKey_("flow") is None:
-                back = i % 2 == 1  # every other one the other way
-                flow = _forever("transform.translation.x", -long if back else 0.0, 0.0 if back else -long, seconds)
-                strip.addAnimation_forKey_(flow, "flow")
-                swell = _forever("transform.translation.y", -0.025 * self.size, 0.025 * self.size, seconds * 0.55)
+                wave.removeAllAnimations()
+                shape.removeAllAnimations()
+                continue
+            if shape.animationForKey_("turn") is not None:
+                continue
+            way = 1 if i % 2 else -1
+            shape.addAnimation_forKey_(_forever("transform.rotation.z", 0.0, way * 2 * math.pi, 17.0 + 3 * i), "turn")
+            if wave is self.pool[0]:
+                swell = _forever("transform.scale", 0.94, 1.08, 1.7)
                 swell.setAutoreverses_(True)
                 swell.setTimingFunction_(Quartz.CAMediaTimingFunction.functionWithName_("easeInEaseOut"))
-                strip.addAnimation_forKey_(swell, "swell")
+                wave.addAnimation_forKey_(swell, "swell")
+                continue
+            out = _forever("transform.scale", 0.12, 1.25, WAVE_S)
+            clear = Quartz.CAKeyframeAnimation.animationWithKeyPath_("opacity")
+            clear.setValues_([0.0, 1.0, 0.85, 0.0])
+            clear.setKeyTimes_([0.0, 0.3, 0.7, 1.0])
+            clear.setDuration_(WAVE_S)
+            clear.setRepeatCount_(1e9)
+            for a, key in ((out, "out"), (clear, "clear")):
+                a.setTimeOffset_(WAVE_S * i / WAVES)
+                wave.addAnimation_forKey_(a, key)
 
 
 def _forever(what: str, start: float, end: float, seconds: float) -> Any:
@@ -394,8 +423,8 @@ class Flower:
             self.shine.setOpacity_(1.0 if mood in self.seas else 0.0)
             for name, light in self.lights.items():
                 light.setOpacity_(0.55 if name == mood else 0.0)
-            for name, sea in self.seas.items():  # one rises while the other goes down
-                sea.rise(DEEP[name][1] if name == mood else SUNK)
+            for name, sea in self.seas.items():  # one comes out of the middle while the other goes back into it
+                sea.reach(DEEP[name][1] if name == mood else 0.0)
             self.body.setTransform_(Quartz.CATransform3DIdentity)
         if self.win is not None:
             AppHelper.callLater(SOFT_S + 0.1, self._calm)
@@ -405,19 +434,19 @@ class Flower:
             self._rest()
 
     def _calm(self) -> None:
-        """Waves that have gone down stop."""
+        """Waves that are gone stop."""
         for name, sea in self.seas.items():
             if name != self.mood:
                 sea.flow(False)
 
     def level(self, loud: float) -> None:
-        """How loud the voice is: the waves rise with it, and it swells and glows a little."""
+        """How loud the voice is: the waves reach further with it, and it swells and glows a little."""
         if self.mood != "hearing" or not self.shown:
             return
         with moving(0.4, gently=True):
             self.lights["hearing"].setOpacity_(0.45 + 0.4 * loud)
             if not self.still:
-                self.seas["hearing"].rise(DEEP["hearing"][1] + VOICE_LIFTS * loud, 1 + 0.7 * loud)
+                self.seas["hearing"].reach(DEEP["hearing"][1] + VOICE_LIFTS * loud)
                 self.body.setTransform_(Quartz.CATransform3DMakeScale(1 + 0.07 * loud, 1 + 0.07 * loud, 1))
 
     def _turn(self) -> None:
