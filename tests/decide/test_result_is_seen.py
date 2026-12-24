@@ -11,6 +11,7 @@ from tezdive.core.events import EventBus, UserInterrupted
 from tezdive.core.protocol import ParseError, format_action, parse_line
 from tezdive.core.russian import AppNames
 from tezdive.core.types import ActionKind, AXSnapshot, Rect, UIElement, WindowInfo
+from tezdive.decide import intent
 from tezdive.decide.planners.fake import FakePlanner
 from tezdive.decide.prompt import render_diff, render_snapshot
 from tezdive.decide.router import RuleRouter
@@ -248,3 +249,56 @@ async def test_the_planner_may_insist_that_another_place_is_meant():
     _, runner = runner_for(platform, "window front #w2\n", "window front #w2\ndone\n", "done\n")
     await asyncio.wait_for(runner.run("напиши маме, что я приду", "t1"), 5)
     assert [a.raw for a in platform.performed] == ["window front #w2"]
+
+
+@pytest.mark.parametrize(("said", "here"), [
+    (["Спроси вот тут у него, что проверить"], True),
+    (["Спроси тут у Миши, что проверить"], True),
+    (["Спроси у него, что проверить", "Вот в этот чат"], True),
+    (["Никуда не переходи, напиши сюда"], True),
+    (["ask him here what to check"], True),
+    (["don't open anything, write it in this chat"], True),
+    (["Спроси тут у него", "Ни сюда"], False),
+    (["Напиши тут", "Нет, не в этот чат, в другой"], False),
+    (["Зайди в рабочий чат и спроси там"], False),
+    (["Открой этот чат и ответь"], False),
+    (["Что тут написано?"], False),
+    (["Скажи мне, что тут написано"], False),
+    (["Спроси у него, что проверить"], False),
+])
+def test_writing_here_is_understood(said, here):
+    assert intent.writes_here(said) == here
+
+
+class Chats(TwoWindows):
+    """The list of chats beside the open one, and its message box."""
+
+    def __init__(self, box=True):
+        super().__init__()
+        self.elements = {"e1": self.elements["e1"], "e50": UIElement("e50", "button", "Other chat", bounds=Rect(10, 60, 90, 20))}
+        if box:
+            self.elements["e51"] = UIElement("e51", "textfield", "Message", bounds=Rect(200, 500, 300, 30), focused=True)
+
+
+async def test_written_here_never_goes_to_another_window():
+    platform = Chats()
+    planner, runner = runner_for(platform, "window front #w2\n", 'open "Telegram"\n', "window front #w2\n", "done\n")
+    await asyncio.wait_for(runner.run("спроси тут у него, что проверить", "t1"), 5)
+    assert platform.performed == []
+    assert "stay in this window" in newest(planner, 3)
+
+
+async def test_written_here_does_not_go_to_another_chat():
+    platform = Chats()
+    planner, runner = runner_for(platform, 'click #e50\ntype "x"\n', 'type "x" into #e51\nclick #e50\ndone\n', "done\n")
+    await asyncio.wait_for(runner.run("спроси тут у него, что проверить", "t1"), 5)
+    assert "click #e51 and type it there" in newest(planner, 1)
+    assert [a.raw for a in platform.performed] == ['type "x" into #e51', "click #e50"]
+
+
+@pytest.mark.parametrize(("box", "said"), [(False, "ответь тут, что я приду"), (True, "зайди в другой чат и ответь"), (True, "что тут?")])
+async def test_other_clicks_are_left_alone(box, said):
+    platform = Chats(box)
+    _, runner = runner_for(platform, "click #e50\ndone\n", "done\n")
+    await asyncio.wait_for(runner.run(said, "t1"), 5)
+    assert [a.raw for a in platform.performed] == ["click #e50"]

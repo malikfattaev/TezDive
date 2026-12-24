@@ -66,9 +66,15 @@ def dictating(text: str) -> bool:
 
 
 _WRITES = re.compile(
-    r"\b(?:write|reply|answer|respond|send|text|message|tell|"
-    r"(?:на|от|до)?пиш(?:и|ите)|написать|ответь|ответить|отвечай|отправ(?:ь|ляй|ить)|отошли|скинь|кинь|перешли|передай|скажи|сообщи)\b",
-    re.IGNORECASE)
+    r"\b(?:write|reply|answer|respond|send|text|message|(?:tell|ask)(?!\s+me\b)|"
+    r"(?:на|от|до)?пиш(?:и|ите)|написать|ответь|ответить|отвечай|отправ(?:ь|ляй|ить)|отошли|скинь|кинь|перешли|передай|"
+    r"спроси(?:те|ть)?|задай(?:те)?|уточни(?:те|ть)?|(?:скажи|сообщи)(?!\s+мне\b))\b", re.IGNORECASE)
+_THIS_PLACE = r"(?:тут|здесь|сюда|эт\w+\s+(?:чат|окн|переписк|бесед|диалог)\w*|here|this\s+(?:chat|window|conversation))\b"
+_HERE = re.compile(rf"\b{_THIS_PLACE}", re.IGNORECASE)
+_ELSEWHERE = re.compile(
+    rf"\b(?:не|ни|not)\s+(?:(?:в|in)\s+)?{_THIS_PLACE}|\b(?:друг\w+\s+(?:чат|окн)\w*|(?:an)?other\s+(?:chat|window))\b|"
+    r"(?<!\bне )(?<!\bnot )(?<!n't )\b(?:(?:перей|зай)(?:ди|дите|ти)|(?:пере|за)ходи(?:те)?|вернись|открой(?:те)?|открыть|"
+    r"нажми(?:те)?|нажать|кликни|переключись|go|open|click|press|switch)\b", re.IGNORECASE)
 _WHAT_TO_WRITE = re.compile(r"\b(?:что|чтобы?|that|saying)\b|[:\"«“]", re.IGNORECASE)
 _NAME = re.compile(r"(?<=[^\s.?!…])\s+(?!I\b)[A-ZА-ЯЁ]\w+")  # a capital letter, not at the start of a sentence
 
@@ -77,6 +83,13 @@ def writes_to_nobody_named(said: list[str]) -> bool:
     """They want something written or sent, and named nobody: "напиши, что окей", "отправь ему".
     (A name in what is to be written does not say who it is for.)"""
     return any(_WRITES.search(s) for s in said) and not any(_NAME.search(_WHAT_TO_WRITE.split(s)[0]) for s in said)
+
+
+def writes_here(said: list[str]) -> bool:
+    """They want it written in the very place they look at: "спроси тут у него, что...". What they
+    said last about the place counts."""
+    place = next((s for s in reversed(said) if _ELSEWHERE.search(s) or _HERE.search(s)), "")
+    return bool(place) and not _ELSEWHERE.search(place) and any(_WRITES.search(s) for s in said)
 
 
 def searching(text: str) -> bool:

@@ -190,6 +190,7 @@ _UNTIL_STOP = re.compile(
     re.IGNORECASE)
 _CLOSING_KEY = re.compile(r"(?:^|\+)(?:w|q)$|alt\+f4|ctrl\+w", re.IGNORECASE)
 _TAKES_TEXT = {"textfield", "securetextfield"}
+_CLICKS = {ActionKind.CLICK, ActionKind.DOUBLE_CLICK}
 _TEXT_SHOWS_MS = 600  # how long typed text may take to show in the tree
 _SENDS = {"send", "submit", "post"}  # kinds of actions that cannot be taken back once their words are out
 _HOLD_SEND_MS = 30_000  # the longest a message waits for somebody who goes on speaking
@@ -680,6 +681,7 @@ class TaskRunner:
         self._asked: list[str] = []  # everything the user has said during this task, in order
         self._did: list[Action] = []  # what was done in it, with success
         self._kept_here = False  # it was told once to write in the window they are looking at
+        self._click_refused: set[str] = set()  # clicks it was told lead away from the field
         self._first_look = True
         self._teaching = False  # show / draw / faces / canvas was used: their own input is expected
         self._stop_state, self._stop_message = "stopped", "stopped by user"
@@ -943,24 +945,44 @@ class TaskRunner:
         await self._wait_for_change(_COMES_UP_MS)
         return True
 
-    def _strays(self, action: Action, snap: AXSnapshot) -> bool:
-        """It leaves the window they are looking at to write something, though they named no other
-        place and nobody. Said once a task. (24 Dec: "напиши, что окей, отправь ему", said in a talk
-        with an AI, went to people in a messenger that was open behind it.)"""
-        if self._kept_here or not (action.kind == ActionKind.OPEN or action.kind == ActionKind.WINDOW and action.shape == "front"):
-            return False
+    def _strays(self, action: Action, snap: AXSnapshot) -> str:
+        """Why this step leaves the place they want something written in, or "". (24 Dec: "напиши, что
+        окей, отправь ему", said in a talk with an AI, went to people in a messenger behind it.)"""
+        said = [*self._asked, self._shown]
+        here = intent.writes_here(said)
+        if action.kind in _CLICKS:
+            return self._leaves_the_field(action, snap) if here else ""
+        if not (action.kind == ActionKind.OPEN or action.kind == ActionKind.WINDOW and action.shape == "front"):
+            return ""
         to = action.text
         if action.target is not None and action.target.element:
             to = next((w.app for w in snap.windows if w.id == action.target.element), "")
-        said = [*self._asked, self._shown]
-        if not to or to.casefold() == snap.app.casefold() or not intent.writes_to_nobody_named(said):
-            return False
+        if not to or to.casefold() == snap.app.casefold():
+            return ""
         apps = getattr(self.router, "apps", None)
         words = re.findall(r"\w+", " ".join(said))
         if any(w.casefold() == to.casefold() or apps is not None and (apps.find(w) or "").casefold() == to.casefold() for w in words):
-            return False  # they did say where
+            return ""  # they did say where
+        if here:
+            return f"they said to write it here, in {snap.app}: stay in this window"
+        if self._kept_here or not intent.writes_to_nobody_named(said):
+            return ""
         self._kept_here = True
-        return True
+        return (f"they are looking at {snap.app} and named no other place and nobody: write it there, to whoever that "
+                "window is a talk with (an AI too). Only if their words clearly mean somewhere else, write that line again.")
+
+    def _leaves_the_field(self, action: Action, snap: AXSnapshot) -> str:
+        """Another chat is clicked in the list, though the place to write in is open before them."""
+        line = action.raw or format_action(action)
+        el = snap.elements.get(action.target.element or "") if action.target is not None else None
+        fields = [f"#{e.id}" for e in snap.elements.values()
+                  if e.role in _TAKES_TEXT and not e.extra.get("offscreen") and not intent.search_box(e.role, e.name)]
+        if el is None or el.role in _TAKES_TEXT or not fields or line in self._click_refused \
+                or any(a.kind == ActionKind.TYPE for a in self._did):
+            return ""
+        self._click_refused.add(line)
+        return (f"they said to write it here, in what is open now: click {' or '.join(fields)} and type it there. "
+                "Do not open another chat. Only if there is no writing here without that click, write that line again.")
 
     def _programs_in(self, said: list[str]) -> dict[str, str]:
         apps = getattr(self.router, "apps", None)
@@ -1366,11 +1388,9 @@ class TaskRunner:
                     self._spans.end("dispatch")
                     return _Exec(False, f"NOT RUN: {line} -> #{t.element} is not on the screen now",
                                  replan=True)
-        if snap is not None and self._strays(action, snap):
+        if snap is not None and (why := self._strays(action, snap)):
             self._spans.end("dispatch")
-            return _Exec(False, f"NOT RUN: {line} -> they are looking at {snap.app} and named no other place and nobody: "
-                         "write it there, to whoever that window is a talk with (an AI too). Only if their words "
-                         "clearly mean somewhere else, write that line again.", replan=True)
+            return _Exec(False, f"NOT RUN: {line} -> {why}", replan=True)
         original = copy.copy(action)
         # 2. described targets -> pointer model -> screen point (checked with element_at)
         hits: list[str] = []
