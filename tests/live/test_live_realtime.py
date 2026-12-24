@@ -29,6 +29,8 @@ class Planner:
 
     def __init__(self, replies=()):
         self.replies, self.seen, self.active, self.most = list(replies), [], 0, 0
+        self.agent = None  # whose requests these are
+        self.pictures = []  # which of them came with one
 
     async def warm(self):
         pass
@@ -36,11 +38,12 @@ class Planner:
     async def stream(self, messages, max_tokens=800):
         text = messages[-1].text
         self.seen.append(text)
+        self.pictures.append(bool(messages[-1].images))
+        speaking = "STILL SPEAKING" in text or self.agent is not None and self.agent._session._gated
         self.active += 1
         self.most = max(self.most, self.active)
         try:
             await asyncio.sleep(0.7 * PACE)
-            speaking = "STILL SPEAKING" in text
             for key, while_speaking, reply in self.replies:
                 if key in text and while_speaking == speaking:
                     yield reply
@@ -59,7 +62,7 @@ class Session:
         for name, opened in (("youtube", "https://www.youtube.com"), ("gmail", "https://mail.google.com")):
             router.apps.learned.learn(name, opened)  # sites this user has opened before: the code knows none
         self.agent = Agent(self.platform, planner, router=router, bus=self.bus, safety=safety)
-        self.agent.conversation = True
+        self.agent.conversation, planner.agent = True, self.agent
         make = self.agent._make_runner
 
         def quick_runner():
@@ -250,7 +253,7 @@ async def test_what_was_held_back_runs_once_the_words_turn_out_to_be_all():
         await s.say("Open the report from Ana", endpoint_s=2.5)
         assert s.lines == ['open "Mail"', 'type "hello"', "click #e3", "window close", "key enter"]
         assert s.agent._tasks["t1"].outcome.message == "Sent"
-        assert [LOOK in t for t in planner.seen if "STILL SPEAKING" not in t] == [True]  # only what came of it
+        assert [LOOK in t for t in planner.seen if "STILL SPEAKING" not in t] == [False, True]  # and what came of it
 
 
 async def test_waiting_for_more_words_is_not_an_answer_when_there_are_none():
@@ -578,7 +581,7 @@ async def test_what_is_not_harmless_on_a_guess_waits_for_the_final_words(texts):
 
 
 async def test_a_clear_search_types_while_it_is_still_being_said():
-    planner = Planner([("population of Tokyo", True, 'click #e2\ntype "population of Tokyo"\nkey enter'),
+    planner = Planner([("thanks", True, 'done "ok"'), ("population of Tokyo", True, 'click #e2\ntype "population of Tokyo"\nkey enter'),
                        ("", False, 'done "ok"')])
     async with Session(planner) as s:
         text = "Search for the population of Tokyo, the one from the census, thanks"
@@ -636,7 +639,7 @@ async def test_the_planner_is_not_asked_again_while_nothing_new_is_heard():
 
 
 async def test_talk_near_the_mac_costs_nothing_until_something_is_asked():
-    planner = Planner([("писем", False, 'done "Два."\n'), ("было пять", False, "ignore\n")])
+    planner = Planner([("писем", True, 'done "Два."\n'), ("было пять", True, "ignore\n")])
     async with Session(planner) as s:
         await s.say("Она вчера звонила, у них всё хорошо.", 1)
         assert not planner.seen  # said to somebody else
@@ -661,3 +664,55 @@ async def test_one_click_on_a_name_costs_no_call():
         assert s.lines == ["click #e30"] and not s.planner.seen
         await s.say("Зайди в чат бухгалтерия", 2)  # there is none: the planner is asked as before
         assert s.planner.seen
+
+
+# ---------------------------------------------------------------- a pause may be the end
+
+
+def heard(s, text, stable=None, n=1):
+    s.bus.publish(SpeechPartial(text, n, stable=text if stable is None else stable, paused=stable is None))
+
+
+@pytest.mark.parametrize("text", ["Сколько у меня непрочитанных писем?", "Открой последние изменения в проекте"])
+async def test_at_a_pause_the_planner_is_asked_as_if_it_were_all(text):
+    async with Session(planner := Planner([("", True, 'click #e4\nsay "Two"\ndone "Two"'), (LOOK, False, "done")])) as s:
+        heard(s, text)
+        await asyncio.sleep(0.15)
+        assert len(planner.seen) == 1 and planner.seen[0].startswith(f"User: {text.rstrip('?')}")
+        assert "SPEAKING" not in planner.seen[0] and planner.pictures == [True]
+        assert s.lines == []  # what cannot be undone waits for the end
+        s.bus.publish(SpeechFinal(text, 1))
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            if not s.agent.running_instruction():
+                break
+        assert s.lines[:2] == ["click #e4", 'say "Two"'] and not s.agent.running_instruction()
+        assert [LOOK in t for t in planner.seen] == [False, True]  # it was not asked the same twice
+
+
+async def test_going_on_after_a_pause_drops_the_guess_and_costs_two_calls_at_most():
+    first, more, still = ("Сколько у меня непрочитанных писем", "Сколько у меня непрочитанных писем от банка",
+                          "Сколько у меня непрочитанных писем от банка за эту неделю")
+    whole = still + " и за прошлую"
+    async with Session(planner := Planner([("прошлую", False, 'done "Three"'), ("", True, "click #e4\ndone")])) as s:
+        for text in (first, more, still, whole):
+            heard(s, text)
+            await asyncio.sleep(0.1)
+        assert len(planner.seen) == 2 and s.lines == []
+        s.bus.publish(SpeechFinal(whole, 1))
+        await asyncio.sleep(0.3)
+        assert s.lines == [] and len(planner.seen) == 3 and f"User: {whole}" in planner.seen[2]
+        assert planner.pictures == [True] * 3  # the finished words get their own look at the screen
+
+
+@pytest.mark.parametrize("text,stable", [
+    ("Напиши ему, что я приду завтра", None),  # dictated: more is likely to follow
+    ("А потом напиши ей про встречу", None), ("Сколько у меня писем от", None),  # not its end
+    ("Сколько у меня непрочитанных писем", "Сколько у меня непрочитанных"),  # still coming in
+    ("Ну да, вот так", None), ("Она вчера звонила, у них всё хорошо", None),  # nothing is asked
+])
+async def test_what_is_surely_no_whole_request_is_not_guessed_at(text, stable):
+    async with Session(planner := Planner()) as s:
+        heard(s, text, stable)
+        await asyncio.sleep(0.15)
+        assert not planner.seen

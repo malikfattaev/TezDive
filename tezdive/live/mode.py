@@ -334,8 +334,10 @@ class LiveMode:
                             await self._step(cutter.take_pending(ev.stable), cutter, began)
                     # the rest needs the planner: let it see the words as they come, so that it
                     # can open what is already clear
-                    part = cutter.unfinished(ev.stable, paused)
-                    if part is not None and await self.conductor.unfinished(f"{held} {part[0]}".strip(), part[1]):
+                    whole = ev.paused and not looks_unfinished(ev.stable)
+                    part = cutter.unfinished(ev.stable, paused, whole)
+                    if part is not None and await self.conductor.unfinished(
+                            f"{held} {part[0]}".strip(), part[1], whole):
                         cutter.shown = part[2]
                         self.conductor.drafted((cutter_id, *cutter.draft_span(ev.stable, part[2])))
                 continue

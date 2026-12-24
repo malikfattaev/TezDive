@@ -285,11 +285,11 @@ class ClauseCutter:
             return None
         return (clause, len(rest.split())) if harmless(clause) else None
 
-    def unfinished(self, stable: str, paused: bool) -> tuple[str, str, int] | None:
+    def unfinished(self, stable: str, paused: bool, whole: bool = False) -> tuple[str, str, int] | None:
         """The step under way as far as it makes sense by itself, when there is more of it than
         before: up to the last comma or full stop, all of it when the speaker has paused, or
         every eight words when neither comes. Returns that, the part of it that is new, and how
-        many words of the text it takes."""
+        many words of the text it takes. `whole`: it may be all of it, so one more word counts."""
         self._sync(stable)
         words = stable.split()
         end, seen = len(words), max(self.shown, self._done)
@@ -299,7 +299,7 @@ class ClauseCutter:
                 end = marks[-1]
             elif end - seen < 8:
                 return None
-        if end - seen < 2:
+        if end - seen < (1 if whole else 2):
             return None
         step = tidy(" ".join(words[self._done:end]))
         return (step, " ".join(words[seen:end]), end) if step else None

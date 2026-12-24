@@ -76,6 +76,7 @@ _EARLY = re.compile(
     r"tabs?|windows?|side|scroll|maps?|left|right|top|bottom|website|page|" + ru.EARLY + r")\b", re.IGNORECASE)
 _DICTATED = re.compile(r"(?:type|write|dictate|say|reply|tell|send|message|text|email|mail|post|note|ask|" + ru.DICTATED + r")\b", re.IGNORECASE)
 _TURNS_BACK = re.compile(r"[,.;]\s+(?:no|wait|stop|actually|don'?t|not|sorry)\b", re.IGNORECASE)
+_MOST_WHOLES = 2
 _TALKING_MS = 45_000  # after a request that led to something, what is said is likely to be about it
 _BRACKETED = re.compile(r"^\s*[\[(][^\])]*[\])]\s*$")  # [BLANK_AUDIO], (music)
 
@@ -224,6 +225,8 @@ class Conductor:
         self.decisions: list[tuple[str, str, str]] = []  # (heard, decision, argument) for logs
         self._turned = False  # they have corrected themselves in it: said to the planner once
         self.drafting = False  # the planner has been shown words of the step being spoken
+        self._wholes = 0  # times in this utterance that it was shown them as all of it
+        self._guessed = False  # only because they paused: nothing in them could be done early
         self._confirming = False
         self._question = Question()  # what has been said about it, when `safety` does not keep that
         self._paused = False
@@ -486,22 +489,25 @@ class Conductor:
         """Called as words come in and when the utterance is over. A task under way does not end
         meanwhile, unless steps wait for it to end."""
         if not on:
-            self.drafting = False
+            self.drafting, self._wholes = False, 0
         tell = getattr(self.agent, "set_speaking", None)
         if tell is not None:
             tell(on and not self.queue)
 
-    async def unfinished(self, text: str, new: str = "") -> bool:
+    async def unfinished(self, text: str, new: str = "", whole: bool = False) -> bool:
         """Show the planner a step that is still being spoken, so that it can open and place
         what is already clear. `new`: the words it has not been shown. Returns False when it was
-        not shown: each time costs a call, so there must be something in it to act on."""
+        not shown: each time costs a call, so there must be something in it to act on. `whole`: they
+        have paused, and it may be all: the planner is asked as if it were, whatever it is about. Twice in an
+        utterance at most: a pause to think costs a call."""
+        whole = whole and self._wholes < _MOST_WHOLES
         if not getattr(self.agent, "conversation", False) or not hasattr(self.agent, "draft") \
                 or getattr(self.agent, "planner", None) is None \
                 or self._confirming or self._asked or self.queue or talks_about_it(text) or not self._for_us(text):
             return False
         correction = is_correction(text) or bool(_TURNS_BACK.search(text) or ru.TURNS_BACK.search(text))
         if self.drafting:
-            if not correction and len(new.split()) < 5 and not self._names_something(new):
+            if not correction and not whole and (self._guessed or len(new.split()) < 5) and not self._names_something(new):
                 return False  # "Okay, in second,": wait for the rest of it
             correction, self._turned = correction and not self._turned, self._turned or correction
         else:
@@ -509,12 +515,15 @@ class Conductor:
             doing = self.agent.running_instruction()
             if doing and self._routable(doing):
                 return False  # done in a moment, without the planner
+            self._guessed = not self._names_something(text)
             if not (doing and correction) and (
-                    len(text.split()) < 3 or not self._names_something(text) or _DICTATED.match(text) or self._surely_routable(text)):
+                    len(text.split()) < 3 or self._guessed and (doing or not whole or is_noise(text) or is_remark(text))
+                    or (_DICTATED.search if self._guessed else _DICTATED.match)(text) or self._surely_routable(text)):
                 return False  # nothing in it that could be done early: not worth a call
             if not doing and hasattr(self.agent, "one_click") and await self.agent.one_click(text):
                 return False
-        self.drafting, self._drafted = await self.agent.draft(text, correction=correction), text.strip()
+        self._wholes += whole
+        self.drafting, self._drafted = await self.agent.draft(text, correction=correction, whole=whole), text.strip()
         return self.drafting
 
     def _names_something(self, text: str) -> bool:

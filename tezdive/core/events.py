@@ -24,6 +24,7 @@ class SpeechPartial(Event):
     # words final one by one). "" when the recogniser cannot tell: then nothing may be acted on
     # before SpeechFinal.
     stable: str = ""
+    paused: bool = False  # they have stopped for a moment: this is all of it, unless they go on
 
 
 @dataclass

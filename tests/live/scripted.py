@@ -15,7 +15,7 @@ async def speak_text(
 ) -> None:
     """`text` as a streaming recogniser would report it, with no sound at all: each word
     `heard_s` after it was said, settled `settle_s` later, the end `endpoint_s` after the last
-    word. `final`: the last version, when it differs. `pace` scales every time; `on_word(i, word)`
+    word (which is a pause until then). `final`: the last version, when it differs. `pace` scales every time; `on_word(i, word)`
     is called as word i (from 1) is said."""
     loop = asyncio.get_running_loop()
     words, start, t = text.split(), loop.time(), 0.0
@@ -34,6 +34,6 @@ async def speak_text(
         firm = " ".join(w for w, at in zip(words, said, strict=True) if at + (heard_s + settle_s) * pace <= now)
         if heard and (heard, firm) != seen:
             seen = (heard, firm)
-            bus.publish(SpeechPartial(heard, utterance_id, stable=firm))
+            bus.publish(SpeechPartial(heard, utterance_id, stable=firm, paused=firm == text))
         await asyncio.sleep(0.03 * pace)
     bus.publish(SpeechFinal(final or text, utterance_id))

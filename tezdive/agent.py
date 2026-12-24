@@ -188,7 +188,8 @@ class Agent(AgentControl):
         if heard is not None:
             heard(text)
 
-    async def _start(self, instruction: str, *, resume_with: object | None = None, draft: bool = False) -> str:
+    async def _start(self, instruction: str, *, resume_with: object | None = None, draft: bool = False,
+                     whole: bool = False) -> str:
         await self.start()
         self._told(instruction)
         if resume_with is None and self.conversation and self._session is not None:
@@ -208,7 +209,7 @@ class Agent(AgentControl):
         outcome = TaskOutcome(task_id, "running", started_ms=now_ms())
         task = _Task(task_id, instruction, outcome)
         self._tasks[task_id] = task
-        task.handle = asyncio.create_task(self._run(task, resume_with=resume_with, draft=draft))
+        task.handle = asyncio.create_task(self._run(task, resume_with=resume_with, draft=draft, whole=whole))
         self.bus.publish(TaskStatus(task_id, "running", instruction))
         return task_id
 
@@ -276,15 +277,15 @@ class Agent(AgentControl):
             self.bus.publish(ActionStarted(action))
             self.bus.publish(ActionFinished(action, await self.platform.perform(action, None)))
 
-    async def draft(self, text: str, *, correction: bool = False) -> bool:
+    async def draft(self, text: str, *, correction: bool = False, whole: bool = False) -> bool:
         """The words of a request that is still being spoken. Only what is harmless is done
         about them until close_draft() (see TaskRunner.draft)."""
         running = self._running()
         if running is None:
-            await self._start(text, draft=True)
+            await self._start(text, draft=True, whole=whole)
             return True
         runner = await self._runner_of(running)
-        return runner is not None and hasattr(runner, "draft") and runner.draft(text, correction=correction)
+        return runner is not None and hasattr(runner, "draft") and runner.draft(text, correction=correction, whole=whole)
 
     async def one_click(self, text: str) -> bool:
         """These words name one thing that is on the screen now: the rules will click on it by
@@ -451,7 +452,7 @@ class Agent(AgentControl):
             memory=self.memory,
         )
 
-    async def _run(self, task: _Task, *, resume_with: object | None = None, draft: bool = False) -> None:
+    async def _run(self, task: _Task, *, resume_with: object | None = None, draft: bool = False, whole: bool = False) -> None:
         out = task.outcome
         try:
             if self.planner is None:
@@ -466,7 +467,7 @@ class Agent(AgentControl):
                 self._session, self._session_used_ms = runner, now_ms()
                 self.set_speaking(self._speaking)
             result: TaskOutcome = await runner.run(  # type: ignore[attr-defined]
-                task.instruction, task.id, resume=resume_with is not None, **({"draft": True} if draft else {})
+                task.instruction, task.id, resume=resume_with is not None, **({"draft": True, "whole": whole} if draft else {})
             )
             out.state, out.message, out.steps = result.state, result.message, result.steps
             if result.state == "needs_input":

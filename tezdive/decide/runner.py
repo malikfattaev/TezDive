@@ -507,7 +507,7 @@ class TaskRunner:
         return self._main is not None and not self._main.done()
 
     async def run(self, instruction: str, task_id: str, *, resume: bool = False,
-                  draft: bool = False) -> TaskOutcome:
+                  draft: bool = False, whole: bool = False) -> TaskOutcome:
         """Run a task to its end. `resume=True` continues the previous conversation (after
         needs_input or "user took over"), with `instruction` as the user's reply. `draft=True`:
         the instruction is still being spoken (see draft())."""
@@ -518,7 +518,7 @@ class TaskRunner:
         if self.bus is not None:
             self._bus_q = self.bus.subscribe(UserInterrupted, StopRequested, OverlayReport)
             self._notes_q = self.bus.subscribe(LiveNote, maxsize=8)
-        self._main = asyncio.create_task(self._run(instruction, resume, previous, draft))
+        self._main = asyncio.create_task(self._run(instruction, resume, previous, draft, whole))
         watcher = asyncio.create_task(self._watch_bus()) if self._bus_q is not None else None
         try:
             outcome = await self._main
@@ -619,16 +619,18 @@ class TaskRunner:
     # The planner is shown them as they come, so that it can open what is already clear. What it
     # may do with them is decided here, not by the prompt: see _may_run_early().
 
-    def draft(self, text: str, *, correction: bool = False) -> bool:
+    def draft(self, text: str, *, correction: bool = False, whole: bool = False) -> bool:
         """The step being spoken, as far as it has been heard. It is put to the planner when it
-        has nothing else to do, or at once when it corrects what is being done."""
+        has nothing else to do, or at once when it corrects what is being done. `whole`: they have
+        paused, and it may be all: it is put as if it were, so that the answer can stand."""
         if not self.running or not text.strip():
             return False
         self.heard_ms = now_ms()
         if self._enough(len(text.split())):
             return True  # it is asked again at the end
-        self._draft = text.strip()
-        self._cut_short = self._cut_short or correction
+        self._draft, self._draft_whole = text.strip(), whole
+        # (an answer about fewer words would only be asked for again)
+        self._cut_short = self._cut_short or correction or whole and self._gated and not _same_words(text, self._shown)
         self._nudge()
         return True
 
@@ -716,6 +718,9 @@ class TaskRunner:
         self._prev_frame: Frame | None = None
         self._planner_failures = 0
         self._draft = ""  # words of an unfinished step that the planner has not seen
+        self._draft_whole = False  # they may be all of it
+        self._as_whole = False  # the planner was shown them as all of it
+        self._look_spent = False  # and with them the first picture
         self._draft_calls = 0  # planner calls about unfinished words of this utterance
         self._steps_before = 0  # actions done before it
         self._ignored_at = 0  # how many of its words the planner had seen when it said "ignore"
@@ -751,13 +756,14 @@ class TaskRunner:
         self._woke_ms = now_ms()  # when the user or a canvas last gave it something
 
     async def _run(self, instruction: str, resume: bool, previous: TaskOutcome | None = None,
-                   draft: bool = False) -> TaskOutcome:
+                   draft: bool = False, whole: bool = False) -> TaskOutcome:
         self._publish(TaskStatus(self.task_id, "running", instruction))
         notes: list[str] = []
         self._asked = [instruction]
         task_line: str | None = instruction
         if draft:
             self._asked, self._draft, self._task_text = [], instruction, instruction
+            self._draft_whole = whole
             if resume and len(self.messages) > 1:
                 self._freshen_history()
             else:
@@ -852,6 +858,11 @@ class TaskRunner:
                 self._feedback.append("NOT RUN, they had not finished speaking: " + " | ".join(self._held)
                                       + "\n(write it again if it is still wanted)")
                 self._held, self._dropped = [], True
+            if self._look_spent and self._shown and not (gated and _same_words(self._draft, self._shown)):
+                self._first_look = True  # it was not all: the picture is for all of it
+            self._look_spent = False
+            again_whole = gated and self._as_whole and _same_words(self._draft, self._shown)
+            self._as_whole = gated and (self._draft_whole or again_whole)
             self._shown = self._draft if gated else ""
             if gated:  # nothing else goes on either until that step has been said to its end
                 self._draft_calls += 1
@@ -869,7 +880,10 @@ class TaskRunner:
                 self._publish(TaskStatus(self.task_id, "running", self._task_text))
             self._trim_history()
             signals = self._take_signals()
-            obs, images = await self._observe(next((f for _e, f in signals if f is not None), None), early=gated)
+            first_look = self._first_look
+            obs, images = await self._observe(next((f for _e, f in signals if f is not None), None),
+                                              early=gated and not self._as_whole)
+            self._look_spent = self._as_whole and first_look
             notes = notes + self._take_steer() + self._take_later()
             if self._restate_task:
                 task_line, self._restate_task = self._task_text, False
@@ -883,11 +897,13 @@ class TaskRunner:
                 self._said_in = self._sent.app
             if not gated:
                 working, broken_off, self._dropped = True, False, False
+            new = [self._shown] if self._as_whole and not again_whole else notes
+            asked = [*self._asked, self._shown] if self._as_whole else self._asked
             text = build_turn_text(
-                speaking=self._shown,
-                observation=obs, task=task_line, user_notes=notes, results=self._feedback,
+                speaking="" if self._as_whole else self._shown,
+                observation=obs, task=task_line, user_notes=new, results=self._feedback,
                 # (what they said last is above; the rest is repeated when words are added to it)
-                asked=self._asked if len(self._asked) + gated > 2 and (notes or gated) else None,
+                asked=asked if len(self._asked) + gated > 2 and (new or gated) else None,
                 overlay=self.follower.items.describe(), known=self._known(_turn),
                 screenshot_attached=bool(images), live_notes=self._take_live_notes(),
                 signals=[signal_line(e) for e, _f in signals],
@@ -1230,7 +1246,7 @@ class TaskRunner:
                         return tr
                 elif action.kind != ActionKind.IGNORE:
                     self._ignores = 0
-                if self._gated and action.kind in (ActionKind.WAIT, ActionKind.SAY):
+                if self._gated and (action.kind == ActionKind.WAIT or action.kind == ActionKind.SAY and not self._as_whole):
                     continue
                 if skipped and action.kind not in _META and action.kind not in (ActionKind.OPEN, ActionKind.QUIT, ActionKind.WINDOW):
                     self._feedback.append(f"NOT RUN: {raw} and what followed; look where you are first")

@@ -326,10 +326,11 @@ class StreamingSpeech(SpeechSource):
         if utt.best is None or audio_end >= utt.best.audio_end_ms:
             utt.best = _Best(audio_end, gen, full, final_quality)
         stable = full if final_quality else agreed(utt.last_partial_text, full)
-        if full and (full, stable) != (utt.last_partial_text, utt.last_stable) and not utt.stats.final_ms:
+        paused = final_quality and utt.silence_ms > 0  # (they may have gone on while it was being read)
+        if full and (paused or (full, stable) != (utt.last_partial_text, utt.last_stable)) and not utt.stats.final_ms:
             utt.last_partial_text, utt.last_stable = full, stable
             utt.stats.partials += 1
-            self.bus.publish(SpeechPartial(text=full, utterance_id=utt.id, stable=stable))
+            self.bus.publish(SpeechPartial(text=full, utterance_id=utt.id, stable=stable, paused=paused))
 
     async def _commit_job(self, utt: _Utterance, cut: int) -> None:
         try:

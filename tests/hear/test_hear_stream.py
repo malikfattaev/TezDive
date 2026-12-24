@@ -214,8 +214,8 @@ async def test_identical_partials_are_not_republished():
     tx = FakeTranscriber({440: "go"}, words_per_second=100)
     _, evs = await run(S(300) + synth.tone(2500, 440) + S(800), tx, inline=True)
     assert len([c for c in tx.calls if not c.final]) >= 4
-    # once as heard, once more when a second decode agrees and it can be acted on
-    assert [(p.text, p.stable) for p in partials(evs)] == [("go", ""), ("go", "go")]
+    # once as heard, once more when a second decode agrees and it can be acted on, and at the pause
+    assert [(p.text, p.stable, p.paused) for p in partials(evs)] == [("go", "", False), ("go", "go", False), ("go", "go", True)]
 
 
 @pytest.mark.parametrize("before,now,both", [
