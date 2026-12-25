@@ -127,7 +127,8 @@ struct AmountRow: View {
         HStack {
             Text(title)
             Spacer()
-            Text(String(format: "$%.2f", dollars)).monospacedDigit().foregroundStyle(.white.opacity(0.7))
+            // (to a tenth of a cent while it is small: cents hide what one choice costs)
+            Text(String(format: dollars > 0 && dollars < 0.1 ? "$%.3f" : "$%.2f", dollars)).monospacedDigit().foregroundStyle(.white.opacity(0.7))
         }
         .frame(height: 26)
         .accessibilityElement(children: .combine)
