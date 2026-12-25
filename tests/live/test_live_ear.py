@@ -24,6 +24,13 @@ def test_when_it_is_called(text, by):
     assert heard == (list(moments)[list(moments).index(by):] if by else [])
 
 
+def test_the_users_own_words_need_no_comma_after_the_name():
+    own = {"Фокус."}.__contains__
+    assert calls("TezDive Фокус.", paused=True, ended=True, own=own) and not calls("TezDive Фокус.", paused=True, ended=True)
+    assert not calls("TezDive Фокус.", paused=False, ended=False, own=own)  # ("TezDive фокус потерял")
+    assert not calls("TezDive Фокус потерял.", paused=True, ended=True, own=own)
+
+
 @pytest.mark.parametrize("text", [
     "Хватит слушать.", "TezDive, хватит слушать", "Спасибо, не слушай меня больше", "Больше не слушай", "Перестань меня слушать",
     "Всё, можешь не слушать", "Отключись, пожалуйста", "Усни", "stop listening", "Okay, go to sleep now"])

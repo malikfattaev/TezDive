@@ -63,6 +63,7 @@ class LiveMode:
         self.ear = ear
         if ear is not None:
             ear.called = self._called
+            ear.own = conductor.waits_for_end
         self.on = False
         self.unfinished_s = 2.5  # how long to wait for the rest of an unfinished sentence
         self.silence_s = 6.0  # no words for this long: nobody is speaking, whatever was heard last

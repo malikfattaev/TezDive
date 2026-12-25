@@ -6,6 +6,8 @@ import pytest
 from test_live_realtime import GM, Planner, Session
 
 from tezdive.core.events import AgentSaid
+from tezdive.live.ear import Ear
+from tezdive.live.mode import LiveMode
 
 
 @pytest.fixture
@@ -70,3 +72,10 @@ async def test_a_question_is_answered_not_a_rule_set_off(session):
     assert s.conductor.by_rule("Первый") == "Первый"
     s.conductor._asked = False
     assert s.conductor.by_rule("Первый") == "открой YouTube"
+
+
+async def test_the_ear_knows_them(session):
+    s, ear = session, Ear(session.bus)
+    s.conductor.rules.add("фокус", "открой Notes")
+    LiveMode(s.agent, s.conductor, lambda: None, ear=ear)
+    assert ear.own("Фокус.") and not ear.own("Я потерял фокус.")
