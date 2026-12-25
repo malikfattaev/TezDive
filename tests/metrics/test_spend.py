@@ -1,22 +1,19 @@
-"""What the model has cost: counted for every answer, also one cut short, and kept as one sum for each provider."""
+"""What the model has cost: counted for every answer, also one cut short, and kept as one sum."""
 
 from __future__ import annotations
 
 import asyncio
 import json
-from datetime import UTC, datetime
 
 import pytest
 
 from tezdive.core.interfaces import ChatMessage
-from tezdive.decide import quick
 from tezdive.decide.planners.anthropic_api import AnthropicPlanner
 from tezdive.metrics import spend
 
 httpx = pytest.importorskip("httpx2")  # what the anthropic package uses
 
 MODEL = "claude-sonnet-5-5"
-QUICK = quick.MODEL
 USAGE = {"input": 1000, "cache_read": 10_000, "cache_write": 2000, "output": 100}  # 0.002 + 0.001 + 0.005 + 0.001
 
 
@@ -24,8 +21,6 @@ def test_the_price_of_an_answer():
     assert spend.cost(MODEL, USAGE) == pytest.approx(0.009)
     assert spend.cost(MODEL, {"cache_write_1h": 1000}) == pytest.approx(0.004)
     assert spend.cost("another-model", USAGE) is None
-    for day, dollars in ((datetime(2026, 12, 31, 23, 59, tzinfo=UTC), 0.021), (datetime(2027, 1, 1, tzinfo=UTC), 0.042)):
-        assert spend.cost(QUICK, {"input": 1_000_000}, day) == pytest.approx(dollars)
 
 
 def test_it_adds_up_and_a_broken_file_is_survived(tmp_path):
@@ -33,18 +28,17 @@ def test_it_adds_up_and_a_broken_file_is_survived(tmp_path):
     for _ in range(2):  # the second is a new start of the program
         spend.Spend(path).add(MODEL, USAGE)
     spend.Spend(path).add("another-model", USAGE)
-    spend.Spend(path).add(QUICK, {"input": 1_000_000})
-    assert json.loads(path.read_text()) == {"anthropic": pytest.approx(0.018), "jev": pytest.approx(spend.cost(QUICK, {"input": 1_000_000}))}
+    assert json.loads(path.read_text()) == {"anthropic": pytest.approx(0.018)}
     path.write_text("{not json")
     spend.Spend(path).add(MODEL, USAGE)
-    assert json.loads(path.read_text()) == {"anthropic": pytest.approx(0.009), "jev": 0}
+    assert json.loads(path.read_text()) == {"anthropic": pytest.approx(0.009)}
 
 
 def test_what_was_kept_by_day_is_not_lost(tmp_path):
     path = tmp_path / "spend.json"
     path.write_text('{"2026-12-23": 2.5, "2026-12-24": 7.5}')
     spend.Spend(path).add(MODEL, USAGE)
-    assert json.loads(path.read_text()) == {"anthropic": pytest.approx(10.009), "jev": 0}
+    assert json.loads(path.read_text()) == {"anthropic": pytest.approx(10.009)}
 
 
 def _event(kind: str, **data) -> bytes:
