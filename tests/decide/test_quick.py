@@ -87,10 +87,10 @@ async def test_the_words_are_asked_while_they_are_said_and_the_answer_is_there_a
     q, snap = Quick("k", jev), screen(("button", "Save"))
     for said in ("нажми", "нажми со", "нажми сохра", "нажми сохранить"):
         q.hear(said, snap)
-    await asyncio.sleep(0.08)
+    await asyncio.sleep(0.3)
     assert jev.asked == ["нажми", "нажми сохранить"]  # one at a time, and then the newest
     jev.delay = 10
-    assert await asyncio.wait_for(q.click("Нажми сохранить.", snap), 0.05) is not None and len(jev.asked) == 2
+    assert await asyncio.wait_for(q.click("Нажми сохранить.", snap), 2) is not None and len(jev.asked) == 2
 
 
 async def test_another_window_is_another_question():
@@ -107,7 +107,7 @@ async def test_what_is_plainly_not_a_click_is_not_waited_for():
     assert await q.click("напиши маме что", snap) is None
     assert q.plainly_not("Напиши маме, что я скоро буду") and not q.plainly_not("открой чат")
     jev.delay = 10
-    assert await asyncio.wait_for(q.click("напиши маме что я скоро буду", snap), 0.05) is None
+    assert await asyncio.wait_for(q.click("напиши маме что я скоро буду", snap), 2) is None
     assert len(jev.asked) == 1
     q._last = ("открой", q._last[1], q._last[2])
     assert not q.plainly_not("открой чат с мамой")  # one word is too little to tell

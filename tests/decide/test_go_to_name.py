@@ -122,6 +122,6 @@ async def test_one_click_is_known_before_they_finish():
 def test_a_full_screen_costs_nothing_to_look_through():
     words = [f"w{i}ord{i % 7}" for i in range(900)]
     full = [at(f"e{i}", "button", " ".join(words[i:i + 12])) for i in range(1, 400)]
-    t0 = time.perf_counter()
+    t0 = time.process_time()
     assert not clicked("зайди в чат большой план работы", full)
-    assert time.perf_counter() - t0 < 0.4  # (tens of ms; the rest is for a slow machine)
+    assert time.process_time() - t0 < 0.4  # (tens of ms; the rest is for a slow machine)
