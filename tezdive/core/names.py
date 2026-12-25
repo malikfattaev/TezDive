@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 from pathlib import Path
 
+from . import private_file
 from .types import now_ms
 
 log = logging.getLogger(__name__)
@@ -65,11 +65,6 @@ class Names:
         if self.path is None:
             return
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(self._known, f, indent=2, ensure_ascii=False, sort_keys=True)
-            tmp.replace(self.path)
+            private_file.save(self.path, dict(sorted(self._known.items())))
         except OSError as e:
             log.warning("names not saved: %s", e)

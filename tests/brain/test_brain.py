@@ -25,7 +25,8 @@ def test_memory_keeps_updates_finds_and_forgets(tmp_path):
 
 def test_secrets_are_never_kept(tmp_path):
     m = Memory(tmp_path / "m.json")
-    for s in ("my password is hunter2", "card 4111 1111 1111 1111", "OTP for the bank is 4821", "api key sk-abcdef123456"):
+    for s in ("my password is hunter2", "card 4111 1111 1111 1111", "OTP for the bank is 4821", "api key sk-abcdef123456",
+              "мой пароль зима", "пин-код от карты"):
         assert m.remember(s) == "refused"
     assert m.remember("wakes up at 7, flat 12, Asha is the sister") == "added" and len(m.items) == 1
 

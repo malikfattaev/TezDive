@@ -15,11 +15,12 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
+
+from ..core import private_file
 
 log = logging.getLogger(__name__)
 
@@ -28,7 +29,7 @@ DEFAULT_PATH = Path.home() / "Library/Application Support/TezDive/memory.json"
 
 _SECRET = re.compile(
     r"\b(?:pass\s?(?:word|code|phrase)|pin|otp|one[- ]time|cvv|cvc|secret|api[ _-]?key|token|aadhaar|"
-    r"pan (?:card|number)|passport|ssn|social security|account number|ifsc|card number)\b"
+    r"pan (?:card|number)|passport|ssn|social security|account number|ifsc|card number|парол\w*|пин[\s-]?код\w*)\b"
     r"|\d(?:[ -]?\d){7,}|\b(?:sk|pk|ghp|xox[abp])[-_]\w{8,}",
     re.IGNORECASE,
 )
@@ -93,14 +94,8 @@ class Memory:
             pass
 
     def _save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        body = {"about": "What TezDive remembers about you. Edit or delete anything.",
-                "items": [asdict(i) for i in self.items]}
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(body, f, indent=2, ensure_ascii=False)
-        tmp.replace(self.path)
+        private_file.save(self.path, {"about": "What TezDive remembers about you. Edit or delete anything.",
+                                      "items": [asdict(i) for i in self.items]})
         self._mtime = self.path.stat().st_mtime
 
     # ------------------------------------------------------------ writing
