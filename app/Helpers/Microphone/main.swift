@@ -5,6 +5,7 @@
 // hears, so TezDive does not take a song for the user's commands. It runs a neural network all the
 // time it is on (a fifth of a processor core), so in silence, and with headphones, whose sound the
 // microphone does not hear, the plain microphone is used instead.
+// A line on stdin says that TezDive is about to speak itself: then it is turned on at once.
 // `--raw` never turns it on, `--voice` always has it on (for comparison).
 import AudioToolbox
 import AVFoundation
@@ -44,9 +45,11 @@ enum Playing {
             || number(speakers, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput) == 0x6864_706E  // 'hdpn'
     }
 
-    static var now: Bool {
+    /// `soon`: a sound is about to begin.
+    static func now(soon: Bool) -> Bool {
         let speakers = number(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice)
         guard !isHeadphones(speakers) else { return false }
+        guard !soon else { return true }
         guard #available(macOS 14.4, *) else { return true }  // cannot be told there
         guard number(speakers, kAudioDevicePropertyDeviceIsRunningSomewhere) != 0 else { return false }
         return programs.contains {
@@ -174,16 +177,18 @@ signal(SIGPIPE, SIG_DFL)  // the reader went away: just exit
 let always: Bool? = CommandLine.arguments.contains("--raw") ? false : CommandLine.arguments.contains("--voice") ? true : nil
 let microphone = Listener()
 var changedAt: Date?  // since when the other kind of microphone has been wanted
+var speaksUntil = Date.distantPast  // TezDive has said that it begins to speak before this
 var failures = 0
 
 /// Turns echo cancelling on when something plays for a second (the change itself loses half a second
 /// of what is said: not for the sound of a message), and off after some seconds of silence.
 func look() {
-    var wanted = always ?? Playing.now
+    let soon = Date() < speaksUntil
+    var wanted = always ?? Playing.now(soon: soon)
     if microphone.isOn, wanted != microphone.cancelsEcho {
         let since = changedAt ?? Date()
         changedAt = since
-        if Date().timeIntervalSince(since) < (wanted ? 1 : 5) { wanted.toggle() }
+        if !soon, Date().timeIntervalSince(since) < (wanted ? 1 : 5) { wanted.toggle() }
     } else {
         changedAt = nil
     }
@@ -199,6 +204,13 @@ func look() {
     }
 }
 
+FileHandle.standardInput.readabilityHandler = { input in
+    guard !input.availableData.isEmpty else { return input.readabilityHandler = nil }  // nobody will write
+    DispatchQueue.main.async {
+        speaksUntil = Date() + 3
+        look()
+    }
+}
 look()
 let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in look() }
 timer.tolerance = 0.1

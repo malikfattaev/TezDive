@@ -317,11 +317,19 @@ class HelperMicSource(AudioSource):
     def __init__(self, helper: str, *args: str, sample_rate: int = SAMPLE_RATE, frame_ms: int = FRAME_MS) -> None:
         self.helper, self.args = helper, list(args)
         self.sample_rate, self.frame_ms = sample_rate, frame_ms
+        self._proc: asyncio.subprocess.Process | None = None
+
+    def expect_sound(self) -> None:
+        """TezDive is about to speak: the helper stops hearing the speakers before that, not a second into it."""
+        if self._proc is not None and self._proc.returncode is None and self._proc.stdin is not None:
+            with contextlib.suppress(OSError, RuntimeError):
+                self._proc.stdin.write(b"speak\n")
 
     async def frames(self) -> AsyncIterator[AudioFrame]:
         size = int(self.sample_rate * self.frame_ms / 1000) * 2
-        proc = await asyncio.create_subprocess_exec(
-            self.helper, *self.args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        proc = self._proc = await asyncio.create_subprocess_exec(
+            self.helper, *self.args, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL)
         assert proc.stdout is not None
         try:
             while True:
