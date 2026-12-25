@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import UTC, datetime
 
 import pytest
 
@@ -23,6 +24,8 @@ def test_the_price_of_an_answer():
     assert spend.cost(MODEL, USAGE) == pytest.approx(0.009)
     assert spend.cost(MODEL, {"cache_write_1h": 1000}) == pytest.approx(0.004)
     assert spend.cost("another-model", USAGE) is None
+    for day, dollars in ((datetime(2026, 12, 31, 23, 59, tzinfo=UTC), 0.021), (datetime(2027, 1, 1, tzinfo=UTC), 0.042)):
+        assert spend.cost(QUICK, {"input": 1_000_000}, day) == pytest.approx(dollars)
 
 
 def test_it_adds_up_and_a_broken_file_is_survived(tmp_path):
@@ -31,7 +34,7 @@ def test_it_adds_up_and_a_broken_file_is_survived(tmp_path):
         spend.Spend(path).add(MODEL, USAGE)
     spend.Spend(path).add("another-model", USAGE)
     spend.Spend(path).add(QUICK, {"input": 1_000_000})
-    assert json.loads(path.read_text()) == {"anthropic": pytest.approx(0.018), "jev": pytest.approx(0.042)}
+    assert json.loads(path.read_text()) == {"anthropic": pytest.approx(0.018), "jev": pytest.approx(spend.cost(QUICK, {"input": 1_000_000}))}
     path.write_text("{not json")
     spend.Spend(path).add(MODEL, USAGE)
     assert json.loads(path.read_text()) == {"anthropic": pytest.approx(0.009), "jev": 0}
