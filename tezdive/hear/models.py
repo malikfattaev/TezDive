@@ -1,6 +1,7 @@
-"""The two small models TezDive listens with, both MIT and both run on this Mac: GigaAM v3 turns
-Russian speech into text, Silero says whether anybody is speaking. Fetched once, at a fixed
-revision, into the usual Hugging Face cache; after that no network is used."""
+"""The models TezDive listens and speaks with. They run on this Mac: GigaAM v3 turns Russian speech
+into text, Silero says whether anybody is speaking (both MIT), Supertonic 3 reads answers aloud
+(OpenRAIL-M). Fetched once, at a fixed revision, into the usual Hugging Face cache; after that no
+network is used."""
 
 from __future__ import annotations
 
@@ -10,6 +11,9 @@ from typing import Any
 SPEECH = ("istupakov/gigaam-v3-onnx", "7f6d12bba540bd0b3bb1c198ad18d7e5b0f043c2",
           ("config.json", "v3_e2e_rnnt_*.int8.onnx", "v3_e2e_rnnt_vocab.txt"))
 VOICE = ("onnx-community/silero-vad", "e71cae966052b992a7eca6b17738916ce0eca4ec", ("onnx/model.onnx",))
+SAYING = ("Supertone/supertonic-3", "3cadd1ee6394adea1bd021217a0e650ede09a323",
+          ("onnx/tts.json", "onnx/unicode_indexer.json", "onnx/duration_predictor.onnx", "onnx/text_encoder.onnx",
+           "onnx/vector_estimator.onnx", "onnx/vocoder.onnx", "voice_styles/M1.json"))
 Model = tuple[str, str, tuple[str, ...]]
 
 

@@ -104,6 +104,11 @@ class LiveRuntime:
     agent: Any
     mode: Any
     conductor: Any
+    mic: Any = None  # the microphone helper in use
+
+    def expect_sound(self) -> None:
+        if self.mic is not None:
+            self.mic.expect_sound()
 
     async def aclose(self) -> None:
         await self.agent.close()
@@ -167,7 +172,8 @@ async def build_live(
         if helper and os.access(helper, os.X_OK):
             from ..hear.audio import HelperMicSource
 
-            return HelperMicSource(helper)  # echo-cancelled: does not hear the Mac's own sound
+            rt.mic = HelperMicSource(helper)  # echo-cancelled: does not hear the Mac's own sound
+            return rt.mic
         return MicSource()
 
     def make_speech() -> Any:
@@ -319,10 +325,14 @@ async def run_live(*, start_on: bool = True, control: bool = False, **kwargs: An
         kwargs.setdefault("latency_log", os.environ["TEZDIVE_LATENCY_LOG"])
     kwargs.setdefault("remember", True)
     kwargs.setdefault("spend", os.environ.get("TEZDIVE_SPEND"))
+    from ..say.speaker import Speaker
+    from ..say.voice import Voice
+
     rt = await build_live(on_line=line, **kwargs)
     line("double-tap Right Option to turn listening on or off; Ctrl-C to quit")
     stop = asyncio.Event()
-    side = [asyncio.create_task(_flower_button(rt.agent.bus))]
+    speaker = Speaker(rt.agent.bus, Voice(), rt.expect_sound)
+    side = [asyncio.create_task(_flower_button(rt.agent.bus)), asyncio.create_task(speaker.run())]
     if control:
         side += [asyncio.create_task(_control(rt, stop)), asyncio.create_task(_report(rt))]
     main = asyncio.create_task(rt.mode.run(start_on=start_on))

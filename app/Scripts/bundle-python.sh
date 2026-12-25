@@ -30,7 +30,7 @@ rm -rf "${SITE:?}"/* "$LIB/EXTERNALLY-MANAGED"
 
 PIP=(uv pip install -q --python "$OUT/bin/python3.12" --python-platform aarch64-apple-darwin
      --link-mode copy --no-compile)
-"${PIP[@]}" --only-binary :all: --require-hashes -r "$HERE/requirements.lock"
+"${PIP[@]}" --only-binary :all: --no-binary docopt --require-hashes -r "$HERE/requirements.lock"
 "${PIP[@]}" --no-deps --reinstall "$PROJECT"
 
 # --- trim: what the app never runs

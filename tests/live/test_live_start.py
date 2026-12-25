@@ -15,6 +15,7 @@ import asyncio, os, sys
 from types import SimpleNamespace
 from tezdive.core.events import EventBus
 from tezdive.live import run
+from tezdive.say.voice import Voice
 
 class Mode:
     silence_s = 6.0
@@ -26,13 +27,14 @@ class Mode:
         await asyncio.Event().wait()
 
 async def build(**kwargs):
-    return SimpleNamespace(mode=Mode(), agent=SimpleNamespace(bus=EventBus()), aclose=close)
+    return SimpleNamespace(mode=Mode(), agent=SimpleNamespace(bus=EventBus()), aclose=close, expect_sound=None)
 
 async def close():
     if sys.argv[1] == "fails":
         await asyncio.sleep(60)  # half started: does not close either
 
 run.build_live = build
+Voice.load = lambda self: None
 os.environ.pop("TEZDIVE_TRACE", None)
 print("ready", file=sys.stderr, flush=True)
 sys.exit(asyncio.run(run.run_live(start_on=False, control=True)))

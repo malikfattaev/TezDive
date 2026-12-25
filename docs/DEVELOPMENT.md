@@ -35,7 +35,7 @@ python -m tezdive.overlay.mac.pictures DIR      # все виды рамок к�
 
 ```bash
 uv pip compile pyproject.toml --extra mac --generate-hashes --python-version 3.12 \
-  --python-platform aarch64-apple-darwin --only-binary :all: -o app/Scripts/requirements.lock
+  --python-platform aarch64-apple-darwin --only-binary :all: --no-binary docopt -o app/Scripts/requirements.lock
 ```
 
 ## Журналы
