@@ -22,8 +22,9 @@ def calls(text: str, *, paused: bool, ended: bool) -> bool:
 
 
 class Ear:
-    def __init__(self, bus: EventBus) -> None:
+    def __init__(self, bus: EventBus, *, by_name: bool = True) -> None:
         self.bus = bus
+        self.by_name = by_name  # while it is paused it waits for its name; else it hears nothing then
         self.open = False  # TezDive listens
         self.called: Callable[[], None] = lambda: None  # opens it
         self.skip: Callable[[], None] = lambda: None  # no need to recognise the rest of what is being said
@@ -34,7 +35,7 @@ class Ear:
         words = isinstance(ev, (SpeechPartial, SpeechFinal))
         if isinstance(ev, VoiceActivity):
             self._voice = ev.active
-        if not self.open and words:
+        if not self.open and words and self.by_name:
             ended = isinstance(ev, SpeechFinal)
             paused = ended or ev.paused
             if calls(ev.text if paused else ev.stable, paused=paused, ended=ended):

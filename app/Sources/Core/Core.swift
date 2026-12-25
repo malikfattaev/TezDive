@@ -68,6 +68,12 @@ final class Core {
         _ = fcntl(pipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
     }
 
+    /// What the user has chosen in the panel.
+    private static var settings: [String: String] {
+        ["TEZDIVE_DONT_ASK": Ask.turnedOff, "TEZDIVE_NAME": Name.given,
+         "TEZDIVE_CALL_BY_NAME": CallByName.isOn ? "1" : "0", "TEZDIVE_ANSWERS": Answers.chosen.rawValue]
+    }
+
     /// Returns what is wrong when it can't start.
     func start(listening: Bool) -> String? {
         guard !isRunning else { return nil }
@@ -78,10 +84,7 @@ final class Core {
         }
         var env = p.environment ?? [:]
         env[Keychain.key] = key
-        env["TEZDIVE_DONT_ASK"] = Ask.turnedOff
-        env["TEZDIVE_NAME"] = Name.given
-        env["TEZDIVE_CALL_BY_NAME"] = CallByName.isOn ? "1" : "0"
-        env["TEZDIVE_ANSWERS"] = Answers.chosen.rawValue
+        env.merge(Core.settings) { $1 }
         env["TEZDIVE_SPEND"] = Spend.file.path
         env["TEZDIVE_MIC_HELPER"] = Bundle.main.bundlePath + "/Contents/MacOS/tezdive-mic"  // the microphone with echo cancellation
         p.environment = env
@@ -131,7 +134,13 @@ final class Core {
         try? input?.write(contentsOf: data)
     }
 
-    /// Stop and start again with the settings and the key as they are now.
+    /// The settings count from now on; it goes on running.
+    func useSettings() {
+        guard let json = try? JSONEncoder().encode(Core.settings) else { return }
+        send("set " + String(decoding: json, as: UTF8.self))
+    }
+
+    /// Stop and start again with the key as it is now.
     func restart(listening: Bool) {
         guard isRunning else { return }
         stop()

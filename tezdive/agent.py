@@ -218,6 +218,10 @@ class Agent(AgentControl):
             self._session, self._session_used_ms = self._make_runner(), now_ms()
         return self._session
 
+    def renamed(self) -> None:
+        """What the planner is told of its name is told at the beginning of a conversation: the next one is new."""
+        self._session_used_ms = 0.0
+
     def hearing(self, text: str, utterance: int, *, paused: bool = False) -> None:
         """What they have said so far. The planner is asked about it at once, unless it is busy with a task."""
         if self.planner is not None and self._running() is None:

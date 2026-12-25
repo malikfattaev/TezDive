@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import threading
 from collections.abc import Callable
 from typing import Any
@@ -13,6 +14,7 @@ from ..core.events import (
     AnswerReady,
     EventBus,
     LiveState,
+    SettingsChanged,
     SpeechFinal,
     SpeechPartial,
     VoiceActivity,
@@ -26,8 +28,10 @@ class Speaker:
     def __init__(self, bus: EventBus, voice: Any, expect_sound: Callable[[], None] = lambda: None) -> None:
         """`expect_sound`: told a moment before it speaks, so that the microphone does not hear it."""
         self.voice, self.expect_sound = voice, expect_sound
-        self._q = bus.subscribe(AnswerReady, VoiceActivity, SpeechPartial, SpeechFinal, LiveState)
+        self._q = bus.subscribe(AnswerReady, VoiceActivity, SpeechPartial, SpeechFinal, LiveState, SettingsChanged)
         self._on = False
+        self._aloud = False  # chosen in the panel
+        self._loading: threading.Thread | None = None
         self._quiet = asyncio.Event()  # nobody is speaking
         self._quiet.set()
         self._last = ""
@@ -37,11 +41,10 @@ class Speaker:
     @property
     def speaks(self) -> bool:
         """An answer would be heard now. (Until the model is here, answers are shown.)"""
-        return self._on and self.voice.ready
+        return self._on and self._aloud and self.voice.ready
 
     async def run(self) -> None:
-        # (a thread of the event loop's pool would keep the program from ending while it downloads)
-        threading.Thread(target=self._load, name="voice", daemon=True).start()
+        self._settle()
         try:
             while True:
                 ev = await self._q.get()
@@ -64,6 +67,8 @@ class Speaker:
                     if self._again:
                         self._again = False
                         self._hush()
+                elif isinstance(ev, SettingsChanged):
+                    self._settle()
                 elif isinstance(ev, LiveState):
                     self._on = ev.state != "off"
                     if not self._on:
@@ -72,6 +77,17 @@ class Speaker:
                         self._hush()
         finally:
             self._hush()
+
+    def _settle(self) -> None:
+        """Aloud or in text, as the settings say. Text needs no voice."""
+        self._aloud = os.environ.get("TEZDIVE_ANSWERS") != "text"
+        if not self._aloud:
+            self._cut = ""
+            self._hush()
+        elif not self.voice.ready and (self._loading is None or not self._loading.is_alive()):
+            # (a thread of the event loop's pool would keep the program from ending while it downloads)
+            self._loading = threading.Thread(target=self._load, name="voice", daemon=True)
+            self._loading.start()
 
     def _load(self) -> None:
         try:

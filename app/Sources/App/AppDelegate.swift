@@ -20,7 +20,7 @@ import AppKit
         core.onExit = { [weak self] in MainActor.assumeIsolated { self?.coreStopped() } }
         model.onToggle = { [weak self] in self?.toggle() }
         model.onReady = { [weak self] in self?.begin() }
-        model.onSettingsChanged = { [weak self] in self?.restartCore() }
+        model.onSettingsChanged = { [weak self] in self?.useSettings() }
         model.onOpenLog = { [weak self] in self.map { _ = NSWorkspace.shared.open(URL(fileURLWithPath: $0.core.logPath)) } }
         if let button = item.button {
             panel = Panel(model: model, under: button)
@@ -51,7 +51,11 @@ import AppKit
     private var isReady: Bool { Keychain.get() != nil && Permission.allGranted }
 
     private func begin() {
-        if core.isRunning { restartCore() } else { startCore(listening: false) }
+        if core.isRunning { core.restart(listening: isOn) } else { startCore(listening: false) }
+    }
+
+    private func useSettings() {
+        if core.isRunning { core.useSettings() } else if isReady { startCore(listening: false) }
     }
 
     /// Never seen for a menu-bar app, but without it ⌘V would not paste a key into the field.
@@ -136,9 +140,6 @@ import AppKit
         if let problem = core.start(listening: listening) { (state, trouble) = ("stopped", problem) }
         render()
     }
-
-    /// With new settings, and listening only if it was.
-    private func restartCore() { core.restart(listening: isOn) }
 
     private func coreStopped() {
         if state != "stopped" { (state, trouble) = ("stopped", trouble ?? "Stopped: see the log") }

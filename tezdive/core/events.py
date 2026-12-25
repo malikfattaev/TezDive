@@ -178,6 +178,11 @@ class HotkeyPressed(Event):
 
 
 @dataclass
+class SettingsChanged(Event):
+    """The settings in the panel are others now, and are in the environment."""
+
+
+@dataclass
 class Trouble(Event):
     """Something is wrong that the person should know or fix, in plain words."""
 

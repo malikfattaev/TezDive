@@ -85,6 +85,11 @@ def _combo_str(c: KeyCombo) -> str:
     return "+".join((*c.modifiers, c.key))
 
 
+def _not_asked() -> set[str]:
+    """Kinds of risky actions the user does not want to be asked about now: "send", "delete", "pay"."""
+    return {w.strip() for w in os.environ.get("TEZDIVE_DONT_ASK", "").split(",") if w.strip()}
+
+
 def _app_name(text: str) -> str:
     """Normalised app name from an OPEN argument: path basename without .app/.exe."""
     t = normalize(text).rstrip("/")
@@ -132,8 +137,6 @@ class RuleSafetyGate(SafetyGate):
         self.question: Question | None = None  # what has been said about it
         self._judged: AXSnapshot | None = None  # the window the last action was judged against
         self._sent_to: dict[str, str] = {}  # a draft's Subject field id -> who its To field said
-        # Kinds of risky actions the user does not want to be asked about: "send", "delete", "pay".
-        self.not_asked = {w.strip() for w in os.environ.get("TEZDIVE_DONT_ASK", "").split(",") if w.strip()}
         self._typed = ""  # what was typed since the last click: Enter now may send it
         self._box = False  # it went into a box a shortcut opened: an address, a search
         self.table = table
@@ -151,7 +154,7 @@ class RuleSafetyGate(SafetyGate):
 
     def assess(self, action: Action, snapshot: AXSnapshot | None) -> SafetyDecision:
         risk, reason = self._classify(action, snapshot)
-        if risk == Risk.CONFIRM and _ASKED_AS.get(category(reason), "") in self.not_asked:
+        if risk == Risk.CONFIRM and _ASKED_AS.get(category(reason), "") in _not_asked():
             risk = Risk.NORMAL  # the user said once that this needs no question
         self._note_typing(action)
         self._judged = snapshot

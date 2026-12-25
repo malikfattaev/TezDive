@@ -105,13 +105,33 @@ class LiveRuntime:
     mode: Any
     conductor: Any
     mic: Any = None  # the microphone helper in use
+    transcriber: Any = None
+    ear: Any = None
 
     def expect_sound(self) -> None:
         if self.mic is not None:
             self.mic.expect_sound()
 
+    def use_settings(self, settings: dict[str, str]) -> None:
+        """They changed something in the panel: it counts from now on, and nothing is started anew."""
+        from ..core.called import Called, given_name
+        from ..core.events import SettingsChanged
+
+        name = given_name()
+        os.environ.update(settings)
+        if given_name() != name:
+            self.transcriber.called = Called(given_name())
+            self.agent.renamed()
+        self.ear.by_name = _by_name()
+        self.agent.bus.publish(SettingsChanged())
+
     async def aclose(self) -> None:
         await self.agent.close()
+
+
+def _by_name() -> bool:
+    """While it is paused it can be called by its name."""
+    return os.environ.get("TEZDIVE_CALL_BY_NAME") == "1"
 
 
 async def build_live(
@@ -155,7 +175,8 @@ async def build_live(
         loop, add = asyncio.get_running_loop(), Spend(spend).add
         agent.planner.on_usage = lambda model, usage: loop.run_in_executor(None, add, model, usage)
     conductor = Conductor(agent, agent.bus, safety=agent.safety)
-    rt = LiveRuntime(agent, None, conductor)
+    ear = Ear(agent.bus, by_name=_by_name())
+    rt = LiveRuntime(agent, None, conductor, transcriber=transcriber, ear=ear)
 
     def default_mic() -> Any:
         helper = os.environ.get("TEZDIVE_MIC_HELPER", "")
@@ -166,21 +187,16 @@ async def build_live(
             return rt.mic
         return MicSource()
 
-    # chosen in the panel: while it is paused it can be called by name
-    ear = Ear(agent.bus) if os.environ.get("TEZDIVE_CALL_BY_NAME") == "1" else None
-    bus = ear or agent.bus
-
     def make_speech() -> Any:
         mic = (mic_factory or default_mic)()
         if overlay:
             from .level import WithLevel
 
-            mic = WithLevel(mic, bus)
+            mic = WithLevel(mic, ear)
         vad.reset()
-        speech = StreamingSpeech(mic, transcriber, bus, vad=vad, latency=agent.latency, config=SpeechConfig(
+        speech = StreamingSpeech(mic, transcriber, ear, vad=vad, latency=agent.latency, config=SpeechConfig(
             endpoint_ms=650, partial_interval_ms=240, speculative_after_ms=120))
-        if ear is not None:
-            ear.skip = speech.skip
+        ear.skip = speech.skip
         return speech
 
     rt.mode = LiveMode(agent, conductor, make_speech, on_line=line,
@@ -213,7 +229,7 @@ def _stdin_lines() -> asyncio.Queue[str]:
 
 
 async def _control(rt: LiveRuntime, stop: asyncio.Event) -> None:
-    """Commands from the app that started us, one word per line on stdin: toggle, quit."""
+    """Commands from the app that started us, one per line on stdin: toggle, quit, set {settings}."""
     from ..core.events import HotkeyPressed
 
     lines = _stdin_lines()
@@ -225,6 +241,8 @@ async def _control(rt: LiveRuntime, stop: asyncio.Event) -> None:
             return
         if word == "toggle":
             rt.agent.bus.publish(HotkeyPressed("toggle"))
+        elif word.startswith("set "):
+            rt.use_settings(json.loads(raw.strip()[4:]))
 
 
 async def _flower_button(bus: Any) -> None:
@@ -328,11 +346,9 @@ async def run_live(*, start_on: bool = True, control: bool = False, **kwargs: An
     rt = await build_live(on_line=line, **kwargs)
     line("double-tap Right Option to turn listening on or off; Ctrl-C to quit")
     stop = asyncio.Event()
-    side = [asyncio.create_task(_flower_button(rt.agent.bus))]
-    if os.environ.get("TEZDIVE_ANSWERS") != "text":  # chosen in the panel
-        speaker = Speaker(rt.agent.bus, Voice(), rt.expect_sound)
-        rt.agent.aloud = lambda: speaker.speaks
-        side.append(asyncio.create_task(speaker.run()))
+    speaker = Speaker(rt.agent.bus, Voice(), rt.expect_sound)
+    rt.agent.aloud = lambda: speaker.speaks
+    side = [asyncio.create_task(_flower_button(rt.agent.bus)), asyncio.create_task(speaker.run())]
     if control:
         side += [asyncio.create_task(_control(rt, stop)), asyncio.create_task(_report(rt))]
     main = asyncio.create_task(rt.mode.run(start_on=start_on))

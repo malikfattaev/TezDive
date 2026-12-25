@@ -37,8 +37,10 @@ def test_the_question_can_be_turned_off_by_kind(monkeypatch):
         return [gate.assess(Action(ActionKind.CLICK, target=Target(element=e)), snap).risk for e in ("e1", "e2", "e3")]
     monkeypatch.delenv("TEZDIVE_DONT_ASK", raising=False)
     assert risks() == [Risk.CONFIRM] * 3
+    gate = RuleSafetyGate()
     monkeypatch.setenv("TEZDIVE_DONT_ASK", "send, delete")
     assert risks() == [Risk.NORMAL, Risk.NORMAL, Risk.CONFIRM]
+    assert gate.assess(Action(ActionKind.CLICK, target=Target(element="e1")), snap).risk == Risk.NORMAL  # at once
 
 
 def test_sending_without_the_question_is_every_way_of_sending(monkeypatch):

@@ -5,7 +5,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 
-from tezdive.core.events import AnswerReady, EventBus, LiveState, SpeechFinal, VoiceActivity
+from tezdive.core.events import (
+    AnswerReady,
+    EventBus,
+    LiveState,
+    SettingsChanged,
+    SpeechFinal,
+    VoiceActivity,
+)
 from tezdive.say.speaker import Speaker
 
 
@@ -57,6 +64,18 @@ async def test_an_answer_is_read_sentence_by_sentence_and_once():
         bus.publish(AnswerReady("Готово."))
         await until(lambda: "Готово." in voice.did)
         assert voice.did == ["Нашёл два письма.", "Открыть?", "Готово."]
+
+
+async def test_voice_or_text_counts_at_once(monkeypatch):
+    monkeypatch.setenv("TEZDIVE_ANSWERS", "text")
+    async with speaking() as (bus, voice):
+        bus.publish(AnswerReady("Первое."))
+        monkeypatch.setenv("TEZDIVE_ANSWERS", "voice")
+        await asyncio.sleep(0.01)
+        bus.publish(SettingsChanged())
+        bus.publish(AnswerReady("Второе."))
+        await until(lambda: voice.did)
+        assert voice.did == ["Второе."]
 
 
 async def test_it_is_silent_when_somebody_speaks_and_does_not_go_on():

@@ -24,6 +24,7 @@ from ..core.events import (
     EventBus,
     HotkeyPressed,
     LiveState,
+    SettingsChanged,
     SpeechFinal,
     SpeechPartial,
     TaskStatus,
@@ -50,7 +51,7 @@ class LiveMode:
         *,
         on_line: Callable[[str], None] | None = None,
         mic_check: Callable[[], Any] | None = None,  # async () -> problem text or None
-        ear: Ear | None = None,  # what `make_speech` hears goes through it: while off, it waits for the name
+        ear: Ear | None = None,  # what `make_speech` hears goes through it: while off, it may wait for the name
     ) -> None:
         self.agent, self.conductor, self.make_speech = agent, conductor, make_speech
         self.bus: EventBus = agent.bus
@@ -59,6 +60,7 @@ class LiveMode:
         self.ear = ear
         if ear is not None:
             ear.called = self._called
+        self._by_name = ear is not None and ear.by_name
         self.on = False
         self.silence_s = 6.0  # no words for this long: nobody is speaking, whatever was heard last
         self.retry_s, self.retry_most_s = 0.3, 5.0  # speech dropped out: the first wait, the longest
@@ -72,7 +74,8 @@ class LiveMode:
 
     async def run(self, *, start_on: bool = True) -> None:
         """Run until cancelled."""
-        hot = self.bus.subscribe(HotkeyPressed)  # first: play may be pressed while the rest is starting
+        # first: play may be pressed, or a setting changed, while the rest is starting
+        hot = self.bus.subscribe(HotkeyPressed, SettingsChanged)
         await self.agent.start()
         heard = self.bus.subscribe(SpeechPartial, SpeechFinal)
         log_q = self.bus.subscribe(TaskStatus, AgentSaid, ActionStarted)
@@ -89,11 +92,13 @@ class LiveMode:
             if start_on:
                 await self.turn_on()
             else:
-                self.bus.publish(LiveState("off", self.ear is not None))
+                self.bus.publish(LiveState("off", self._by_name))
                 self._wait_for_name()
             while True:
-                await hot.get()
-                await (self.turn_off() if self.on else self.turn_on())
+                if isinstance(await hot.get(), SettingsChanged):
+                    await self._settle()
+                else:
+                    await (self.turn_off() if self.on else self.turn_on())
         finally:
             await self.turn_off(announce=False)
             for t in self._tasks:
@@ -108,7 +113,7 @@ class LiveMode:
         if self.mic_check is not None and (problem := await self.mic_check()):
             # never claim to be listening when nothing can be heard
             self.on_line(f"NOT listening: {problem}")
-            self.bus.publish(LiveState("off", self.ear is not None))
+            self.bus.publish(LiveState("off", self._by_name))
             self.bus.publish(AgentSaid("I can't hear anything: the microphone is silent."))
             self.bus.publish(Trouble("I can't hear: the microphone is silent.", "Open the lid or allow TezDive to use "
                                      "it: I will start listening by myself.",
@@ -125,8 +130,20 @@ class LiveMode:
         self.bus.publish(LiveState("listening"))
         self.on_line("live mode ON: listening")
 
+    async def _settle(self) -> None:
+        """To wait for the name while it is off, or no more: the microphone opens or closes, and all else stays."""
+        by_name = self.ear is not None and self.ear.by_name
+        if by_name == self._by_name:
+            return
+        self._by_name = by_name
+        if self.on or self._mic_wait is not None:
+            return  # from the next pause on
+        await self._stop_speech()
+        self.bus.publish(LiveState("off", by_name))
+        self._wait_for_name()
+
     def _wait_for_name(self) -> None:
-        if self.ear is not None:
+        if self._by_name:
             self._speech = asyncio.create_task(self._run_speech())
 
     def _called(self) -> None:
@@ -159,9 +176,9 @@ class LiveMode:
         with contextlib.suppress(Exception):
             await self.agent.stop()
         if announce:
-            self.bus.publish(LiveState("off", self.ear is not None))
+            self.bus.publish(LiveState("off", self._by_name))
             if was_on:
-                self.on_line("live mode OFF: microphone closed" if self.ear is None else "live mode OFF: waiting for the name")
+                self.on_line(f"live mode OFF: {'waiting for the name' if self._by_name else 'microphone closed'}")
             self._wait_for_name()
 
     async def _stop_speech(self) -> None:
@@ -239,7 +256,7 @@ class LiveMode:
             return
         self.on_line(f"microphone problem: {f'{type(e).__name__}: {e}' if e else 'the speech service ended'}")
         self.on = False
-        self.bus.publish(LiveState("off", self.ear is not None))
+        self.bus.publish(LiveState("off", self._by_name))
         self.bus.publish(Trouble("I can't hear you right now.",
                                  "The speech service dropped out. Press ⌃⌥Space to try again."))
 

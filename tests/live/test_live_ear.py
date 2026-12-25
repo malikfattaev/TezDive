@@ -4,7 +4,14 @@ import asyncio
 
 import pytest
 
-from tezdive.core.events import EventBus, LiveState, SpeechFinal, SpeechPartial, VoiceActivity
+from tezdive.core.events import (
+    EventBus,
+    LiveState,
+    SettingsChanged,
+    SpeechFinal,
+    SpeechPartial,
+    VoiceActivity,
+)
 from tezdive.live.conductor import listen_no_more
 from tezdive.live.ear import Ear, calls
 from tezdive.live.mode import LiveMode
@@ -165,6 +172,40 @@ async def test_without_the_setting_the_microphone_is_closed_while_paused():
         await until(lambda: not mode.on and Microphone.closed == 1)
         await asyncio.sleep(0.02)
         assert Microphone.opened == 1
+    finally:
+        run.cancel()
+        await asyncio.gather(run, return_exceptions=True)
+
+
+async def test_the_setting_opens_and_closes_the_microphone_and_nothing_else_happens():
+    Microphone.opened = Microphone.closed = 0
+    agent = Agent()
+    ear, seen = Ear(agent.bus, by_name=False), agent.bus.subscribe(LiveState)
+    mode = LiveMode(agent, Conductor(), Microphone, ear=ear)
+    run = asyncio.create_task(mode.run(start_on=False))
+
+    def choose(by_name):
+        ear.by_name = by_name
+        agent.bus.publish(SettingsChanged())
+    try:
+        await asyncio.sleep(0.01)
+        assert Microphone.opened == 0
+        choose(True)
+        await until(lambda: Microphone.opened == 1)
+        choose(True)  # another setting changed
+        choose(False)
+        await until(lambda: Microphone.closed == 1)
+        assert [e.by_name for e in (seen.get_nowait() for _ in range(seen.qsize()))] == [False, True, False]
+
+        await mode.turn_on()
+        await until(lambda: Microphone.opened == 2)
+        choose(True)  # while it listens: it goes on listening, and waits for its name after that
+        await asyncio.sleep(0.01)
+        assert mode.on and Microphone.closed == 1
+        await mode.turn_off()
+        await until(lambda: Microphone.opened == 3)
+        ear.publish(SpeechFinal("TezDive.", 1))
+        assert mode.on and agent.stopped == 1
     finally:
         run.cancel()
         await asyncio.gather(run, return_exceptions=True)
