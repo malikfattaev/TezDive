@@ -17,6 +17,7 @@ import sys
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
 
 from .core import russian
 from .core.events import (
@@ -40,7 +41,10 @@ from .core.interfaces import (
     TaskOutcome,
 )
 from .core.platform import Platform
-from .core.types import Action, ActionKind, Risk, now_ms
+from .core.types import Action, ActionKind, AXSnapshot, Risk, now_ms
+
+if TYPE_CHECKING:
+    from .decide.quick import Quick
 
 log = logging.getLogger("tezdive.agent")
 
@@ -100,6 +104,9 @@ class Agent(AgentControl):
         self._session: object | None = None
         self._follower: object | None = None
         self.memory: object | None = None  # tezdive.brain.Memory, in live mode
+        self.quick: Quick | None = None  # chooses single clicks, when there is a key for it
+        self._glanced: tuple[float, AXSnapshot] | None = None  # the screen while they speak
+        self._glancing: asyncio.Task | None = None
         self._tidy: asyncio.TimerHandle | None = None
         self._overheard: deque[tuple[float, str]] = deque(maxlen=3)
         self.overlay_idle_s = 60.0  # what a finished request left on the overlay goes after this
@@ -167,6 +174,8 @@ class Agent(AgentControl):
 
     async def close(self) -> None:
         await self.stop()
+        if self.quick is not None:
+            await self.quick.close()
         if self._tidy is not None:
             self._tidy.cancel()
         if self._follower is not None:
@@ -294,16 +303,40 @@ class Agent(AgentControl):
         runner = await self._runner_of(running)
         return runner is not None and hasattr(runner, "draft") and runner.draft(text, correction=correction, whole=whole)
 
-    async def one_click(self, text: str) -> bool:
-        """These words name one thing that is on the screen now: the rules will click on it by
-        themselves, so the planner need not be asked."""
-        if self.router is None or russian.place_name(text) is None:
-            return False
+    def glance(self, text: str) -> None:
+        """The words of a request so far: the quick look begins with them, to be done when they end."""
+        if self.quick is not None and self.quick.on and (self._glancing is None or self._glancing.done()):
+            self._glancing = asyncio.create_task(self._glance(text))
+
+    async def _glance(self, text: str) -> None:
         try:
-            actions = self.router.route(text, await self.platform.read_tree()).actions
+            self.quick.hear(text, await self._screen_now())  # type: ignore[union-attr]
+        except Exception as e:  # noqa: BLE001 - it is asked again at the end
+            log.debug("no glance: %s", e)
+
+    async def _screen_now(self) -> AXSnapshot:
+        """Read at most twice a second while they speak."""
+        if self._glanced is None or now_ms() - self._glanced[0] > 500:
+            self._glanced = now_ms(), await self.platform.read_tree()
+        return self._glanced[1]
+
+    async def one_click(self, text: str, whole: bool = True) -> bool:
+        """These words ask for one click on something that is on the screen now: that is done without
+        the planner, so it need not be asked. `whole`: they may be all of it; if not, it is enough that
+        they still can come to that."""
+        try:
+            if self.router is not None and russian.place_name(text) is not None:
+                actions = self.router.route(text, await self.platform.read_tree()).actions
+                if actions and actions[0].kind == ActionKind.CLICK:
+                    return True
+            if self.quick is None or not self.quick.on:
+                return False
+            if not whole:
+                return not self.quick.plainly_not(text)
+            answer = await self.quick.look(text, await self._screen_now())
+            return answer is not None and bool(answer.element)
         except Exception:  # noqa: BLE001 - then the planner is asked, as for anything else
             return False
-        return bool(actions) and actions[0].kind == ActionKind.CLICK
 
     async def close_draft(self, text: str) -> bool:
         """They have finished that step. False: nobody was working on it, so it is a new request."""
@@ -457,6 +490,7 @@ class Agent(AgentControl):
             lead_ms=speed_lead_ms(),
             follower=self.follower,
             memory=self.memory,
+            quick=self.quick,
         )
 
     async def _run(self, task: _Task, *, resume_with: object | None = None, draft: bool = False, whole: bool = False) -> None:

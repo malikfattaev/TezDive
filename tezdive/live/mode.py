@@ -346,6 +346,7 @@ class LiveMode:
                         self._log_early(early[0])
                         await self._step(early[0], cutter, began)
                         guess = None
+                    self.conductor.glance(f"{held} {cutter.pending(ev.text)}".strip())
                     # "open Chrome" with nothing after it yet: do it as soon as its words are the
                     # same in two versions in a row, or have held still for `eager_s`, not when
                     # the recogniser finalises them (about a second later). If the final words

@@ -336,10 +336,14 @@ async def run_live(*, start_on: bool = True, control: bool = False, **kwargs: An
         kwargs.setdefault("latency_log", os.environ["TEZDIVE_LATENCY_LOG"])
     kwargs.setdefault("remember", True)
     kwargs.setdefault("spend", os.environ.get("TEZDIVE_SPEND"))
+    from ..decide.quick import Quick, saved_key
     from ..say.speaker import Speaker
     from ..say.voice import Voice
 
     rt = await build_live(on_line=line, **kwargs)
+    if key := await asyncio.to_thread(saved_key):
+        rt.agent.quick = Quick(key)
+        line("quick clicks: on")
     line("double-tap Right Option to turn listening on or off; Ctrl-C to quit")
     stop = asyncio.Event()
     side = [asyncio.create_task(_flower_button(rt.agent.bus))]

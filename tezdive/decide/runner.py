@@ -64,6 +64,7 @@ from ..core.interfaces import (
     LatencyRecorder,
     Planner,
     PointerModel,
+    RouteResult,
     SafetyDecision,
     SafetyGate,
     TaskOutcome,
@@ -111,6 +112,7 @@ from .prompt import (
     render_snapshot,
     worth_listing,
 )
+from .quick import Quick
 from .settle import Settler, same_tree
 
 log = logging.getLogger(__name__)
@@ -323,6 +325,7 @@ class _Failed:
 
 _END = object()
 _WAKE = object()
+_QUICK = "quick look"  # who chose the click, for logs
 
 
 @dataclass
@@ -438,6 +441,7 @@ class TaskRunner:
         canvas_wait_s: float = 1.5,
         memory: Memory | None = None,
         idle_s: float = 600.0,
+        quick: Quick | None = None,
     ) -> None:
         self.platform = platform
         self.planner = planner
@@ -448,6 +452,7 @@ class TaskRunner:
         self.max_steps = max_steps
         self.max_turns = max_turns
         self.router = router
+        self.quick = quick
         self.settler = settler or Settler(max_elements=max_elements)
         self.screenshot_policy = screenshot_policy or ScreenshotPolicy()
         self.conversation = conversation
@@ -1076,6 +1081,8 @@ class TaskRunner:
         if (apps := getattr(self.router, "apps", None)) is not None and (name := self.router.open_name(instruction)):
             apps.learned.asked(name)
         rr = self.router.route(instruction, snap)
+        if not rr.actions and self.quick is not None and (click := await self.quick.click(instruction, snap)) is not None:
+            rr = RouteResult([click], 1.0, _QUICK)
         self._mark("router", now_ms() - t0, rule=rr.rule, handled=bool(rr.actions))
         if not rr.actions:
             return None
@@ -1089,7 +1096,7 @@ class TaskRunner:
                 self._feedback.append(ex.note)
             if not ex.ok:
                 return None  # let the planner take over, with what happened as feedback
-            if rr.rule == "go_to_name" and (self._latest is None or same_tree(snap, self._latest)):
+            if rr.rule in ("go_to_name", _QUICK) and (self._latest is None or same_tree(snap, self._latest)):
                 self._feedback.append(f"{action.raw}: done, but nothing changed on the screen")
                 return None
         if self._steer_notes or self._later_notes:

@@ -572,11 +572,18 @@ class Conductor:
                     len(text.split()) < 3 or self._guessed and (doing or not whole or self._needs_no_planner(text))
                     or (_DICTATED.search if self._guessed else _DICTATED.match)(text) or self._surely_routable(text)):
                 return False  # nothing in it that could be done early: not worth a call
-            if not doing and hasattr(self.agent, "one_click") and await self.agent.one_click(text):
+            if not doing and hasattr(self.agent, "one_click") and await self.agent.one_click(text, whole):
                 return False
         self._wholes += whole
         self.drafting, self._drafted = await self.agent.draft(text, correction=correction, whole=whole), text.strip()
         return self.drafting
+
+    def glance(self, text: str) -> None:
+        """The words so far, for the quick look: only what is said to TezDive, and is not done by the rules."""
+        if text and getattr(self.agent, "quick", None) is not None and not (
+                self.drafting or self._confirming or self._asked or self.queue or self._busy()
+                or talks_about_it(text) or self._needs_no_planner(text) or self._surely_routable(text)) and self._for_us(text):
+            self.agent.glance(text)
 
     def _needs_no_planner(self, text: str) -> bool:
         """What _decide() deals with by itself, or drops."""
