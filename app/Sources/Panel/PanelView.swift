@@ -27,7 +27,7 @@ struct PanelView: View {
                 VStack(spacing: 0) {
                     Caption(text: "Spending")
                     AmountRow(title: "Anthropic", dollars: model.spend.anthropic)
-                    AmountRow(title: "Jev", dollars: model.spend.jev)
+                    AmountRow(title: "TypeSafe", dollars: model.spend.jev)
                 }
                 .padding(.horizontal, Style.inset).padding(.vertical, 12)
                 if model.showsSettings {
