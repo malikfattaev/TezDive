@@ -75,6 +75,7 @@ from ..core.protocol import (
     ParseError,
     ToolCallSalvage,
     format_action,
+    format_target,
     parse_line,
     without_typed,
 )
@@ -1759,6 +1760,21 @@ class TaskRunner:
             return _Exec(True, final=("needs_input", action.text))
         return _Exec(True)
 
+    @classmethod
+    def _part(cls, action: Action, snap: AXSnapshot | None) -> tuple[Rect | None, str]:
+        """The part of the screen a screenshot is to show (None: all of it), or why there is none."""
+        if action.target is None:
+            return None, ""
+        a, _, box = cls._where(action, snap)
+        if action.to is not None:
+            b = action.to.point
+            if a is None or b is None:
+                return None, "give two corners as @x,y"
+            box = Rect(min(a.x, b.x), min(a.y, b.y), abs(a.x - b.x), abs(a.y - b.y))
+        if box is None:
+            return None, f"{format_target(action.target)} is not on the screen now"
+        return (box, "") if box.w >= 1 and box.h >= 1 else (None, "that part is empty")
+
     async def _screenshot(self, action: Action, t0: float) -> _Exec:
         """Save the screen to a file the planner can attach next. Sending it is judged like any send."""
         if not action.text.strip():
@@ -1767,6 +1783,11 @@ class TaskRunner:
             self._want_frame = True
             self._publish(ActionFinished(action, ActionResult(True, action.id, started_ms=t0, finished_ms=now_ms())))
             return _Exec(True, "A screenshot is attached to your next turn (nothing was saved).", replan=True)
+        part, missing = self._part(action, self._latest)
+        if missing:
+            self._publish(ActionFinished(action, ActionResult(False, action.id, missing, started_ms=t0,
+                                                              finished_ms=now_ms())))
+            return _Exec(False, f"FAILED: screenshot -> {missing}", replan=True)
         given = action.text.strip().lower() != "desktop"
         path = os.path.expanduser(action.text if given else os.path.join(
             "~/Desktop", time.strftime("Screenshot %Y-%m-%d at %H.%M.%S.png")))
@@ -1774,7 +1795,7 @@ class TaskRunner:
             path += ".png"
         action.text, action.raw = path, format_action(Action(ActionKind.SCREENSHOT, text=path))
         try:
-            await self.platform.save_screenshot(path)
+            await self.platform.save_screenshot(path, part)
             ok, error = True, ""
         except Exception as e:  # noqa: BLE001 - say so, the planner can try another way
             ok, error = False, f"{type(e).__name__}: {e}"

@@ -297,14 +297,15 @@ class MacPlatform(Platform):
                 gate = self._consumer_gates[consumer] = FrameGate(self._pixel_threshold)
             return gate.process(self.capture.grab(max_width), min_change)
 
-    async def save_screenshot(self, path: str) -> None:
-        """The whole screen as a PNG, with macOS's own tool, silently (-x: no shutter sound).
+    async def save_screenshot(self, path: str, part: Rect | None = None) -> None:
+        """The whole screen, or a part of it, as a PNG, with macOS's own tool, silently (-x: no shutter sound).
         Not run in tests: it would photograph the owner's screen."""
         import os
         import subprocess
 
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        done = await asyncio.to_thread(subprocess.run, ["/usr/sbin/screencapture", "-x", "-t", "png", path],
+        box = [f"-R{part.x:.0f},{part.y:.0f},{part.w:.0f},{part.h:.0f}"] if part is not None else []
+        done = await asyncio.to_thread(subprocess.run, ["/usr/sbin/screencapture", "-x", *box, "-t", "png", path],
                                        check=False, capture_output=True, text=True, timeout=15)
         if done.returncode != 0 or not os.path.isfile(path):
             raise OSError(done.stderr.strip() or "screencapture saved nothing (is Screen Recording allowed?)")

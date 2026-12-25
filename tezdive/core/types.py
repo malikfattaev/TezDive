@@ -167,7 +167,7 @@ class ActionKind(str, Enum):
     FORGET = "forget"
     WINDOW = "window"  # put a window in a half, quarter or the whole of the main screen, or minimise it
     CANVAS = "canvas"  # put HTML/CSS/JS the planner wrote on the overlay (a timer, a score, a game)
-    SCREENSHOT = "screenshot"  # save the whole screen to a file (text: the path; "" = Desktop, named by time)
+    SCREENSHOT = "screenshot"  # save the screen, or the part at `target` (`to`: the other corner), to the file `text`
     SAY = "say"  # tell the user something (overlay / transcript)
     ASK = "ask"  # ask the user a question and pause
     DONE = "done"  # task finished

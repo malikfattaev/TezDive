@@ -72,8 +72,8 @@ class Platform(ABC):
         image analysis return none."""
         return []
 
-    async def save_screenshot(self, path: str) -> None:
-        """Save a picture of the whole screen, as the user sees it, to `path` (PNG). For the user
+    async def save_screenshot(self, path: str, part: Rect | None = None) -> None:
+        """Save a picture of the screen (or of `part` of it), as the user sees it, to `path` (PNG). For the user
         to keep or attach; never sent anywhere by this. Backends that cannot, raise."""
         raise NotImplementedError("saving a screenshot is not supported here")
 

@@ -39,6 +39,7 @@ class FakePlatform(Platform):
         self.elements = demo_elements()
         self.performed: list[Action] = []
         self.screenshots: list[str] = []  # paths save_screenshot() was given (nothing is written)
+        self.screenshot_part: Rect | None = None  # the part of the screen in the last one
         self.focused: str | None = None
         self.action_delay_ms = action_delay_ms
         self._input: asyncio.Queue[UserInputEvent] = asyncio.Queue()
@@ -59,8 +60,9 @@ class FakePlatform(Platform):
     def screen_size(self) -> tuple[int, int]:
         return (800, 600)
 
-    async def save_screenshot(self, path: str) -> None:
+    async def save_screenshot(self, path: str, part: Rect | None = None) -> None:
         self.screenshots.append(path)
+        self.screenshot_part = part
 
     async def element_at(self, point: Point) -> str | None:
         hit = None

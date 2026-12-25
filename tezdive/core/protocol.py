@@ -13,6 +13,7 @@ Grammar (case-insensitive verbs):
     playback <play|pause|next|previous>
     wait <ms>
     say "<text>"                   ask "<question>"            done "<summary>"
+    screenshot ["<path>" [<target> | <corner> to <corner>]]
 
     <target> := #e12               an accessibility element id from the last tree
               | @120,340           a screen point
@@ -228,8 +229,22 @@ def parse_line(line: str) -> Action | None:
 
     if verb == "screenshot":
         # screenshot   |   screenshot "~/Desktop/receipt.png"
-        path = " ".join(args)
-        return Action(ActionKind.SCREENSHOT, text=(_unquote(path) or path).strip(), raw=raw)
+        # a part of the screen:   screenshot "desktop" #e12   |   screenshot "desktop" @10,20 to @300,200
+        if args and args[0][:1] in ("#", "@"):
+            args = ['"desktop"', *args]
+        path = _unquote(args[0]) if args else ""
+        if path is None or len(args) == 1:
+            path, args = path or " ".join(args), args[:1]
+        part = args[1:]
+        if part[1:2] and part[1].lower() == "to" and len(part) == 3:
+            target, to = parse_target(part[0]), parse_target(part[2])
+        elif len(part) == 1 and part[0][:1] == "#":
+            target, to = parse_target(part[0]), None
+        elif part:
+            raise ParseError(f'use: screenshot "<path>" [#e12 | @x,y to @x,y]: {raw}')
+        else:
+            target = to = None
+        return Action(ActionKind.SCREENSHOT, text=path.strip(), target=target, to=to, raw=raw)
 
     if verb == "find":
         text = " ".join(args)
@@ -414,7 +429,8 @@ def format_action(a: Action) -> str:
     if k == ActionKind.PLAYBACK:
         return f"playback {a.text}"
     if k == ActionKind.SCREENSHOT:
-        return f"screenshot {json.dumps(a.text)}" if a.text else "screenshot"
+        part = " to ".join(format_target(t) for t in (a.target, a.to) if t is not None)
+        return " ".join(["screenshot", *([json.dumps(a.text)] if a.text else []), *([part] if part else [])])
     if k == ActionKind.SHOW:
         return f"show {format_target(a.target)} {json.dumps(a.text)}" if a.target else f"show {json.dumps(a.text)}"
     if k == ActionKind.FIND:
@@ -523,6 +539,8 @@ class ToolCallSalvage:
                 return [f"type {text}" + (f" into {targets[0]}" if targets else "")]
             if verb == "show":
                 return [f"show {targets[0]} {text}" if targets else f"show {text}"]
+            if verb == "screenshot" and targets:
+                return [f"screenshot {text} {' to '.join(targets[:2])}"]
             return [f"{verb} {text}"]
         if verb == "drag" and len(targets) >= 2:
             return [f"drag {targets[0]} to {targets[1]}"]
