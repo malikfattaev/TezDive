@@ -7,14 +7,14 @@ import contextlib
 from collections.abc import Callable, Iterator
 from typing import Any
 
-from tezdive.core.interfaces import (
+from vocenna.core.interfaces import (
     LatencyRecorder,
     PointerModel,
     PointerResult,
     SafetyDecision,
     SafetyGate,
 )
-from tezdive.core.types import (
+from vocenna.core.types import (
     Action,
     ActionKind,
     ActionResult,
@@ -24,8 +24,8 @@ from tezdive.core.types import (
     Risk,
     now_ms,
 )
-from tezdive.decide.settle import Settler
-from tezdive.platforms.fake import FakePlatform
+from vocenna.decide.settle import Settler
+from vocenna.platforms.fake import FakePlatform
 
 
 def fast_settler() -> Settler:

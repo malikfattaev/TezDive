@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 
-from tezdive.core.events import (
+from vocenna.core.events import (
     AnswerReady,
     EventBus,
     LiveState,
@@ -13,7 +13,7 @@ from tezdive.core.events import (
     SpeechFinal,
     VoiceActivity,
 )
-from tezdive.say.speaker import Speaker
+from vocenna.say.speaker import Speaker
 
 
 class FakeVoice:
@@ -67,10 +67,10 @@ async def test_an_answer_is_read_sentence_by_sentence_and_once():
 
 
 async def test_voice_or_text_counts_at_once(monkeypatch):
-    monkeypatch.setenv("TEZDIVE_ANSWERS", "text")
+    monkeypatch.setenv("VOCENNA_ANSWERS", "text")
     async with speaking() as (bus, voice):
         bus.publish(AnswerReady("Первое."))
-        monkeypatch.setenv("TEZDIVE_ANSWERS", "voice")
+        monkeypatch.setenv("VOCENNA_ANSWERS", "voice")
         await asyncio.sleep(0.01)
         bus.publish(SettingsChanged())
         bus.publish(AnswerReady("Второе."))

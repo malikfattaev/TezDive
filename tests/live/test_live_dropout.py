@@ -1,4 +1,4 @@
-"""TezDive must not say Listening while it is deaf: a speech source that ends is started again."""
+"""Vocenna must not say Listening while it is deaf: a speech source that ends is started again."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import contextlib
 
 from test_live_conductor import FakeAgent
 
-from tezdive.core.events import (
+from vocenna.core.events import (
     EventBus,
     LiveState,
     SpeechFinal,
@@ -15,8 +15,8 @@ from tezdive.core.events import (
     TaskStatus,
     Trouble,
 )
-from tezdive.live.conductor import Conductor
-from tezdive.live.mode import LiveMode
+from vocenna.live.conductor import Conductor
+from vocenna.live.mode import LiveMode
 
 
 class Agent(FakeAgent):

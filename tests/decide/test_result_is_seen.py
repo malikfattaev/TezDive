@@ -7,15 +7,15 @@ import asyncio
 
 import pytest
 
-from tezdive.core.events import EventBus, UserInterrupted
-from tezdive.core.protocol import ParseError, parse_line
-from tezdive.core.russian import AppNames
-from tezdive.core.types import ActionKind, AXSnapshot, Rect, UIElement, WindowInfo, now_ms
-from tezdive.decide.planners.fake import FakePlanner
-from tezdive.decide.prompt import render_diff, render_snapshot
-from tezdive.decide.runner import TaskRunner, freeze
-from tezdive.decide.settle import NoSettler, Settler
-from tezdive.platforms.fake import FakePlatform
+from vocenna.core.events import EventBus, UserInterrupted
+from vocenna.core.protocol import ParseError, parse_line
+from vocenna.core.russian import AppNames
+from vocenna.core.types import ActionKind, AXSnapshot, Rect, UIElement, WindowInfo, now_ms
+from vocenna.decide.planners.fake import FakePlanner
+from vocenna.decide.prompt import render_diff, render_snapshot
+from vocenna.decide.runner import TaskRunner, freeze
+from vocenna.decide.settle import NoSettler, Settler
+from vocenna.platforms.fake import FakePlatform
 
 
 class Asks(FakePlatform):
@@ -116,7 +116,7 @@ async def test_the_planner_is_told_which_program_a_name_sounds_like():
 
 
 def test_programs_without_a_window_are_listed_once():
-    from tezdive.core.platform import diff_snapshots
+    from vocenna.core.platform import diff_snapshots
 
     def screen(*running):
         return AXSnapshot("Dia", "Page", {"e1": UIElement("e1", "window", "Page", bounds=Rect(0, 0, 9, 9))},

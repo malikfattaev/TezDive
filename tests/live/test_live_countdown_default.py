@@ -2,30 +2,30 @@
 
 from __future__ import annotations
 
-from tezdive.agent import build_agent
-from tezdive.core.types import Action, ActionKind, AXSnapshot, Risk, Target, UIElement, now_ms
-from tezdive.live import run
-from tezdive.safety.answer import Question
-from tezdive.safety.gate import RuleSafetyGate
+from vocenna.agent import build_agent
+from vocenna.core.types import Action, ActionKind, AXSnapshot, Risk, Target, UIElement, now_ms
+from vocenna.live import run
+from vocenna.safety.answer import Question
+from vocenna.safety.gate import RuleSafetyGate
 
 
 async def test_live_mode_waits_for_the_yes_unless_told_otherwise(monkeypatch):
-    monkeypatch.setattr("tezdive.hear.models.ready", lambda: True)
-    monkeypatch.setattr("tezdive.hear.transcribe.GigaamTranscriber.warm", lambda self: None)
-    monkeypatch.setattr("tezdive.hear.vad.SileroVad.warm", lambda self: None)
+    monkeypatch.setattr("vocenna.hear.models.ready", lambda: True)
+    monkeypatch.setattr("vocenna.hear.transcribe.GigaamTranscriber.warm", lambda self: None)
+    monkeypatch.setattr("vocenna.hear.vad.SileroVad.warm", lambda self: None)
     monkeypatch.setattr(run, "app_names", lambda: ([], {}))
     for env, mode in (("", "approve"), ("countdown", "countdown")):
         if env:
-            monkeypatch.setenv("TEZDIVE_CONFIRM_MODE", env)
+            monkeypatch.setenv("VOCENNA_CONFIRM_MODE", env)
         else:
-            monkeypatch.delenv("TEZDIVE_CONFIRM_MODE", raising=False)
+            monkeypatch.delenv("VOCENNA_CONFIRM_MODE", raising=False)
         rt = await run.build_live(platform="fake", planner="fake", overlay=False)
         assert rt.agent.safety.mode == mode
         await rt.agent.close()
 
 
 def test_the_terminal_keeps_the_explicit_yes(monkeypatch):
-    monkeypatch.delenv("TEZDIVE_CONFIRM_MODE", raising=False)
+    monkeypatch.delenv("VOCENNA_CONFIRM_MODE", raising=False)
     assert build_agent(platform="fake").safety.mode == "approve"
 
 
@@ -35,10 +35,10 @@ def test_the_question_can_be_turned_off_by_kind(monkeypatch):
     def risks():
         gate = RuleSafetyGate()
         return [gate.assess(Action(ActionKind.CLICK, target=Target(element=e)), snap).risk for e in ("e1", "e2", "e3")]
-    monkeypatch.delenv("TEZDIVE_DONT_ASK", raising=False)
+    monkeypatch.delenv("VOCENNA_DONT_ASK", raising=False)
     assert risks() == [Risk.CONFIRM] * 3
     gate = RuleSafetyGate()
-    monkeypatch.setenv("TEZDIVE_DONT_ASK", "send, delete")
+    monkeypatch.setenv("VOCENNA_DONT_ASK", "send, delete")
     assert risks() == [Risk.NORMAL, Risk.NORMAL, Risk.CONFIRM]
     assert gate.assess(Action(ActionKind.CLICK, target=Target(element="e1")), snap).risk == Risk.NORMAL  # at once
 
@@ -50,9 +50,9 @@ def test_sending_without_the_question_is_every_way_of_sending(monkeypatch):
         return [gate.assess(a, chat).risk for a in (
             Action(ActionKind.TYPE, text="почини этот баг и открой пиар"), Action(ActionKind.KEY, text="enter"),
             Action(ActionKind.KEY, text="cmd+enter"), Action(ActionKind.TYPE, text="готово\n"))]
-    monkeypatch.setenv("TEZDIVE_DONT_ASK", "send")
+    monkeypatch.setenv("VOCENNA_DONT_ASK", "send")
     assert risks() == [Risk.NORMAL] * 4
-    monkeypatch.delenv("TEZDIVE_DONT_ASK")
+    monkeypatch.delenv("VOCENNA_DONT_ASK")
     assert risks() == [Risk.NORMAL] + [Risk.CONFIRM] * 3
 
 

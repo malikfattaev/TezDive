@@ -11,8 +11,8 @@ import pytest
 
 # in its own process: other tests check that nothing has imported the Mac's drawing code
 DRAW = """
-from tezdive.overlay.mac.window import Overlay
-from tezdive.overlay.mac import draw
+from vocenna.overlay.mac.window import Overlay
+from vocenna.overlay.mac import draw
 wrote = []
 real = draw.Sheet.text
 def text(self, t, *a, **k):
@@ -43,7 +43,7 @@ def test_long_addresses_and_file_lists_are_shown_whole():
 
 
 OFF = """
-from tezdive.overlay.mac.window import Overlay
+from vocenna.overlay.mac.window import Overlay
 o = Overlay(look=True)
 o.handle({"t": "strip", "on": True, "state": "listening"})
 assert o.on
@@ -56,7 +56,7 @@ print("ok")
 
 
 HOVER = """
-from tezdive.overlay.mac import window
+from vocenna.overlay.mac import window
 later = []
 window.AppHelper.callLater = lambda seconds, what, *args: later.append((seconds, what, args))
 o = window.Overlay(look=True)

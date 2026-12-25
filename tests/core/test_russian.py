@@ -2,9 +2,9 @@
 
 import pytest
 
-from tezdive.core.russian import AppNames, sound
-from tezdive.decide.runner import is_stop_phrase
-from tezdive.safety.answer import Question
+from vocenna.core.russian import AppNames, sound
+from vocenna.decide.runner import is_stop_phrase
+from vocenna.safety.answer import Question
 
 APPS = AppNames(["Telegram", "Atox", "Figma", "Google Chrome", "Dia", "Discord", "Slack", "Postman", "Notion", "Spotify",
                  "Docker", "Zoom", "Xcode", "Safari", "Notes", "Roblox", "Steam", "Obsidian", "System Settings"], {"Заметки": "Notes"})

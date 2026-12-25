@@ -2,9 +2,9 @@ import copy
 
 import pytest
 
-from tezdive.core.platform import diff_snapshots
-from tezdive.core.types import Rect
-from tezdive.platforms.macos.tree import (
+from vocenna.core.platform import diff_snapshots
+from vocenna.core.types import Rect
+from vocenna.platforms.macos.tree import (
     DictAdapter,
     ElementRegistry,
     RawNode,
@@ -158,7 +158,7 @@ def test_ids_stable_across_reads_with_fresh_trees():
     for k in a:
         assert a[k].id == b[k].id
     assert b["new"].id == "e9"  # new elements get fresh ids
-    from tezdive.core.types import AXSnapshot
+    from vocenna.core.types import AXSnapshot
     diff = diff_snapshots(AXSnapshot("Notes", "Notes", first.elements),
                           AXSnapshot("Notes", "Notes", second.elements))
     assert [e.id for e in diff.added] == ["e9"]

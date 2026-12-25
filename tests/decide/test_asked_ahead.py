@@ -6,11 +6,11 @@ import asyncio
 
 import pytest
 
-from tezdive.core.types import now_ms
-from tezdive.decide.planners.fake import FakePlanner
-from tezdive.decide.runner import TaskRunner
-from tezdive.decide.settle import NoSettler
-from tezdive.platforms.fake import FakePlatform
+from vocenna.core.types import now_ms
+from vocenna.decide.planners.fake import FakePlanner
+from vocenna.decide.runner import TaskRunner
+from vocenna.decide.settle import NoSettler
+from vocenna.platforms.fake import FakePlatform
 
 SLOW = 300  # ms until an answer begins
 

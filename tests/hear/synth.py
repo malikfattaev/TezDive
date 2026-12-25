@@ -10,7 +10,7 @@ import array
 import math
 import random
 
-from tezdive.hear.audio import SAMPLE_RATE, pcm_samples, samples_to_pcm
+from vocenna.hear.audio import SAMPLE_RATE, pcm_samples, samples_to_pcm
 
 
 def _n(ms: float, sr: int) -> int:

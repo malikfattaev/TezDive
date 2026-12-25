@@ -6,15 +6,15 @@ import asyncio
 
 import pytest
 
-from tezdive.agent import Agent
-from tezdive.core.events import EventBus, NeedsConfirmation, SpeechFinal, SpeechPartial
-from tezdive.core.interfaces import SafetyDecision
-from tezdive.core.types import Action, ActionKind, Risk, now_ms
-from tezdive.live.conductor import Conductor
-from tezdive.live.mode import LiveMode
-from tezdive.platforms.fake import FakePlatform
-from tezdive.safety.answer import Question
-from tezdive.safety.gate import RuleSafetyGate
+from vocenna.agent import Agent
+from vocenna.core.events import EventBus, NeedsConfirmation, SpeechFinal, SpeechPartial
+from vocenna.core.interfaces import SafetyDecision
+from vocenna.core.types import Action, ActionKind, Risk, now_ms
+from vocenna.live.conductor import Conductor
+from vocenna.live.mode import LiveMode
+from vocenna.platforms.fake import FakePlatform
+from vocenna.safety.answer import Question
+from vocenna.safety.gate import RuleSafetyGate
 
 YES = ["Yes.", "Yeah", "Yep!", "Yes, please.", "Okay.", "OK", "Go ahead.", "Do it.", "Haan.", "Haan, bhejo.", "Haan ji.",
        "Theek hai.", "Yes, send it.", "Okay, send it.", "Send it.", "हाँ।"]

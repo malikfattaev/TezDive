@@ -3,16 +3,16 @@ import threading
 
 import pytest
 
-from tezdive.core.events import (
+from vocenna.core.events import (
     EventBus,
     NeedsConfirmation,
     StopRequested,
     UserInterrupted,
 )
-from tezdive.core.interfaces import SafetyDecision
-from tezdive.core.protocol import parse_line
-from tezdive.core.types import Risk, now_ms
-from tezdive.safety import RuleSafetyGate
+from vocenna.core.interfaces import SafetyDecision
+from vocenna.core.protocol import parse_line
+from vocenna.core.types import Risk, now_ms
+from vocenna.safety import RuleSafetyGate
 
 ACTION = parse_line("click #e4")
 DEC = SafetyDecision(Risk.CONFIRM, "delete", "Click 'Delete note' in Notes")
@@ -185,11 +185,11 @@ async def test_zero_window_proceeds_immediately():
 
 
 async def test_opening_a_sensitive_app_only_pauses_even_in_approve_mode():
-    from tezdive.core.events import EventBus
-    from tezdive.core.interfaces import SafetyDecision
-    from tezdive.core.protocol import parse_line
-    from tezdive.core.types import Risk
-    from tezdive.safety.gate import RuleSafetyGate
+    from vocenna.core.events import EventBus
+    from vocenna.core.interfaces import SafetyDecision
+    from vocenna.core.protocol import parse_line
+    from vocenna.core.types import Risk
+    from vocenna.safety.gate import RuleSafetyGate
 
     gate = RuleSafetyGate(EventBus(), mode="approve", pause_s=0.05, approve_timeout_s=5.0)
     action = parse_line('open "System Settings"')

@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 
-from tezdive.core.events import EventBus, SpeechFinal, SpeechPartial
+from vocenna.core.events import EventBus, SpeechFinal, SpeechPartial
 
 
 async def speak_text(

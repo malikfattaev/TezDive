@@ -4,18 +4,18 @@ import itertools
 import pytest
 import synth
 
-from tezdive.core.events import EventBus, SpeechFinal, SpeechPartial, UserInterrupted, VoiceActivity
-from tezdive.core.interfaces import SpeechSource
-from tezdive.core.types import now_ms
-from tezdive.hear import (
+from vocenna.core.events import EventBus, SpeechFinal, SpeechPartial, UserInterrupted, VoiceActivity
+from vocenna.core.interfaces import SpeechSource
+from vocenna.core.types import now_ms
+from vocenna.hear import (
     ArraySource,
     FakeTranscriber,
     MicSource,
     SpeechConfig,
     StreamingSpeech,
 )
-from tezdive.hear.stream import agreed
-from tezdive.metrics import LatencyLog
+from vocenna.hear.stream import agreed
+from vocenna.metrics import LatencyLog
 
 S = synth.silence
 TEXT = "open slack and send hello to the team"  # 8 words

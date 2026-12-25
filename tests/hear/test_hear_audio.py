@@ -10,8 +10,8 @@ import wave
 import pytest
 import synth
 
-from tezdive.core.types import now_ms
-from tezdive.hear import (
+from vocenna.core.types import now_ms
+from vocenna.hear import (
     ArraySource,
     AudioFrame,
     MicSource,
@@ -21,7 +21,7 @@ from tezdive.hear import (
     to_pcm16,
     write_wav,
 )
-from tezdive.hear.audio import pcm_samples, split_frames
+from vocenna.hear.audio import pcm_samples, split_frames
 
 
 def test_frame_properties():
@@ -124,7 +124,7 @@ def test_wav_conversion_resample_and_downmix(tmp_path):
     pcm = read_wav(p)
     assert len(pcm) // 2 == pytest.approx(8000, abs=2)
     assert rms_dbfs(pcm) == pytest.approx(20 * math.log10(0.5 / math.sqrt(2)), abs=0.3)
-    from tezdive.hear.transcribe import dominant_tone_hz
+    from vocenna.hear.transcribe import dominant_tone_hz
 
     assert dominant_tone_hz(pcm)[0] == pytest.approx(440, rel=0.05)
 
@@ -172,16 +172,16 @@ async def test_mic_source_drops_oldest_when_consumer_lags(fake_sounddevice):
 
 
 def test_import_without_numpy_and_full_pipeline():
-    """tezdive.hear imports and the default pipeline runs with numpy unavailable."""
+    """vocenna.hear imports and the default pipeline runs with numpy unavailable."""
     code = textwrap.dedent(
         """
         import sys
         sys.modules["numpy"] = None  # any `import numpy` now raises ImportError
         import asyncio
         import synth
-        import tezdive.hear
-        from tezdive.core.events import EventBus, SpeechFinal
-        from tezdive.hear import ArraySource, FakeTranscriber, StreamingSpeech
+        import vocenna.hear
+        from vocenna.core.events import EventBus, SpeechFinal
+        from vocenna.hear import ArraySource, FakeTranscriber, StreamingSpeech
 
         async def main():
             bus = EventBus()

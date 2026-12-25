@@ -1,12 +1,12 @@
 import pytest
 import synth
 
-from tezdive.hear import (
+from vocenna.hear import (
     FakeTranscriber,
     GigaamTranscriber,
     clean_text,
 )
-from tezdive.hear.transcribe import dominant_tone_hz, join_text
+from vocenna.hear.transcribe import dominant_tone_hz, join_text
 
 
 @pytest.mark.parametrize(

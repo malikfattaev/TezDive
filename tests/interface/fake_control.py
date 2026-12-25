@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 
-from tezdive.core.interfaces import AgentControl, TaskOutcome
-from tezdive.core.types import now_ms
+from vocenna.core.interfaces import AgentControl, TaskOutcome
+from vocenna.core.types import now_ms
 
 
 class FakeControl(AgentControl):

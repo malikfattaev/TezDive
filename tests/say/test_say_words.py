@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from tezdive.say.words import sentences, spoken
+from vocenna.say.words import sentences, spoken
 
 
 @pytest.mark.parametrize(("text", "read"), [

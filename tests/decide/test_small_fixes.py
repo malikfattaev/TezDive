@@ -7,13 +7,13 @@ import json
 
 import pytest
 
-from tezdive.core.events import EventBus
-from tezdive.core.protocol import ParseError, format_action, parse_line
-from tezdive.core.types import ActionKind, Rect
-from tezdive.decide.planners.fake import FakePlanner
-from tezdive.decide.runner import TaskRunner
-from tezdive.decide.settle import NoSettler
-from tezdive.platforms.fake import FakePlatform
+from vocenna.core.events import EventBus
+from vocenna.core.protocol import ParseError, format_action, parse_line
+from vocenna.core.types import ActionKind, Rect
+from vocenna.decide.planners.fake import FakePlanner
+from vocenna.decide.runner import TaskRunner
+from vocenna.decide.settle import NoSettler
+from vocenna.platforms.fake import FakePlatform
 
 
 @pytest.mark.parametrize("line, kind, text, back", [

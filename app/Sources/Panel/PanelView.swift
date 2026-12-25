@@ -79,8 +79,8 @@ struct PanelView: View {
                 }
             }
             if let waiting = Permission.allCases.first(where: { $0.wasAsked && !model.granted.contains($0) }) {
-                note(waiting == .microphone ? "Turn on TezDive in Settings: \(waiting.settingsName)"
-                                           : "Drag TezDive into the \(waiting.settingsName) list")
+                note(waiting == .microphone ? "Turn on Vocenna in Settings: \(waiting.settingsName)"
+                                           : "Drag Vocenna into the \(waiting.settingsName) list")
             }
         }
         .padding(.vertical, Style.inset).padding(.horizontal, 13)
@@ -108,7 +108,7 @@ struct PanelView: View {
 
     @ViewBuilder private var nameRows: some View {
         Row(title: "Name") {
-            TextField("TezDive", text: $model.name)
+            TextField("Vocenna", text: $model.name)
                 .field().focused($isNaming).onSubmit { isNaming = false }
                 .accessibilityLabel("Name").help("Write it the way you say it")
         }

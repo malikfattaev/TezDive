@@ -1,6 +1,6 @@
 import Foundation
 
-/// How TezDive answers: aloud, or in text over the flower.
+/// How Vocenna answers: aloud, or in text over the flower.
 enum Answers: String, CaseIterable {
     case voice, text
 

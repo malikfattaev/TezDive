@@ -2,7 +2,7 @@
 
 import pytest
 
-from tezdive.platforms.macos import sound
+from vocenna.platforms.macos import sound
 
 
 @pytest.mark.parametrize("direction, amount, line", [

@@ -1,8 +1,8 @@
 import pytest
 
-from tezdive.core.protocol import parse_line
-from tezdive.core.types import AXSnapshot, Rect, UIElement
-from tezdive.safety import RuleSafetyGate
+from vocenna.core.protocol import parse_line
+from vocenna.core.types import AXSnapshot, Rect, UIElement
+from vocenna.safety import RuleSafetyGate
 
 
 def _snap():

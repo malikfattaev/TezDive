@@ -118,8 +118,8 @@ import AppKit
         model.isStarting = state == "starting"
         model.status = trouble != nil || step != "" && state != "listening" || ["starting", "confirm"].contains(state) ? status : ""
         show(glyph)
-        item.button?.toolTip = "TezDive: \(status)"
-        item.button?.setAccessibilityLabel("TezDive: \(status)")
+        item.button?.toolTip = "Vocenna: \(status)"
+        item.button?.setAccessibilityLabel("Vocenna: \(status)")
     }
 
     // MARK: the core

@@ -1,8 +1,8 @@
 import pytest
 
-from tezdive.core.keys import NAMED_KEYS, KeyCombo, parse_combo
-from tezdive.platforms.macos import constants as C
-from tezdive.platforms.macos.keymap import (
+from vocenna.core.keys import NAMED_KEYS, KeyCombo, parse_combo
+from vocenna.platforms.macos import constants as C
+from vocenna.platforms.macos.keymap import (
     CHAR_KEYCODES,
     NAMED_KEYCODES,
     combo_to_keystroke,
@@ -10,7 +10,7 @@ from tezdive.platforms.macos.keymap import (
     keycode_name,
     modifier_sequence,
 )
-from tezdive.platforms.macos.roles import (
+from vocenna.platforms.macos.roles import (
     normalize_actions,
     normalize_role,
     should_fetch_actions,

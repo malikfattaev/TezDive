@@ -1,7 +1,7 @@
-from tezdive.core.protocol import parse_line
-from tezdive.core.types import AXSnapshot
-from tezdive.platforms.fake import FakePlatform
-from tezdive.safety.guard import GuardedPlatform, refusal
+from vocenna.core.protocol import parse_line
+from vocenna.core.types import AXSnapshot
+from vocenna.platforms.fake import FakePlatform
+from vocenna.safety.guard import GuardedPlatform, refusal
 
 
 def snap(app, window=""):

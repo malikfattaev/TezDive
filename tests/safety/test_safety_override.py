@@ -1,12 +1,12 @@
 import asyncio
 
-from tezdive.core.events import EventBus, StopRequested, UserInterrupted
-from tezdive.core.interfaces import SafetyDecision
-from tezdive.core.platform import UserInputEvent
-from tezdive.core.protocol import parse_line
-from tezdive.core.types import Risk
-from tezdive.platforms.fake import FakePlatform
-from tezdive.safety import HumanOverride, RuleSafetyGate
+from vocenna.core.events import EventBus, StopRequested, UserInterrupted
+from vocenna.core.interfaces import SafetyDecision
+from vocenna.core.platform import UserInputEvent
+from vocenna.core.protocol import parse_line
+from vocenna.core.types import Risk
+from vocenna.platforms.fake import FakePlatform
+from vocenna.safety import HumanOverride, RuleSafetyGate
 
 
 def drain(q: asyncio.Queue) -> list:
@@ -126,10 +126,10 @@ def test_counters():
 
 def test_small_pointer_drift_is_not_a_takeover_but_a_real_move_is():
     # First real-voice run: every spoken task was cancelled at once by a hand on the trackpad.
-    from tezdive.core.events import EventBus, UserInterrupted
-    from tezdive.core.platform import UserInputEvent
-    from tezdive.platforms.fake import FakePlatform
-    from tezdive.safety.override import HumanOverride
+    from vocenna.core.events import EventBus, UserInterrupted
+    from vocenna.core.platform import UserInputEvent
+    from vocenna.platforms.fake import FakePlatform
+    from vocenna.safety.override import HumanOverride
 
     bus = EventBus()
     q = bus.subscribe(UserInterrupted)
@@ -148,10 +148,10 @@ def test_small_pointer_drift_is_not_a_takeover_but_a_real_move_is():
 
 
 def test_slow_drift_over_a_long_time_never_adds_up():
-    from tezdive.core.events import EventBus, UserInterrupted
-    from tezdive.core.platform import UserInputEvent
-    from tezdive.platforms.fake import FakePlatform
-    from tezdive.safety.override import HumanOverride
+    from vocenna.core.events import EventBus, UserInterrupted
+    from vocenna.core.platform import UserInputEvent
+    from vocenna.platforms.fake import FakePlatform
+    from vocenna.safety.override import HumanOverride
 
     bus = EventBus()
     q = bus.subscribe(UserInterrupted)
@@ -180,7 +180,7 @@ def test_while_talking_scrolls_and_drift_do_not_take_over_but_clicks_and_keys_do
     assert [e.detail for e in drain(q)] == ["scroll"]
 
 
-def test_moving_tezdives_flower_is_not_taking_over():
+def test_moving_vocennas_flower_is_not_taking_over():
     bus = EventBus()
     q = bus.subscribe(UserInterrupted)
     ov = HumanOverride(FakePlatform(), bus, ours=lambda x, y: x < 50)

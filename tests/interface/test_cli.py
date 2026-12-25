@@ -1,4 +1,4 @@
-"""The `tezdive` CLI and its configuration, with a fake `tezdive.agent` module."""
+"""The `vocenna` CLI and its configuration, with a fake `vocenna.agent` module."""
 
 from __future__ import annotations
 
@@ -8,31 +8,31 @@ import types
 import pytest
 from fake_control import FakeControl
 
-from tezdive.interface import cli
-from tezdive.interface.config import ENV_KEYS, ConfigError, config_path, load_config
-from tezdive.platforms.fake import FakePlatform
+from vocenna.interface import cli
+from vocenna.interface.config import ENV_KEYS, ConfigError, config_path, load_config
+from vocenna.platforms.fake import FakePlatform
 
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch, tmp_path):
-    for var in [*ENV_KEYS.values(), "TEZDIVE_CONFIG", "ANTHROPIC_API_KEY"]:
+    for var in [*ENV_KEYS.values(), "VOCENNA_CONFIG", "ANTHROPIC_API_KEY"]:
         monkeypatch.delenv(var, raising=False)
-    monkeypatch.setenv("TEZDIVE_CONFIG", str(tmp_path / "config.toml"))
+    monkeypatch.setenv("VOCENNA_CONFIG", str(tmp_path / "config.toml"))
     return tmp_path
 
 
 @pytest.fixture
 def agent(monkeypatch):
-    """Install a fake tezdive.agent whose build_agent returns a FakeControl."""
+    """Install a fake vocenna.agent whose build_agent returns a FakeControl."""
     state = types.SimpleNamespace(kwargs=None, control=FakeControl())
 
     def build_agent(platform="auto", planner=None, latency_log=None):
         state.kwargs = {"platform": platform, "planner": planner, "latency_log": latency_log}
         return state.control
 
-    mod = types.ModuleType("tezdive.agent")
+    mod = types.ModuleType("vocenna.agent")
     mod.build_agent = build_agent
-    monkeypatch.setitem(sys.modules, "tezdive.agent", mod)
+    monkeypatch.setitem(sys.modules, "vocenna.agent", mod)
     return state
 
 
@@ -40,7 +40,7 @@ def agent(monkeypatch):
 
 
 def test_run_done(agent, capsys, monkeypatch):
-    monkeypatch.setenv("TEZDIVE_PLATFORM", "fake")
+    monkeypatch.setenv("VOCENNA_PLATFORM", "fake")
     code = cli.main(["run", "open Notes", "--planner", "anthropic:claude-x"])
     assert code == 0
     assert "did: open Notes" in capsys.readouterr().out
@@ -93,13 +93,13 @@ async def test_run_task_reports_progress_until_done():
 
 
 def test_build_agent_permission_error(monkeypatch, capsys):
-    mod = types.ModuleType("tezdive.agent")
+    mod = types.ModuleType("vocenna.agent")
 
     def build_agent(**kw):
         raise PermissionError("Accessibility")
 
     mod.build_agent = build_agent
-    monkeypatch.setitem(sys.modules, "tezdive.agent", mod)
+    monkeypatch.setitem(sys.modules, "vocenna.agent", mod)
     assert cli.main(["observe"]) == cli.EXIT_FAILED
     assert "missing permission: Accessibility" in capsys.readouterr().err
 
@@ -134,7 +134,7 @@ def test_doctor_platform_permission_failure(monkeypatch):
         async def start(self):
             raise PermissionError("Screen Recording is off for Terminal")
 
-    monkeypatch.setattr("tezdive.agent.build_platform", lambda name: NoPerm())
+    monkeypatch.setattr("vocenna.agent.build_platform", lambda name: NoPerm())
     import asyncio
 
     check = asyncio.run(cli.check_platform("macos"))
@@ -159,10 +159,10 @@ def test_microphone_missing_extra(monkeypatch):
 def test_latency_delegates(monkeypatch, tmp_path):
     log = tmp_path / "l.jsonl"
     log.write_text("{}\n")
-    mod = types.ModuleType("tezdive.metrics.report")
+    mod = types.ModuleType("vocenna.metrics.report")
     seen = []
     mod.main = lambda argv: seen.append(argv) or 0
-    monkeypatch.setitem(sys.modules, "tezdive.metrics.report", mod)
+    monkeypatch.setitem(sys.modules, "vocenna.metrics.report", mod)
     assert cli.main(["latency", str(log)]) == 0
     assert seen == [[str(log)]]
 
@@ -173,24 +173,24 @@ def test_latency_delegates(monkeypatch, tmp_path):
 def test_config_precedence_and_export(clean_env, monkeypatch):
     path = clean_env / "config.toml"
     path.write_text('planner = "file:p"\nlatency_log = "/tmp/l.jsonl"\nbogus = 1\n')
-    env = {"TEZDIVE_CONFIG": str(path), "TEZDIVE_PLANNER": "env:p"}
+    env = {"VOCENNA_CONFIG": str(path), "VOCENNA_PLANNER": "env:p"}
     cfg = load_config(env)
     assert cfg.planner == "env:p" and cfg.sources["planner"] == "env"
     assert cfg.latency_log == "/tmp/l.jsonl" and cfg.sources["latency_log"] == "file"
     assert cfg.platform == "auto" and cfg.path == path
     cfg.apply_to_env(env)
-    assert env["TEZDIVE_PLANNER"] == "env:p"  # not overridden
-    assert env["TEZDIVE_LATENCY_LOG"] == "/tmp/l.jsonl"
+    assert env["VOCENNA_PLANNER"] == "env:p"  # not overridden
+    assert env["VOCENNA_LATENCY_LOG"] == "/tmp/l.jsonl"
 
 
 def test_config_errors_and_paths(clean_env):
     (clean_env / "config.toml").write_text('platform = "windows"\n')
     with pytest.raises(ConfigError):
-        load_config({"TEZDIVE_CONFIG": str(clean_env / "config.toml")})
+        load_config({"VOCENNA_CONFIG": str(clean_env / "config.toml")})
     (clean_env / "config.toml").write_text("not = [toml")
     with pytest.raises(ConfigError):
-        load_config({"TEZDIVE_CONFIG": str(clean_env / "config.toml")})
-    assert str(config_path({"XDG_CONFIG_HOME": "/x"})) == "/x/tezdive/config.toml"
+        load_config({"VOCENNA_CONFIG": str(clean_env / "config.toml")})
+    assert str(config_path({"XDG_CONFIG_HOME": "/x"})) == "/x/vocenna/config.toml"
 
 
 def test_bad_config_file_exits_cleanly(clean_env, capsys):

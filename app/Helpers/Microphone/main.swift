@@ -1,17 +1,17 @@
-// tezdive-mic: the microphone as raw 16 kHz mono 16-bit PCM on stdout.
+// vocenna-mic: the microphone as raw 16 kHz mono 16-bit PCM on stdout.
 //
 // While another program plays sound, macOS voice processing is on. It is what calls apps use: it
 // subtracts what this Mac plays through its speakers (music, a video) from what the microphone
-// hears, so TezDive does not take a song for the user's commands. It runs a neural network all the
+// hears, so Vocenna does not take a song for the user's commands. It runs a neural network all the
 // time it is on (a fifth of a processor core), so in silence, and with headphones, whose sound the
 // microphone does not hear, the plain microphone is used instead.
-// A line on stdin says that TezDive is about to speak itself: then it is turned on at once.
+// A line on stdin says that Vocenna is about to speak itself: then it is turned on at once.
 // `--raw` never turns it on, `--voice` always has it on (for comparison).
 import AudioToolbox
 import AVFoundation
 
 func say(_ text: String) {
-    FileHandle.standardError.write("tezdive-mic: \(text)\n".data(using: .utf8)!)
+    FileHandle.standardError.write("vocenna-mic: \(text)\n".data(using: .utf8)!)
 }
 
 /// Whether the microphone can hear a program other than this one play sound.
@@ -177,7 +177,7 @@ signal(SIGPIPE, SIG_DFL)  // the reader went away: just exit
 let always: Bool? = CommandLine.arguments.contains("--raw") ? false : CommandLine.arguments.contains("--voice") ? true : nil
 let microphone = Listener()
 var changedAt: Date?  // since when the other kind of microphone has been wanted
-var speaksUntil = Date.distantPast  // TezDive has said that it begins to speak before this
+var speaksUntil = Date.distantPast  // Vocenna has said that it begins to speak before this
 var failures = 0
 
 /// Turns echo cancelling on when something plays for a second (the change itself loses half a second

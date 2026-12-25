@@ -1,8 +1,8 @@
-"""What TezDive remembers and how it learns. No model and no Mac needed."""
+"""What Vocenna remembers and how it learns. No model and no Mac needed."""
 
-from tezdive.brain import Memory
-from tezdive.brain.reflect import parse, reflect
-from tezdive.decide.planners.fake import FakePlanner
+from vocenna.brain import Memory
+from vocenna.brain.reflect import parse, reflect
+from vocenna.decide.planners.fake import FakePlanner
 
 
 def test_memory_keeps_updates_finds_and_forgets(tmp_path):

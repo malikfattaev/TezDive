@@ -2,13 +2,13 @@
 
 import asyncio
 
-from tezdive.agent import Agent, build_agent
-from tezdive.core.events import AgentSaid, EventBus, SpeechFinal, StopRequested
-from tezdive.core.types import ActionKind
-from tezdive.decide.planners.fake import FakePlanner
-from tezdive.metrics.log import LatencyLog
-from tezdive.platforms.fake import FakePlatform
-from tezdive.safety.gate import RuleSafetyGate
+from vocenna.agent import Agent, build_agent
+from vocenna.core.events import AgentSaid, EventBus, SpeechFinal, StopRequested
+from vocenna.core.types import ActionKind
+from vocenna.decide.planners.fake import FakePlanner
+from vocenna.metrics.log import LatencyLog
+from vocenna.platforms.fake import FakePlatform
+from vocenna.safety.gate import RuleSafetyGate
 
 
 def make(responses, **kw):
@@ -161,5 +161,5 @@ async def test_a_risky_click_does_not_run_after_anything_else():
 
 
 def test_asking_first_is_the_default_everywhere(monkeypatch):
-    monkeypatch.delenv("TEZDIVE_CONFIRM_MODE", raising=False)
+    monkeypatch.delenv("VOCENNA_CONFIRM_MODE", raising=False)
     assert build_agent(platform="fake").safety.mode == "approve"

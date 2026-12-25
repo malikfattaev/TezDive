@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the user calls TezDive; empty for its own name.
+/// What the user calls Vocenna; empty for its own name.
 enum Name {
     private static let key = "assistantName"
 

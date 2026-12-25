@@ -1,6 +1,6 @@
 #!/bin/bash
-# Make the Python that ships inside TezDive.app: uv's standalone CPython, the locked packages in
-# requirements.lock and TezDive itself, trimmed and compiled. Called by `build.sh --release`.
+# Make the Python that ships inside Vocenna.app: uv's standalone CPython, the locked packages in
+# requirements.lock and Vocenna itself, trimmed and compiled. Called by `build.sh --release`.
 #
 #   app/Scripts/bundle-python.sh <folder to create>
 #
@@ -39,7 +39,7 @@ rm -f "$OUT"/lib/libpython3.12.dylib  # bin/python3.12 has it built in
 find "$OUT/bin" ! -type d ! -name python3 ! -name python3.12 -delete  # scripts that name this folder
 rm -rf "$LIB"/{ensurepip,idlelib,lib2to3,pydoc_data,tkinter,turtledemo,turtle.py,test} "$LIB"/config-3.12-darwin
 rm -f "$LIB"/lib-dynload/_tkinter*.so
-sed -i '' -e "s|$SOURCE|/TezDive.app/python|g" "$LIB"/_sysconfigdata*.py
+sed -i '' -e "s|$SOURCE|/Vocenna.app/python|g" "$LIB"/_sysconfigdata*.py
 rm -rf "$SITE"/numpy/{f2py,_core/include,_core/lib}
 find "$SITE" -type d \( -name tests -o -name __pycache__ \) -prune -exec rm -rf {} +
 find "$SITE" \( -name '*.pyi' -o -name '*.a' -o -name '*.h' -o -name '*.c' \) -type f -delete
@@ -53,7 +53,7 @@ done
 # Bytecode that never looks at file times, so it stays valid after copying and is never rewritten.
 find "$LIB" -name __pycache__ -type d -prune -exec rm -rf {} +
 "$OUT/bin/python3.12" -I -B -m compileall -q -j 0 --invalidation-mode unchecked-hash \
-  -s "$OUT" -p /TezDive.app/python "$LIB"
+  -s "$OUT" -p /Vocenna.app/python "$LIB"
 
 LEAKS="$(grep -rlF -e "$PROJECT" -e "$HOME/" "$OUT" || true)"
 [ -z "$LEAKS" ] || { echo "$LEAKS"; echo "these files name a folder of this Mac: not fit to ship"; exit 1; }

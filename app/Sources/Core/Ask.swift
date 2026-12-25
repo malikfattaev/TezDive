@@ -1,6 +1,6 @@
 import Foundation
 
-/// What TezDive asks about before doing it. To begin with it sends by itself, and asks about what
+/// What Vocenna asks about before doing it. To begin with it sends by itself, and asks about what
 /// can't be taken back; the user changes that.
 enum Ask: String, CaseIterable {
     case send, delete, pay

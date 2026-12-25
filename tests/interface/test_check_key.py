@@ -1,4 +1,4 @@
-"""`tezdive check-key`: what the setup window is told about a pasted key. No network here; the
+"""`vocenna check-key`: what the setup window is told about a pasted key. No network here; the
 provider answers are the real ones (bodies shortened), recorded in December 2026."""
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import logging
 import httpx
 import pytest
 
-from tezdive.interface import check_key, cli
+from vocenna.interface import check_key, cli
 
 KEY = "sk-test-do-not-print-1234"
 
@@ -66,7 +66,7 @@ async def test_not_a_key_is_never_sent(key):
 
 
 def test_command_reads_stdin_and_prints_one_json_line(monkeypatch, capsys, tmp_path):
-    monkeypatch.setenv("TEZDIVE_CONFIG", str(tmp_path / "none.toml"))
+    monkeypatch.setenv("VOCENNA_CONFIG", str(tmp_path / "none.toml"))
     got = []
 
     async def fake(key):

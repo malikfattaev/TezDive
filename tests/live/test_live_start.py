@@ -13,14 +13,14 @@ import pytest
 PROGRAM = """
 import asyncio, os, sys
 from types import SimpleNamespace
-from tezdive.core.events import EventBus
-from tezdive.live import run
-from tezdive.say.voice import Voice
+from vocenna.core.events import EventBus
+from vocenna.live import run
+from vocenna.say.voice import Voice
 
 class Mode:
     silence_s = 6.0
     async def run(self, *, start_on):
-        assert os.environ["TEZDIVE_TRACE_HIDE_TYPED"] == "1"  # the app's own trace
+        assert os.environ["VOCENNA_TRACE_HIDE_TYPED"] == "1"  # the app's own trace
         await asyncio.sleep(0.1)  # (the thread that reads stdin is waiting by now)
         if sys.argv[1] == "fails":
             raise OSError("no event tap\\nfor you")
@@ -35,7 +35,7 @@ async def close():
 
 run.build_live = build
 Voice.load = lambda self: print("voice loaded", file=sys.stderr, flush=True)
-os.environ.pop("TEZDIVE_TRACE", None)
+os.environ.pop("VOCENNA_TRACE", None)
 print("ready", file=sys.stderr, flush=True)
 sys.exit(asyncio.run(run.run_live(start_on=False, control=True)))
 """
@@ -44,7 +44,7 @@ sys.exit(asyncio.run(run.run_live(start_on=False, control=True)))
 @pytest.mark.parametrize(("what", "code", "answers"), [("fails", 1, "voice"), ("works", 0, "voice"), ("works", 0, "text")])
 def test_a_failed_start_is_said_and_ends_the_program(tmp_path, what, code, answers):
     p = subprocess.Popen([sys.executable, "-c", PROGRAM, what], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                         stderr=subprocess.PIPE, text=True, env={**os.environ, "HOME": str(tmp_path), "TEZDIVE_ANSWERS": answers})
+                         stderr=subprocess.PIPE, text=True, env={**os.environ, "HOME": str(tmp_path), "VOCENNA_ANSWERS": answers})
     try:
         while p.stderr.readline() != "ready\n":
             assert p.poll() is None
@@ -61,5 +61,5 @@ def test_a_failed_start_is_said_and_ends_the_program(tmp_path, what, code, answe
     assert ("voice loaded" in errors) == (answers == "voice")  # text needs no voice
     assert "Traceback" not in errors and "Fatal" not in errors
     stopped = [m["text"] for m in sent if m.get("state") == "stopped"]
-    assert stopped == (["TezDive could not go on: no event tap for you"] if what == "fails" else [])
+    assert stopped == (["Vocenna could not go on: no event tap for you"] if what == "fails" else [])
     assert len([x for x in errors.splitlines() if "no event tap for you" in x]) == len(stopped)

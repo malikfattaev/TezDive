@@ -5,12 +5,12 @@ from __future__ import annotations
 
 import asyncio
 
-from tezdive.core.types import ActionKind, Frame, Point, Rect, UIElement, now_ms
-from tezdive.decide.planners.fake import FakePlanner
-from tezdive.decide.prompt import element_score, render_snapshot
-from tezdive.decide.runner import TaskRunner
-from tezdive.decide.settle import NoSettler
-from tezdive.platforms.fake import FakePlatform
+from vocenna.core.types import ActionKind, Frame, Point, Rect, UIElement, now_ms
+from vocenna.decide.planners.fake import FakePlanner
+from vocenna.decide.prompt import element_score, render_snapshot
+from vocenna.decide.runner import TaskRunner
+from vocenna.decide.settle import NoSettler
+from vocenna.platforms.fake import FakePlatform
 
 BOX = Rect(736, 774, 754, 174)
 

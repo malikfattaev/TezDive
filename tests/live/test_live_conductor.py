@@ -4,9 +4,9 @@ import asyncio
 
 import pytest
 
-from tezdive.core.events import AgentSaid, EventBus, NeedsConfirmation
-from tezdive.core.types import Action, ActionKind
-from tezdive.live.conductor import Conductor
+from vocenna.core.events import AgentSaid, EventBus, NeedsConfirmation
+from vocenna.core.types import Action, ActionKind
+from vocenna.live.conductor import Conductor
 
 
 class FakeAgent:
@@ -70,7 +70,7 @@ async def test_whatever_is_said_goes_to_the_planner_as_it_was_said(said):
     assert await c.hear(said) == "added" and agent.calls == [("add", said)]
 
 
-@pytest.mark.parametrize("words", ["Stop!", "TezDive, стоп"])
+@pytest.mark.parametrize("words", ["Stop!", "Vocenna, стоп"])
 async def test_stop_needs_no_model(words):
     c, agent, _gate, said = make(running="write a poem")
     assert await c.hear(words) == "stop"
@@ -90,9 +90,9 @@ async def test_yes_and_no_answer_a_pending_confirmation():
 async def test_live_mode_refuses_to_listen_to_a_silent_microphone():
     # Found with a real Mac: the host app was not allowed to record, macOS returned zeros and
     # live mode claimed to be listening.
-    from tezdive.core.events import LiveState
-    from tezdive.live.mode import LiveMode
-    from tezdive.live.run import is_digital_silence
+    from vocenna.core.events import LiveState
+    from vocenna.live.mode import LiveMode
+    from vocenna.live.run import is_digital_silence
 
     assert is_digital_silence(b"\x00" * 64) and not is_digital_silence(b"\x00\x01" * 32)
 

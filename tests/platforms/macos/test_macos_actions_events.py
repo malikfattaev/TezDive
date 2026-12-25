@@ -1,8 +1,8 @@
 import pytest
 
-from tezdive.core.types import AXSnapshot, Point, Rect, Target, UIElement
-from tezdive.platforms.macos import constants as C
-from tezdive.platforms.macos.actions import (
+from vocenna.core.types import AXSnapshot, Point, Rect, Target, UIElement
+from vocenna.platforms.macos import constants as C
+from vocenna.platforms.macos.actions import (
     OpenTarget,
     TargetError,
     app_name_matches,
@@ -20,13 +20,13 @@ from tezdive.platforms.macos.actions import (
     scroll_steps,
     utf16_len,
 )
-from tezdive.platforms.macos.eventfilter import (
+from vocenna.platforms.macos.eventfilter import (
     InputEventMapper,
     MoveThrottle,
     OwnEventFilter,
     event_kind,
 )
-from tezdive.platforms.macos.tap import TAP_EVENT_TYPES, event_mask
+from vocenna.platforms.macos.tap import TAP_EVENT_TYPES, event_mask
 
 
 def snap():
@@ -198,12 +198,12 @@ def test_event_kind():
 
 
 def test_marker_value():
-    assert C.TEZDIVE_EVENT_MARKER == int.from_bytes(b"TAND", "big")
+    assert C.VOCENNA_EVENT_MARKER == int.from_bytes(b"TAND", "big")
 
 
 def test_own_event_filter_marker_and_grace():
     f = OwnEventFilter(grace_ms=50, radius=2)
-    assert f.is_own(C.TEZDIVE_EVENT_MARKER, "key", None, 0)
+    assert f.is_own(C.VOCENNA_EVENT_MARKER, "key", None, 0)
     assert not f.is_own(0, "key", None, 0)
     assert not f.is_own(0, "mouse", (10, 10), 0)  # nothing posted yet
     f.note_posted((100, 100), 1000)
@@ -227,7 +227,7 @@ def test_mapper():
     m = InputEventMapper(OwnEventFilter(), MoveThrottle(50))
     ev = m.map(C.kCGEventKeyDown, user_data=0, keycode=0x35, at_ms=1.0)
     assert ev is not None and ev.kind == "key" and ev.key == "escape" and ev.at_ms == 1.0
-    assert m.map(C.kCGEventKeyDown, user_data=C.TEZDIVE_EVENT_MARKER, keycode=0x35, at_ms=2) is None
+    assert m.map(C.kCGEventKeyDown, user_data=C.VOCENNA_EVENT_MARKER, keycode=0x35, at_ms=2) is None
     assert m.map(C.kCGEventKeyUp, user_data=0, keycode=0x35, at_ms=3) is None
     click = m.map(C.kCGEventLeftMouseDown, user_data=0, point=(5, 5), at_ms=4)
     assert click is not None and click.kind == "mouse" and click.key == ""

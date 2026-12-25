@@ -1,10 +1,10 @@
-"""Play in the flower on the screen turns listening on, pause turns it off, and TezDive goes on running."""
+"""Play in the flower on the screen turns listening on, pause turns it off, and Vocenna goes on running."""
 
 import asyncio
 
-from tezdive.core.events import EventBus, LiveState, StripClicked
-from tezdive.live.mode import LiveMode
-from tezdive.live.run import _flower_button
+from vocenna.core.events import EventBus, LiveState, StripClicked
+from vocenna.live.mode import LiveMode
+from vocenna.live.run import _flower_button
 
 
 class Agent:

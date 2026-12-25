@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from tezdive.core.events import (
+from vocenna.core.events import (
     ActionFinished,
     ActionStarted,
     AgentSaid,
@@ -22,9 +22,9 @@ from tezdive.core.events import (
     VoiceActivity,
     VoiceLevel,
 )
-from tezdive.core.types import Action, ActionKind, ActionResult, Point, Rect
-from tezdive.overlay.bridge import OverlayBridge, OverlayProcess, describe
-from tezdive.overlay.wording import choices_in, trouble_for
+from vocenna.core.types import Action, ActionKind, ActionResult, Point, Rect
+from vocenna.overlay.bridge import OverlayBridge, OverlayProcess, describe
+from vocenna.overlay.wording import choices_in, trouble_for
 
 
 class Sink:
@@ -238,7 +238,7 @@ def test_you_took_over_stays_until_they_carry_on_and_the_pointer_goes_hollow():
     bridge.handle(SpeechPartial("hmm", 5))
     bridge.handle(SpeechFinal("hmm", 5))
     bridge.clock.pass_(1.0)
-    assert sink.strip["state"] == "took_over"  # that was not for TezDive
+    assert sink.strip["state"] == "took_over"  # that was not for Vocenna
     bridge.handle(TaskStatus("t2", "running", "continue"))
     assert sink.strip["state"] != "took_over"
     assert [m for m in sink.sent if m["t"] == "pose"][-1]["pose"] == "normal"
@@ -263,7 +263,7 @@ def test_listening_stopped_and_off():
     assert sink.strip["text"] == "Stopped. Nothing else will happen." and sink.strip["hold"] == 2
     bridge.handle(LiveState("off"))
     assert sink.strip["state"] == "off" and sink.strip["hold"] == 1.6
-    assert {"t": "draw_clear"} in sink.sent  # nothing stays on screen when TezDive is off
+    assert {"t": "draw_clear"} in sink.sent  # nothing stays on screen when Vocenna is off
     bridge.handle(LiveState("listening"))
     assert sink.strip["state"] == "listening"  # the greeting is only for the first time
 
@@ -400,7 +400,7 @@ async def test_clicks_come_back_and_the_buttons_can_be_taken_away_first():
 async def test_a_canvas_signal_from_the_helper_reaches_the_bus():
     import sys
 
-    from tezdive.core.events import CanvasSignal
+    from vocenna.core.events import CanvasSignal
 
     helper = ("import json\nprint(json.dumps({'t':'signal','name':'countdown_end','data':'{\"round\":2}',"
               "'state':'{\"mine\":\"rock\"}','widget':'rps'}), flush=True)\nimport sys\nsys.stdin.read()\n")
@@ -454,7 +454,7 @@ def test_the_end_of_a_countdown_is_said_for_a_moment(phase, stays):
     assert sink.strip["state"] != "countdown"
 
 
-def test_a_countdown_goes_when_its_task_ends_and_when_tezdive_is_off():
+def test_a_countdown_goes_when_its_task_ends_and_when_vocenna_is_off():
     bridge, sink = make()
     bridge.handle(Countdown("t1", "counting", 9.0, 10.0, "Delete 6 files"))
     bridge.handle(TaskStatus("t1", "failed", "the window closed"))
@@ -484,8 +484,8 @@ async def test_the_flowers_button_and_the_countdown_buttons_come_back_as_clicks(
 
 
 def test_looking_at_the_screen_shows_nothing_but_saving_one_is_said():
-    from tezdive.core.types import Action, ActionKind
-    from tezdive.overlay.wording import describe
+    from vocenna.core.types import Action, ActionKind
+    from vocenna.overlay.wording import describe
     assert describe(Action(ActionKind.SCREENSHOT, text="")) == ""
     assert describe(Action(ActionKind.SCREENSHOT, text="desktop")) == "Saving a screenshot"
 

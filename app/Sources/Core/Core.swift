@@ -1,7 +1,7 @@
 import Foundation
 
-/// Runs the TezDive core (`tezdive live --control`) as a child process. Because the app starts
-/// it, macOS counts the core's microphone, accessibility and screen use as TezDive's own.
+/// Runs the Vocenna core (`vocenna live --control`) as a child process. Because the app starts
+/// it, macOS counts the core's microphone, accessibility and screen use as Vocenna's own.
 ///
 /// A release build carries its own Python (Contents/Resources/python); a development build runs
 /// the project's .venv. The key reaches the core through its environment only: never as an
@@ -22,9 +22,9 @@ final class Core {
     var onExit: (() -> Void)?
 
     init() {
-        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/TezDive")
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Vocenna")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        logURL = dir.appendingPathComponent("tezdive.log")
+        logURL = dir.appendingPathComponent("vocenna.log")
     }
 
     var logPath: String { logURL.path }
@@ -35,15 +35,15 @@ final class Core {
         return FileManager.default.isExecutableFile(atPath: path) ? path : nil
     }()
 
-    private static let projectDir = (Bundle.main.object(forInfoDictionaryKey: "TezDiveProjectDir") as? String) ?? ""
+    private static let projectDir = (Bundle.main.object(forInfoDictionaryKey: "VocennaProjectDir") as? String) ?? ""
 
-    /// A process that runs `tezdive <arguments>`, or nil when there is no core to run.
-    private static func tezdive(_ arguments: [String]) -> Process? {
+    /// A process that runs `vocenna <arguments>`, or nil when there is no core to run.
+    private static func vocenna(_ arguments: [String]) -> Process? {
         let p = Process()
         var env = ProcessInfo.processInfo.environment
         if let python = bundledPython {
             p.executableURL = URL(fileURLWithPath: python)
-            p.arguments = ["-m", "tezdive.interface.cli"] + arguments
+            p.arguments = ["-m", "vocenna.interface.cli"] + arguments
             for name in env.keys where name.hasPrefix("PYTHON") { env[name] = nil }
             env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
             env["PYTHONSAFEPATH"] = "1"           // never look for modules in the current folder
@@ -51,7 +51,7 @@ final class Core {
             env["PYTHONDONTWRITEBYTECODE"] = "1"  // a file written into the app breaks its signature
             p.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
         } else {
-            let exe = projectDir + "/.venv/bin/tezdive"
+            let exe = projectDir + "/.venv/bin/vocenna"
             guard FileManager.default.isExecutableFile(atPath: exe) else { return nil }
             p.executableURL = URL(fileURLWithPath: exe)
             p.arguments = arguments
@@ -70,23 +70,23 @@ final class Core {
 
     /// What the user has chosen in the panel.
     private static var settings: [String: String] {
-        ["TEZDIVE_DONT_ASK": Ask.turnedOff, "TEZDIVE_NAME": Name.given,
-         "TEZDIVE_CALL_BY_NAME": CallByName.isOn ? "1" : "0", "TEZDIVE_ANSWERS": Answers.chosen.rawValue]
+        ["VOCENNA_DONT_ASK": Ask.turnedOff, "VOCENNA_NAME": Name.given,
+         "VOCENNA_CALL_BY_NAME": CallByName.isOn ? "1" : "0", "VOCENNA_ANSWERS": Answers.chosen.rawValue]
     }
 
     /// Returns what is wrong when it can't start.
     func start(listening: Bool) -> String? {
         guard !isRunning else { return nil }
         guard let key = Keychain.get() else { return "No API key" }
-        guard let p = Core.tezdive(["live", "--control", "--platform", "macos", "--planner", "anthropic:claude-sonnet-5-5"]
+        guard let p = Core.vocenna(["live", "--control", "--platform", "macos", "--planner", "anthropic:claude-sonnet-5-5"]
                                    + (listening ? [] : ["--start-off"])) else {
             return "The core is not in \(Core.projectDir)"
         }
         var env = p.environment ?? [:]
         env[Keychain.key] = key
         env.merge(Core.settings) { $1 }
-        env["TEZDIVE_SPEND"] = Spend.file.path
-        env["TEZDIVE_MIC_HELPER"] = Bundle.main.bundlePath + "/Contents/MacOS/tezdive-mic"  // the microphone with echo cancellation
+        env["VOCENNA_SPEND"] = Spend.file.path
+        env["VOCENNA_MIC_HELPER"] = Bundle.main.bundlePath + "/Contents/MacOS/vocenna-mic"  // the microphone with echo cancellation
         p.environment = env
 
         let stdin = Pipe(), stdout = Pipe()
@@ -157,7 +157,7 @@ final class Core {
     /// Ask the provider whether `key` works; `done` gets what is wrong, or nil. The key goes to the
     /// core through a pipe and is not saved.
     static func checkKey(_ key: String, done: @escaping (String?) -> Void) {
-        guard let p = tezdive(["check-key"]) else { return done("The core is not in \(projectDir)") }
+        guard let p = vocenna(["check-key"]) else { return done("The core is not in \(projectDir)") }
         let stdin = Pipe(), stdout = Pipe()
         p.standardInput = stdin
         p.standardOutput = stdout

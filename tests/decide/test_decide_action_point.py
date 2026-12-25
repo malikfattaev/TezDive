@@ -1,5 +1,5 @@
-from tezdive.core.types import Action, ActionKind, AXSnapshot, Point, Rect, Target, UIElement
-from tezdive.decide.runner import TaskRunner
+from vocenna.core.types import Action, ActionKind, AXSnapshot, Point, Rect, Target, UIElement
+from vocenna.decide.runner import TaskRunner
 
 
 def snap():

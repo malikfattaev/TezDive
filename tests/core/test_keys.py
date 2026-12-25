@@ -1,6 +1,6 @@
 import pytest
 
-from tezdive.core.keys import KeyCombo, parse_combo
+from vocenna.core.keys import KeyCombo, parse_combo
 
 
 @pytest.mark.parametrize(

@@ -13,16 +13,16 @@ import asyncio
 
 import pytest
 
-from tezdive.core.events import Countdown, EventBus, LiveState, NeedsConfirmation, TaskStatus
-from tezdive.core.protocol import parse_line
-from tezdive.core.types import Action, ActionKind, AXSnapshot, Rect, Risk, UIElement
-from tezdive.decide.planners.fake import FakePlanner
-from tezdive.decide.prompt import build_system_prompt
-from tezdive.decide.runner import _CONVERSATION_RULE, TaskRunner
-from tezdive.decide.settle import NoSettler
-from tezdive.overlay.bridge import OverlayBridge
-from tezdive.platforms.fake import FakePlatform
-from tezdive.safety.gate import RuleSafetyGate
+from vocenna.core.events import Countdown, EventBus, LiveState, NeedsConfirmation, TaskStatus
+from vocenna.core.protocol import parse_line
+from vocenna.core.types import Action, ActionKind, AXSnapshot, Rect, Risk, UIElement
+from vocenna.decide.planners.fake import FakePlanner
+from vocenna.decide.prompt import build_system_prompt
+from vocenna.decide.runner import _CONVERSATION_RULE, TaskRunner
+from vocenna.decide.settle import NoSettler
+from vocenna.overlay.bridge import OverlayBridge
+from vocenna.platforms.fake import FakePlatform
+from vocenna.safety.gate import RuleSafetyGate
 
 N, C = Risk.NORMAL, Risk.CONFIRM
 SEND = Rect(1007, 917, 72, 36)  # where Gmail's Send button was in the demo

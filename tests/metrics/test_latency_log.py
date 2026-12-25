@@ -6,8 +6,8 @@ import time
 
 import pytest
 
-from tezdive.core.interfaces import LAYERS, LatencyRecorder
-from tezdive.metrics import LatencyLog, NullLatency, percentile, slowest_layer, summarize
+from vocenna.core.interfaces import LAYERS, LatencyRecorder
+from vocenna.metrics import LatencyLog, NullLatency, percentile, slowest_layer, summarize
 
 # ---------------------------------------------------------------- percentile math
 

@@ -7,7 +7,7 @@ import asyncio
 import pytest
 from test_live_realtime import Planner, Session
 
-from tezdive.core.events import (
+from vocenna.core.events import (
     NeedsConfirmation,
     SpeechFinal,
     SpeechPartial,
@@ -15,9 +15,9 @@ from tezdive.core.events import (
     TaskStatus,
     UserInterrupted,
 )
-from tezdive.core.interfaces import SafetyDecision
-from tezdive.core.types import Action, ActionKind, Risk
-from tezdive.safety.gate import RuleSafetyGate
+from vocenna.core.interfaces import SafetyDecision
+from vocenna.core.types import Action, ActionKind, Risk
+from vocenna.safety.gate import RuleSafetyGate
 
 SEND = SafetyDecision(Risk.CONFIRM, "send: 'Send' matches 'send'", "Click 'Send' in Mail")
 

@@ -1,9 +1,9 @@
 import asyncio
 
-from tezdive.core.types import AXSnapshot, Frame, now_ms
-from tezdive.decide.runner import freeze
-from tezdive.decide.settle import NoSettler, Settler
-from tezdive.platforms.fake import FakePlatform
+from vocenna.core.types import AXSnapshot, Frame, now_ms
+from vocenna.decide.runner import freeze
+from vocenna.decide.settle import NoSettler, Settler
+from vocenna.platforms.fake import FakePlatform
 
 
 class SlowApp(FakePlatform):

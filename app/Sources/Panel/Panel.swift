@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The panel under the menu-bar icon. It does not take the focus from the program in front: that
-/// is the one TezDive works in.
+/// is the one Vocenna works in.
 @MainActor final class Panel: NSPanel {
     private let model: PanelModel
     private weak var button: NSStatusBarButton?

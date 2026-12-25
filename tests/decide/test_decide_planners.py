@@ -4,14 +4,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from tezdive.core.interfaces import ChatMessage
-from tezdive.decide.planners import (
+from vocenna.core.interfaces import ChatMessage
+from vocenna.decide.planners import (
     AnthropicPlanner,
     FakePlanner,
     PlannerConfigError,
     make_planner,
 )
-from tezdive.decide.planners.anthropic_api import to_anthropic
+from vocenna.decide.planners.anthropic_api import to_anthropic
 
 PNG = b"\x89PNG\r\n\x1a\nfake"
 MSGS = [
@@ -147,7 +147,7 @@ ENV = {"ANTHROPIC_API_KEY": "sk-a"}
 @pytest.mark.parametrize(
     "spec,env,msg",
     [
-        (None, {}, "TEZDIVE_PLANNER"),
+        (None, {}, "VOCENNA_PLANNER"),
         ("anthropic:m", {}, "ANTHROPIC_API_KEY"),
         ("nope:m", ENV, "unknown planner provider"),
         ("anthropic", ENV, "needs a model"),
@@ -163,13 +163,13 @@ def test_make_planner_builds_without_network():
     p = make_planner("anthropic:claude-sonnet-5-5", env=ENV, temperature=0.0)
     assert isinstance(p, AnthropicPlanner) and p.temperature == 0.0 and p._client is None
     assert (p.model, p.api_key, p.name) == ("claude-sonnet-5-5", "sk-a", "anthropic:claude-sonnet-5-5")
-    p = make_planner(None, env={**ENV, "TEZDIVE_PLANNER": "anthropic:claude-haiku-5-5"})
+    p = make_planner(None, env={**ENV, "VOCENNA_PLANNER": "anthropic:claude-haiku-5-5"})
     assert p.model == "claude-haiku-5-5"
     assert isinstance(make_planner("fake:", env={}), FakePlanner)
 
 
 def test_hidden_thinking_is_turned_off_where_the_model_allows_it():
-    from tezdive.decide.planners.anthropic_api import speed_settings
+    from vocenna.decide.planners.anthropic_api import speed_settings
 
     assert speed_settings("claude-sonnet-5-5") == {"thinking": {"type": "between_tools"},
                                                    "output_config": {"effort": "high"}}

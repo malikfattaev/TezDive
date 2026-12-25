@@ -2,7 +2,7 @@
 
 import pytest
 
-from tezdive.overlay.style import (
+from vocenna.overlay.style import (
     DARK,
     LIGHT,
     announcement,
@@ -85,7 +85,7 @@ def test_the_countdown_label_says_everything_and_its_buttons_go_cancel_and_resum
      "Paying ₹1,240.00 to FreshCart", "Visa ending 4242 · 6 items · today, 6 to 7 pm", 360),
     ("Delete 6 files for good\nInvoice 0911.pdf, Invoice 0912.pdf · 14.2 MB", "Deleting 6 files for good",
      "Invoice 0911.pdf, Invoice 0912.pdf · 14.2 MB", 380),
-    ("Post publicly to @tezdive", "Posting publicly to @tezdive", "", 340),
+    ("Post publicly to @vocenna", "Posting publicly to @vocenna", "", 340),
     ("Accept the terms", "Accept the terms", "", 340),
 ])
 def test_every_risky_kind_has_its_own_words(what, title, detail, width):

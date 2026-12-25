@@ -6,7 +6,7 @@ import asyncio
 import json
 from types import SimpleNamespace
 
-from tezdive.core.events import (
+from vocenna.core.events import (
     ActionStarted,
     EventBus,
     LiveState,
@@ -14,8 +14,8 @@ from tezdive.core.events import (
     SpeechPartial,
     TaskStatus,
 )
-from tezdive.core.types import Action, ActionKind
-from tezdive.live.run import _report
+from vocenna.core.types import Action, ActionKind
+from vocenna.live.run import _report
 
 
 async def lines(capsys, *events):

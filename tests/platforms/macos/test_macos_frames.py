@@ -3,7 +3,7 @@ import zlib
 
 import pytest
 
-from tezdive.platforms.macos.frames import (
+from vocenna.platforms.macos.frames import (
     ChangeDetector,
     FrameGate,
     Grab,

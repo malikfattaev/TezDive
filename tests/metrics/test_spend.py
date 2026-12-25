@@ -7,9 +7,9 @@ import json
 
 import pytest
 
-from tezdive.core.interfaces import ChatMessage
-from tezdive.decide.planners.anthropic_api import AnthropicPlanner
-from tezdive.metrics import spend
+from vocenna.core.interfaces import ChatMessage
+from vocenna.decide.planners.anthropic_api import AnthropicPlanner
+from vocenna.metrics import spend
 
 httpx = pytest.importorskip("httpx2")  # what the anthropic package uses
 

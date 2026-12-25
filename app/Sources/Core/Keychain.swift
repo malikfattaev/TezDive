@@ -7,7 +7,7 @@ enum Keychain {
     static let key = "ANTHROPIC_API_KEY"  // also the name of the variable the core reads it from
     private static let item: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "app.tezdive.TezDive",
+        kSecAttrService as String: "app.vocenna.Vocenna",
         kSecAttrAccount as String: key]
 
     static func get() -> String? {
@@ -23,7 +23,7 @@ enum Keychain {
         let data = [kSecValueData as String: Data(value.utf8)]
         let status = SecItemUpdate(item as CFDictionary, data as CFDictionary)
         guard status == errSecItemNotFound else { return status == errSecSuccess }
-        let new = item.merging(data) { $1 }.merging([kSecAttrLabel as String: "TezDive"]) { $1 }
+        let new = item.merging(data) { $1 }.merging([kSecAttrLabel as String: "Vocenna"]) { $1 }
         return SecItemAdd(new as CFDictionary, nil) == errSecSuccess
     }
 }

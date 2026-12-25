@@ -1,7 +1,7 @@
 """Where the flower, the cards and the countdown go."""
 
 
-from tezdive.overlay.place import (
+from vocenna.overlay.place import (
     beside,
     dropped,
     label_place,

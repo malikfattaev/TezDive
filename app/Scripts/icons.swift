@@ -1,4 +1,4 @@
-// Draws Resources/AppIcon.icns: TezDive's flower on a light plate. Run it again only when the drawing changes
+// Draws Resources/AppIcon.icns: Vocenna's flower on a light plate. Run it again only when the drawing changes
 // (from the repo root; the shape itself is the app's own):
 //   cat app/Sources/App/Flower.swift app/Scripts/icons.swift > /tmp/icons.swift && swift /tmp/icons.swift
 // Apple's grid for a Mac icon: a plate of 824 in the middle of 1024. The Dock draws every icon this way, so
@@ -64,7 +64,7 @@ func png(_ side: Int) -> Data {
     return NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])!
 }
 
-let set = FileManager.default.temporaryDirectory.appendingPathComponent("TezDive-\(getpid()).iconset")
+let set = FileManager.default.temporaryDirectory.appendingPathComponent("Vocenna-\(getpid()).iconset")
 try! FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
 for points in [16, 32, 128, 256, 512] {
     try! png(points).write(to: set.appendingPathComponent("icon_\(points)x\(points).png"))

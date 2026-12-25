@@ -2,10 +2,10 @@ from dataclasses import replace
 
 import pytest
 
-from tezdive.core.interfaces import SafetyGate
-from tezdive.core.protocol import parse_line
-from tezdive.core.types import Action, ActionKind, AXSnapshot, Rect, Risk, Target, UIElement
-from tezdive.safety import DEFAULT_TABLE, ControlRule, RuleSafetyGate
+from vocenna.core.interfaces import SafetyGate
+from vocenna.core.protocol import parse_line
+from vocenna.core.types import Action, ActionKind, AXSnapshot, Rect, Risk, Target, UIElement
+from vocenna.safety import DEFAULT_TABLE, ControlRule, RuleSafetyGate
 
 S, N, C, B = Risk.SAFE, Risk.NORMAL, Risk.CONFIRM, Risk.BLOCKED
 

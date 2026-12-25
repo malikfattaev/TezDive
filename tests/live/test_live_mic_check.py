@@ -1,4 +1,4 @@
-"""23 Dec: at every start the microphone gave zeros for its first moments, and TezDive said it was blocked."""
+"""23 Dec: at every start the microphone gave zeros for its first moments, and Vocenna said it was blocked."""
 
 import sys
 import threading
@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tezdive.live.run import SILENT_MIC, mic_problem
+from vocenna.live.run import SILENT_MIC, mic_problem
 
 
 def sounddevice(stream, reread=lambda: None):

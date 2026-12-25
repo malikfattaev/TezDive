@@ -1,6 +1,6 @@
 import AppKit
 
-/// The menu-bar picture: TezDive's flower, in the bar's own colour. Outlined when off, solid when on.
+/// The menu-bar picture: Vocenna's flower, in the bar's own colour. Outlined when off, solid when on.
 enum Glyph: String {
     case off, on, needsYou, stuck
 
@@ -10,7 +10,7 @@ enum Glyph: String {
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "TezDive"
+        image.accessibilityDescription = "Vocenna"
         return image
     }
 

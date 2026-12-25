@@ -3,8 +3,8 @@ import itertools
 import pytest
 import synth
 
-from tezdive.hear import ArraySource, EnergyVad, SileroVad
-from tezdive.hear.audio import AudioFrame, split_frames
+from vocenna.hear import ArraySource, EnergyVad, SileroVad
+from vocenna.hear.audio import AudioFrame, split_frames
 
 
 def frames(pcm: bytes, frame_ms: int = 30, start_ms: float = 0.0) -> list[AudioFrame]:

@@ -8,13 +8,13 @@ import asyncio
 import pytest
 from scripted import speak_text
 
-from tezdive.agent import Agent
-from tezdive.core.events import ActionStarted, EventBus, SpeechFinal, SpeechPartial
-from tezdive.core.types import Rect
-from tezdive.decide.settle import NoSettler
-from tezdive.live.conductor import Conductor
-from tezdive.live.mode import LiveMode
-from tezdive.platforms.fake import FakePlatform
+from vocenna.agent import Agent
+from vocenna.core.events import ActionStarted, EventBus, SpeechFinal, SpeechPartial
+from vocenna.core.types import Rect
+from vocenna.decide.settle import NoSettler
+from vocenna.live.conductor import Conductor
+from vocenna.live.mode import LiveMode
+from vocenna.platforms.fake import FakePlatform
 
 PACE = 0.06  # of real speed
 
@@ -145,9 +145,9 @@ async def test_an_utterance_that_never_ends_starts_nothing():
 
 
 def asks_first(action_kind):
-    from tezdive.core.interfaces import SafetyDecision
-    from tezdive.core.types import Risk
-    from tezdive.safety.gate import RuleSafetyGate
+    from vocenna.core.interfaces import SafetyDecision
+    from vocenna.core.types import Risk
+    from vocenna.safety.gate import RuleSafetyGate
 
     class Gate(RuleSafetyGate):
         def assess(self, action, snapshot=None):
@@ -210,9 +210,9 @@ async def test_one_yes_heard_twice_approves_one_thing():
 
 
 async def test_a_message_is_sent_only_after_its_countdown():
-    from tezdive.core.events import Countdown
-    from tezdive.core.types import UIElement
-    from tezdive.safety.gate import RuleSafetyGate
+    from vocenna.core.events import Countdown
+    from vocenna.core.types import UIElement
+    from vocenna.safety.gate import RuleSafetyGate
 
     gate = RuleSafetyGate(None, mode="countdown", countdown_s=0.3, approve_timeout_s=30)
     gate.voiceover = lambda: False

@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from tezdive.core.events import (
+from vocenna.core.events import (
     EventBus,
     LiveState,
     SettingsChanged,
@@ -12,18 +12,18 @@ from tezdive.core.events import (
     SpeechPartial,
     VoiceActivity,
 )
-from tezdive.live.conductor import listen_no_more
-from tezdive.live.ear import Ear, calls
-from tezdive.live.mode import LiveMode
+from vocenna.live.conductor import listen_no_more
+from vocenna.live.ear import Ear, calls
+from vocenna.live.mode import LiveMode
 
 
 @pytest.mark.parametrize(("text", "by"), [
-    ("TezDive, открой почту", "pause"), ("Эй, TezDive, открой почту", "pause"),
-    ("TezDive, какая сегодня погода?", "pause"), ("Слушай, TezDive, ты тут?", "pause"),
-    ("TezDive.", "end"), ("Эй, TezDive!", "end"),
+    ("Vocenna, открой почту", "pause"), ("Эй, Vocenna, открой почту", "pause"),
+    ("Vocenna, какая сегодня погода?", "pause"), ("Слушай, Vocenna, ты тут?", "pause"),
+    ("Vocenna.", "end"), ("Эй, Vocenna!", "end"),
     # they talk about somebody with the same name, or call it by the way
-    ("TezDive вчера звонил и сказал открыть", ""), ("TezDive открой почту", ""),
-    ("Открой почту, TezDive", ""), ("Я говорил, что TezDive открыт", ""), ("Открой почту", ""), ("", ""),
+    ("Vocenna вчера звонил и сказал открыть", ""), ("Vocenna открой почту", ""),
+    ("Открой почту, Vocenna", ""), ("Я говорил, что Vocenna открыт", ""), ("Открой почту", ""), ("", ""),
 ])
 def test_when_it_is_called(text, by):
     moments = {"word": (False, False), "pause": (True, False), "end": (True, True)}
@@ -32,7 +32,7 @@ def test_when_it_is_called(text, by):
 
 
 @pytest.mark.parametrize("text", [
-    "Хватит слушать.", "TezDive, хватит слушать", "Спасибо, не слушай меня больше", "Больше не слушай", "Перестань меня слушать",
+    "Хватит слушать.", "Vocenna, хватит слушать", "Спасибо, не слушай меня больше", "Больше не слушай", "Перестань меня слушать",
     "Всё, можешь не слушать", "Отключись, пожалуйста", "Усни", "stop listening", "Okay, go to sleep now"])
 def test_stop_listening_is_understood(text):
     assert listen_no_more(text)
@@ -120,23 +120,23 @@ async def test_called_by_name_it_listens_and_does_what_was_said_with_it():
         assert events() == [] and skipped == [True] and not mode.on
 
         ear.publish(VoiceActivity(True))
-        ear.publish(SpeechPartial("TezDive, от", 2, stable="TezDive,"))
+        ear.publish(SpeechPartial("Vocenna, от", 2, stable="Vocenna,"))
         assert not mode.on
-        ear.publish(SpeechPartial("TezDive, открой почту", 2, stable="TezDive, открой", paused=True))
+        ear.publish(SpeechPartial("Vocenna, открой почту", 2, stable="Vocenna, открой", paused=True))
         assert mode.on
         ear.publish(VoiceActivity(False))
-        ear.publish(SpeechFinal("TezDive, открой почту", 2))
+        ear.publish(SpeechFinal("Vocenna, открой почту", 2))
         got = events()
         assert isinstance(got[0], LiveState) and got[0].state == "listening"
         assert [e.active for e in got if isinstance(e, VoiceActivity)] == [True, False]  # the flower turns blue
-        await until(lambda: conductor.heard == ["TezDive, открой почту"])
+        await until(lambda: conductor.heard == ["Vocenna, открой почту"])
         assert Microphone.opened == 1  # the same microphone: no word is lost in between
 
         ear.publish(SpeechFinal("Спасибо, хватит слушать", 3))
         await until(lambda: Microphone.opened == 2)
         assert not mode.on and Microphone.closed == 1 and agent.stopped and events()[-1].state == "off"
         ear.publish(SpeechFinal("Закрой почту", 4))
-        assert events() == [] and conductor.heard == ["TezDive, открой почту"]
+        assert events() == [] and conductor.heard == ["Vocenna, открой почту"]
     finally:
         run.cancel()
         await asyncio.gather(run, return_exceptions=True)
@@ -150,9 +150,9 @@ async def test_the_name_alone_opens_it_and_is_no_request():
     run = asyncio.create_task(mode.run(start_on=False))
     try:
         await asyncio.sleep(0.01)
-        ear.publish(SpeechPartial("TezDive", 1, stable="TezDive", paused=True))
+        ear.publish(SpeechPartial("Vocenna", 1, stable="Vocenna", paused=True))
         assert not mode.on  # "Марк... который из бухгалтерии"
-        ear.publish(SpeechFinal("TezDive.", 1))
+        ear.publish(SpeechFinal("Vocenna.", 1))
         assert mode.on
         ear.publish(SpeechFinal("Открой почту", 2))
         await until(lambda: conductor.heard == ["Открой почту"])
@@ -204,7 +204,7 @@ async def test_the_setting_opens_and_closes_the_microphone_and_nothing_else_happ
         assert mode.on and Microphone.closed == 1
         await mode.turn_off()
         await until(lambda: Microphone.opened == 3)
-        ear.publish(SpeechFinal("TezDive.", 1))
+        ear.publish(SpeechFinal("Vocenna.", 1))
         assert mode.on and agent.stopped == 1
     finally:
         run.cancel()
@@ -212,7 +212,7 @@ async def test_the_setting_opens_and_closes_the_microphone_and_nothing_else_happ
 
 
 async def test_no_trouble_is_shown_while_it_only_waits_for_the_name():
-    from tezdive.core.events import Trouble
+    from vocenna.core.events import Trouble
 
     class Broken:
         tries = 0

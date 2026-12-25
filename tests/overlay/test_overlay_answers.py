@@ -1,4 +1,4 @@
-"""On the Mac: whatever TezDive says is just over its flower, wherever its own things or its pointer are,
+"""On the Mac: whatever Vocenna says is just over its flower, wherever its own things or its pointer are,
 and a long answer opens in full at a click."""
 
 from __future__ import annotations
@@ -11,8 +11,8 @@ import pytest
 
 # in its own process: other tests check that nothing has imported the Mac's drawing code
 START = """
-from tezdive.overlay.mac import draw, window
-from tezdive.overlay.place import over
+from vocenna.overlay.mac import draw, window
+from vocenna.overlay.place import over
 window.AppHelper.callLater = lambda *a: None
 wrote = []
 real = draw.Sheet.text

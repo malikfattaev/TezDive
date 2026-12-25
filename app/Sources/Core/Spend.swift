@@ -5,7 +5,7 @@ struct Spend: Equatable {
     var anthropic = 0.0
 
     static let file = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/TezDive/spend.json")
+        .appendingPathComponent("Library/Application Support/Vocenna/spend.json")
 
     static var now: Spend {
         guard let data = try? Data(contentsOf: file),

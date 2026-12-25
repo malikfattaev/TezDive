@@ -2,7 +2,7 @@ import AVFoundation
 import AppKit
 import ApplicationServices
 
-/// The macOS permissions TezDive needs, with how to check and ask for each.
+/// The macOS permissions Vocenna needs, with how to check and ask for each.
 enum Permission: String, CaseIterable, Identifiable {
     case microphone, accessibility, screenRecording
     var id: String { rawValue }

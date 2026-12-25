@@ -1,7 +1,7 @@
 import AppKit
 
-/// TezDive's sign: six round petals and a stop in the middle. The same shape is drawn over the
-/// screen by tezdive/overlay/mac/flower.py.
+/// Vocenna's sign: six round petals and a stop in the middle. The same shape is drawn over the
+/// screen by vocenna/overlay/mac/flower.py.
 enum Flower {
     static let petals = 6
     static let reach: CGFloat = 0.58  // from the centre to a petal's own centre; its edge is at 1

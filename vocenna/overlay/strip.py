@@ -1,0 +1,275 @@
+"""What the strip shows, worked out from Vocenna's events. Pure Python, no drawing.
+
+The strip never shows one event: it shows the state of things. Facts are kept (the step under
+way, a question, a request for a yes...) and `message()` picks what matters most.
+
+    a countdown  >  needs a yes  >  a question  >  a notice  >  the step
+
+What the user says is never shown: they know what they said.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from ..core.events import (
+    ActionFinished,
+    ActionStarted,
+    AgentSaid,
+    Countdown,
+    LiveState,
+    NeedsConfirmation,
+    SpeechFinal,
+    SpeechPartial,
+    TaskStatus,
+    Trouble,
+    VoiceActivity,
+)
+from ..core.types import ActionKind
+from .wording import choices_in, describe, trouble_for
+
+THINKING_S = 1.2  # nothing to show for this long: say "Thinking"
+ANSWER_WAITS_S = 0.4  # an answer that came while they spoke is shown this long after
+STEP_STAYS_S = 1.0  # after the work is done
+TEXT_STAYS_S = 3.0  # an answer, a question or trouble: then it goes, but never from under the mouse
+COUNTDOWN_ENDS_S = {"done": 2.0, "cancelled": 3.0}  # how long the end of a countdown is said
+TO_ITSELF = (ActionKind.SAY, ActionKind.ASK, ActionKind.DONE, ActionKind.IGNORE, ActionKind.SHOW)
+
+Later = Callable[[float, Callable[[], None]], Any]  # returns something with cancel(), or None
+
+
+class Strip:
+    def __init__(self, later: Later, *, steps: bool = True, buttons: bool = True) -> None:
+        """`steps`: show steps, not only what must be seen. `buttons`: somebody
+        listens to clicks (live mode); elsewhere the yes is typed where the task was started."""
+        self._later, self.steps, self.buttons = later, steps, buttons
+        self.on = False
+        self._greeted = False
+        self.speaking = False
+        self.voice = False  # somebody is speaking now, whether or not a word of it is known yet
+        self.confirm: dict[str, Any] | None = None
+        self.question: dict[str, Any] | None = None
+        self.notice: dict[str, Any] | None = None
+        self._held: dict[str, Any] | None = None  # an answer that waits until they stop talking
+        self.step = ""
+        self._last_step = ""
+        self.busy = False
+        self._secret: set[str] = set()  # ids of actions whose text must not be shown
+        self._n = 0
+        self._ended: tuple[str, str, str] | None = None
+        self._timers: dict[str, Any] = {}
+        self.countdown: dict[str, Any] | None = None
+
+    # ------------------------------------------------------------ timers
+    def _after(self, name: str, seconds: float, what: Callable[[], None]) -> None:
+        self._cancel(name)
+        self._timers[name] = self._later(seconds, what)
+
+    def _cancel(self, name: str) -> None:
+        timer = self._timers.pop(name, None)
+        if timer is not None:
+            timer.cancel()
+
+    def _set_step(self, text: str) -> None:
+        self._cancel("step")
+        self.step = text
+
+    def _think_soon(self) -> None:
+        self._after("think", THINKING_S, lambda: self._set_step("Thinking") if self.busy else None)
+
+    # ------------------------------------------------------------ facts
+    def _say(self, state: str, **more: Any) -> None:
+        self._n += 1
+        self.notice = {"state": state, "n": self._n, **more}
+
+    def _count(self, ev: Countdown) -> None:
+        """A risky action that goes by itself when the count runs out: drawn on its button."""
+        self._cancel("countdown")
+        t = ev.target
+        self.countdown = {
+            "state": "countdown", "phase": ev.state, "ref": ev.task_id, "left": round(ev.seconds_left, 1),
+            "total": ev.total, "what": ev.what,
+            "target": [t.x, t.y, t.w, t.h] if t is not None else None}
+        if ev.state in COUNTDOWN_ENDS_S:
+            self.countdown["hold"] = COUNTDOWN_ENDS_S[ev.state]
+            self._after("countdown", COUNTDOWN_ENDS_S[ev.state], self._count_gone)
+
+    def _count_gone(self) -> None:
+        self.countdown = None
+
+    def _answer(self, text: str) -> None:
+        text = text.strip()
+        if not text:
+            return
+        self._say("answer", text=text, hold=TEXT_STAYS_S)
+        if self.speaking:  # they would not read it now
+            self._held, self.notice = self.notice, None
+
+    def _heard(self, final: bool) -> None:
+        self.speaking = not final
+        self._cancel("held")
+        if self.notice is not None and self.notice["state"] != "took_over":
+            self.notice = None
+        if final:
+            self._after("held", ANSWER_WAITS_S, self._show_held)
+        else:
+            self._after("quiet", 7.0, self._gone_quiet)  # a lost connection: the end never came
+
+    def _show_held(self) -> None:
+        if not self.speaking and self._held is not None:
+            self.notice, self._held = self._held, None
+
+    def _gone_quiet(self) -> None:
+        self.speaking = False
+        self._show_held()
+
+    def handle(self, ev: Any) -> None:
+        if isinstance(ev, VoiceActivity):
+            self.voice = ev.active
+        elif isinstance(ev, SpeechPartial):
+            if ev.text.strip():
+                self._heard(final=False)
+        elif isinstance(ev, SpeechFinal):
+            if ev.text.strip():
+                self._heard(final=True)
+        elif isinstance(ev, LiveState):
+            self._live(ev)
+        elif isinstance(ev, ActionStarted):
+            self._cancel("think")
+            self.confirm = None
+            if ev.action.kind not in TO_ITSELF:
+                text = "Typing in the password field" if ev.action.id and ev.action.id in self._secret \
+                    else describe(ev.action, ev.label)
+                if text:
+                    self._set_step(text)
+                    self._last_step = text
+        elif isinstance(ev, ActionFinished):
+            if not ev.result.ok and ev.result.error:
+                self._set_step("That didn't work. Trying another way")
+            if self.busy:
+                self._think_soon()
+        elif isinstance(ev, AgentSaid):
+            if ev.is_question:
+                self._ask(ev.text, ev.task_id, ev.choices)
+            else:
+                self._answer(ev.text)
+        elif isinstance(ev, NeedsConfirmation):
+            self._needs_yes(ev)
+        elif isinstance(ev, Countdown):
+            self._count(ev)
+        elif isinstance(ev, Trouble):
+            self._held = None
+            self._say("trouble", title=ev.title, text=ev.detail, buttons=list(ev.buttons), hold=TEXT_STAYS_S)
+        elif isinstance(ev, TaskStatus):
+            self._task(ev)
+
+    def _live(self, ev: LiveState) -> None:
+        state = ev.state
+        if state == "off":
+            was_on, self.on = self.on, False
+            for name in list(self._timers):
+                self._cancel(name)
+            self.confirm = self.question = self.notice = self._held = self.countdown = None
+            self.speaking = self.voice = self.busy = False
+            self._set_step("")
+            if was_on:
+                self._say("off", hold=1.6, text="Off. Call me by name when you need me." if ev.by_name
+                          else "Off. Press ⌃⌥Space when you need me.")
+        elif state == "listening":
+            if not self.on:
+                self.notice = None
+                self._set_step("")
+                if not self._greeted:
+                    self._say("hello", text="I'm listening. Just talk.", hold=3.0)
+            self.on = self._greeted = True
+
+    def starting(self) -> None:
+        self._say("hello", text="Getting ready", hold=0.0)
+
+    def _ask(self, text: str, task: str, choices: list[str]) -> None:
+        if self.question is not None and self.question["ref"] == task and self.question["said"] == text:
+            return  # said by `ask`, and again by the end of the task
+        title, found = (" ".join(text.split()), choices[:4]) if choices else choices_in(text)
+        self._n += 1
+        self.question = {"state": "question", "n": self._n, "text": title, "choices": found, "ref": task, "said": text,
+                         "hold": TEXT_STAYS_S}  # (it can be answered after it has gone, too)
+        self.notice = self._held = None
+
+    def _needs_yes(self, ev: NeedsConfirmation) -> None:
+        card = ev.card
+        if card.get("secret") and ev.action.id:
+            self._secret.add(ev.action.id)
+        if not ev.must_approve:  # it goes ahead by itself in a moment: a step, not a question
+            self._set_step(f"{describe(ev.action)}. Say “stop” if not")
+            return
+        self.confirm = {
+            "state": "yes", "ref": str(ev.id), "title": card.get("title") or f"OK to {ev.preview}?",
+            "rows": card.get("rows") or [], "yes": card.get("yes") or "Go ahead", "no": card.get("no") or "Don't",
+        }
+
+    def _task(self, ev: TaskStatus) -> None:
+        msg = ev.message or ""
+        if ev.state == "running":
+            self.busy = True
+            self.confirm = self.question = None
+            self.notice = None
+            self._cancel("step")
+            self._think_soon()
+            return
+        if ev.state == "waiting_confirmation":
+            self._cancel("think")
+            return  # NeedsConfirmation brings the card
+        if (ev.task_id, ev.state, msg) == self._ended:
+            return  # the runner and the agent both announce the end of a task
+        self._ended = (ev.task_id, ev.state, msg)
+        self.busy, self.confirm = False, None
+        if self.countdown is not None and self.countdown["phase"] in ("counting", "paused"):
+            self.countdown = None  # its task is over: nothing will be pressed
+        self._cancel("think")
+        if ev.state == "done":
+            if self.step:
+                self._after("step", STEP_STAYS_S, lambda: self._set_step("") if not self.busy else None)
+            if msg and not msg.startswith(("done (", "ran directly (")):  # (a simple command, done by rule)
+                self._answer(msg)
+        elif ev.state == "needs_input":
+            self._set_step("")
+            self._ask(msg, ev.task_id, [])
+        elif ev.state == "stopped":
+            self._set_step("")
+            self.question = self._held = None
+            if "user took over" in msg:
+                self._say("took_over")
+            else:
+                self._say("stopped", text=msg if msg.startswith("Not ") else "Stopped. Nothing else will happen.", hold=2.0)
+        elif ev.state == "failed":
+            self._set_step("")
+            t = trouble_for(msg, self._last_step)
+            self._say("trouble", title=t["title"], text=t["text"], buttons=t.get("buttons", []), hold=TEXT_STAYS_S)
+
+    # ------------------------------------------------------------ what to show
+    @property
+    def mood(self) -> str:
+        """The flower's colour. Their voice comes first: it shows that they are heard."""
+        return "hearing" if self.on and self.voice else "working" if self.busy else "idle"
+
+    def message(self) -> dict[str, Any]:
+        """The strip as one message: everything it shows, so any message can be skipped."""
+        out: dict[str, Any] = {"t": "strip", "on": self.on}
+        notice = self.notice
+        if self.countdown is not None:
+            out.update(self.countdown)
+        elif self.confirm is not None:
+            out.update(self.confirm)
+        elif self.question is not None:
+            out.update({k: v for k, v in self.question.items() if k != "said"})
+        elif notice is not None:
+            out.update(notice)
+        elif self.steps and self.step:
+            out.update(state="step", text=self.step)
+        else:
+            out["state"] = "listening" if self.on else "none"
+        if not self.buttons and out["state"] in ("yes", "question", "trouble", "took_over"):
+            out["buttons"] = []
+            out["typed"] = True  # answered where the task was started, not here
+        return out

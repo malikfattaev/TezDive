@@ -1,6 +1,6 @@
 import Foundation
 
-/// Whether TezDive, while it is paused, listens for its name. Off to begin with: the microphone stays on for it.
+/// Whether Vocenna, while it is paused, listens for its name. Off to begin with: the microphone stays on for it.
 enum CallByName {
     private static let key = "callByName"
 

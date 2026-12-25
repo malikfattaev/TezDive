@@ -10,7 +10,7 @@ app/Scripts/build.sh --no-install   # только собрать в app/build
 app/Scripts/build.sh --release      # приложение со своим Python, для других Маков
 ```
 
-Обычная сборка берёт ядро из `.venv` этой папки, поэтому после правок в Python достаточно перезапустить TezDive.
+Обычная сборка берёт ядро из `.venv` этой папки, поэтому после правок в Python достаточно перезапустить Vocenna.
 
 Подпись берётся из связки ключей: `Developer ID Application`, а если его нет, `Apple Development`. Без сертификата macOS будет заново просить разрешения после каждой сборки.
 
@@ -19,15 +19,15 @@ app/Scripts/build.sh --release      # приложение со своим Pytho
 Терминалу нужны те же разрешения, что и приложению, а в окружении нужен `ANTHROPIC_API_KEY`.
 
 ```bash
-tezdive doctor                                  # чего не хватает
-tezdive observe                                 # что модель видит в переднем окне
-tezdive run "открой заметки" --planner anthropic:claude-sonnet-5-5
-tezdive live --planner anthropic:claude-sonnet-5-5
-tezdive latency ~/Library/Logs/TezDive/latency.jsonl
-python -m tezdive.overlay.mac.pictures DIR      # все виды рамок картинками
+vocenna doctor                                  # чего не хватает
+vocenna observe                                 # что модель видит в переднем окне
+vocenna run "открой заметки" --planner anthropic:claude-sonnet-5-5
+vocenna live --planner anthropic:claude-sonnet-5-5
+vocenna latency ~/Library/Logs/Vocenna/latency.jsonl
+python -m vocenna.overlay.mac.pictures DIR      # все виды рамок картинками
 ```
 
-Настройки описаны в `tezdive/interface/config.py`.
+Настройки описаны в `vocenna/interface/config.py`.
 
 ## Зависимости релиза
 
@@ -40,4 +40,4 @@ uv pip compile pyproject.toml --extra mac --generate-hashes --python-version 3.1
 
 ## Журналы
 
-Лежат в `~/Library/Logs/TezDive`. В них может быть текст с экрана: не добавляй их в репозиторий и проверяй перед тем, как показать.
+Лежат в `~/Library/Logs/Vocenna`. В них может быть текст с экрана: не добавляй их в репозиторий и проверяй перед тем, как показать.

@@ -7,15 +7,15 @@ from typing import ClassVar
 
 import pytest
 
-from tezdive.core.platform import Platform, UserInputEvent
-from tezdive.core.protocol import parse_line
-from tezdive.core.types import Action, ActionKind, Point
-from tezdive.platforms.macos import MacPlatform
-from tezdive.platforms.macos import constants as C
-from tezdive.platforms.macos.actions import OpenTarget
-from tezdive.platforms.macos.frames import Grab
-from tezdive.platforms.macos.keymap import KeyStroke
-from tezdive.platforms.macos.tree import DictAdapter
+from vocenna.core.platform import Platform, UserInputEvent
+from vocenna.core.protocol import parse_line
+from vocenna.core.types import Action, ActionKind, Point
+from vocenna.platforms.macos import MacPlatform
+from vocenna.platforms.macos import constants as C
+from vocenna.platforms.macos.actions import OpenTarget
+from vocenna.platforms.macos.frames import Grab
+from vocenna.platforms.macos.keymap import KeyStroke
+from vocenna.platforms.macos.tree import DictAdapter
 
 
 def node(role, key, children=(), pos=(0, 0), size=(10, 10), **kw):
@@ -410,7 +410,7 @@ async def test_user_input_filters_own_events_and_fans_out(mac):
         await asyncio.sleep(0.001)
     assert len(FakeTap.instances) == 1  # one tap for all subscribers
     tap = FakeTap.instances[0]
-    tap.emit(C.kCGEventKeyDown, user_data=C.TEZDIVE_EVENT_MARKER, keycode=0x00, at_ms=1)  # ours
+    tap.emit(C.kCGEventKeyDown, user_data=C.VOCENNA_EVENT_MARKER, keycode=0x00, at_ms=1)  # ours
     tap.emit(C.kCGEventKeyDown, user_data=0, keycode=0x35, at_ms=2)
     tap.emit(C.kCGEventLeftMouseDown, user_data=0, point=(3, 3), at_ms=3)
     await asyncio.wait_for(asyncio.gather(t1, t2), 2)
@@ -425,7 +425,7 @@ async def test_user_input_filters_own_events_and_fans_out(mac):
 
 
 def test_a_window_is_found_by_the_page_it_shows():
-    from tezdive.platforms.macos.platform import find_window
+    from vocenna.platforms.macos.platform import find_window
 
     def win(n, app, title):
         return {"number": n, "app": app, "title": title}
@@ -451,7 +451,7 @@ def test_a_window_is_found_by_the_page_it_shows():
 
 
 def test_a_browser_is_asked_for_its_page_whatever_it_is_called():
-    from tezdive.platforms.macos.ax import asks_first
+    from vocenna.platforms.macos.ax import asks_first
 
     class Running:
         def __init__(self, file, ident):
@@ -476,8 +476,8 @@ def test_a_browser_is_asked_for_its_page_whatever_it_is_called():
 def test_a_minimised_program_is_brought_back_although_it_is_the_front_one(monkeypatch):
     from types import SimpleNamespace
 
-    from tezdive.platforms.macos import input as mac_input
-    from tezdive.platforms.macos.actions import classify_open
+    from vocenna.platforms.macos import input as mac_input
+    from vocenna.platforms.macos.actions import classify_open
 
     seen, ran = [False], []
 

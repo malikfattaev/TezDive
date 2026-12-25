@@ -7,12 +7,12 @@ import asyncio
 
 import pytest
 
-from tezdive.core.types import AXSnapshot, Rect, UIElement
-from tezdive.decide.planners.fake import FakePlanner
-from tezdive.decide.runner import TaskRunner
-from tezdive.decide.settle import NoSettler
-from tezdive.platforms.fake import FakePlatform
-from tezdive.safety.gate import RuleSafetyGate
+from vocenna.core.types import AXSnapshot, Rect, UIElement
+from vocenna.decide.planners.fake import FakePlanner
+from vocenna.decide.runner import TaskRunner
+from vocenna.decide.settle import NoSettler
+from vocenna.platforms.fake import FakePlatform
+from vocenna.safety.gate import RuleSafetyGate
 
 
 def chat(name: str = "Message", window: str = "Chat") -> AXSnapshot:
@@ -26,7 +26,7 @@ def show(platform: FakePlatform, snap: AXSnapshot) -> None:
 
 
 def setup(monkeypatch, answers: list[str], snap: AXSnapshot | None = None) -> tuple[TaskRunner, FakePlatform, FakePlanner]:
-    monkeypatch.setenv("TEZDIVE_DONT_ASK", "send")
+    monkeypatch.setenv("VOCENNA_DONT_ASK", "send")
     platform, planner = FakePlatform(), FakePlanner(answers)
     show(platform, snap or chat())
     return TaskRunner(platform, planner, safety=RuleSafetyGate(), settler=NoSettler(), conversation=True), platform, planner

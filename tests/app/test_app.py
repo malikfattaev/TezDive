@@ -1,4 +1,4 @@
-"""TezDive.app: it compiles, its icon has every size, and nothing it shows names the AI behind it."""
+"""Vocenna.app: it compiles, its icon has every size, and nothing it shows names the AI behind it."""
 
 import re
 import shutil
@@ -19,7 +19,7 @@ def test_the_icon_has_every_size() -> None:
 
 
 def test_what_it_shows_is_in_english() -> None:
-    overlay = APP.parent / "tezdive/overlay"
+    overlay = APP.parent / "vocenna/overlay"
     for source in (*(APP / "Sources").rglob("*.swift"), APP / "Scripts/build.sh", *overlay.glob("*.py"),
                    overlay / "mac/window.py", overlay / "mac/flower.py"):
         assert not re.search(r"[А-Яа-яЁё]", source.read_text()), source.name
