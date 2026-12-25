@@ -354,6 +354,9 @@ class RuleRouter(IntentRouter):
             return r if r.actions or place is None else self._named(*place, snapshot)
         if place is not None and (r := self._named(*place, snapshot)).actions:
             return r
+        if place is not None and snapshot is not None and (
+                app := russian.goes_to_program(utterance, {w.app for w in snapshot.windows}.union(snapshot.running))):
+            return RouteResult([Action(ActionKind.OPEN, text=app)], 0.9, "go_to_program")
         parts = [p for p in _RUSSIAN_SPLIT.split(utterance) if p.strip()]
         actions: list[Action] = []
         rules: list[str] = []

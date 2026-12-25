@@ -22,6 +22,16 @@ def snap() -> AXSnapshot:
 
 MAC = RuleRouter("macos")
 MAC.apps = AppNames(["Settings", "System Settings"])  # installed: a common word is a program only then
+
+
+@pytest.mark.parametrize("text, app", [
+    ("вернись в латекс", "Atox"), ("перейди, пожалуйста, в атекс", "Atox"),
+    # words that only sound a little like a program, a place inside one, and a press on something
+    ("вернись в чат", None), ("зайди в диск", None), ("вернись в чат латекс", None), ("нажми на латекс", None),
+])
+def test_a_running_program_to_go_to_is_known_by_its_sound(text, app):
+    snap = AXSnapshot("Finder", "", {}, running=["Atox", "ChatGPT", "Discord", "Telegram"])
+    assert [a.text for a in MAC.route(text, snap).actions] == ([app] if app else [])
 LINUX = RuleRouter("linux")
 
 

@@ -666,6 +666,38 @@ async def test_one_click_on_a_name_costs_no_call():
         assert s.planner.seen
 
 
+async def test_the_screen_is_read_once_before_a_click():
+    async with Session(Planner()) as s:
+        s.platform.elements["e30"] = UIElement("e30", "button", "Marketing Idle", bounds=Rect(20, 20, 90, 20))
+        read, before = s.platform.read_tree, []
+
+        async def read_tree(*a, **kw):
+            if not s.platform.performed:
+                before.append(1)
+            return await read(*a, **kw)
+        s.platform.read_tree = read_tree
+        assert await s.agent.one_click("Зайди в чат маркетинг")
+        await s.agent.start_task("Зайди в чат маркетинг")
+        for _ in range(100):
+            if s.lines:
+                break
+            await asyncio.sleep(0.01)
+        assert s.lines == ["click #e30"] and len(before) == 1
+
+
+async def test_a_misheard_program_to_go_back_to_costs_no_call():
+    async with Session(Planner()) as s:
+        read = s.platform.read_tree
+
+        async def read_tree(*a, **kw):
+            snap = await read(*a, **kw)
+            snap.running = ["Atox", "ChatGPT", "Discord"]
+            return snap
+        s.platform.read_tree = read_tree
+        await s.say("Вернись в Латекс")
+        assert s.lines == ['open "Atox"'] and not s.planner.seen
+
+
 class Chooser:
     """In place of the service that chooses: it says `steps[n]` after n of them are done, for a task with `about`
     in it. `sees`: what it says to whether the planner's work is finished."""

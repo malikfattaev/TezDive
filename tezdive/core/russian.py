@@ -242,7 +242,7 @@ class AppNames:
         self._exact = {said.lower(): n for n, said in called}
         self._sounds = [(n, sound(said)) for n, said in called]
 
-    def find(self, said: str) -> str | None:
+    def find(self, said: str, need: float = 0.8) -> str | None:
         words = plain(said)
         if not words:
             return None
@@ -267,7 +267,7 @@ class AppNames:
                 best, second = (score, name), best[0]
             else:
                 second = max(second, score)
-        need = 0.8 if len(sound(stem)) >= 5 else 0.99  # a short word must sound exactly so
+        need = need if len(sound(stem)) >= 5 else 0.99  # a short word must sound exactly so
         return best[1] if best[0] >= need and (best[0] == 1.0 or best[0] - second >= 0.05) else None
 
 
@@ -526,12 +526,21 @@ def _open_name(low: str) -> str | None:
 _PLACE = r"(?:чат|диалог|переписк|бесед|канал|групп|вкладк|раздел|папк|проект|страниц|меню|список|кнопк|ссылк)\w*"
 _GO_TO = re.compile(
     rf"^(?:(?:открой|открывай|открыть|открой-ка|покажи|выбери|нажми|нажать|жми|кликни)\s+(?:на\s+|по\s+)?|"
-    rf"(?:{_GO}|зайди-ка|перейди-ка|вернись|вернуться|возвращайся)(?:\s+(?:обратно|назад|сейчас|снова))?\s+(?:в|во|на|к)\s+)"
+    rf"(?P<go>{_GO}|зайди-ка|перейди-ка|вернись|вернуться|возвращайся)(?:\s+(?:обратно|назад|сейчас|снова))?\s+(?:в|во|на|к)\s+)"
     rf"(?:(?P<place>{_PLACE})\s+)?(?P<name>.+?)$")
 
 
 _WHERE = re.compile(r"(?:^|\s)(?:в|во|из|у|от|к)\s")
 _PLEASE = re.compile(r"[\s,]+(?:пожалуйста|плиз)[\s,]+", re.IGNORECASE)
+
+
+def goes_to_program(text: str, running: Iterable[str]) -> str | None:
+    """The running program that "вернись в ..." means, also when its name was misheard ("Латекс" for Atox)."""
+    said = _PLEASE.sub(" ", clean(text)).lower().replace("ё", "е")
+    m = _GO_TO.match(said)
+    if m is None or not m.group("go") or m.group("place"):
+        return None
+    return AppNames(running).find(m.group("name"), need=0.7)
 
 
 def place_name(text: str) -> tuple[str, bool] | None:

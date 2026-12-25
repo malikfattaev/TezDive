@@ -454,6 +454,7 @@ class TaskRunner:
         self.max_turns = max_turns
         self.router = router
         self.quick = quick
+        self.glanced: AXSnapshot | None = None
         self.settler = settler or Settler(max_elements=max_elements)
         self.screenshot_policy = screenshot_policy or ScreenshotPolicy()
         self.conversation = conversation
@@ -1168,7 +1169,8 @@ class TaskRunner:
         assert self.router is not None
         aid = self._pending_id()
         with self._spans.span(aid, "observation"):
-            snap = await self._read()
+            seen, self.glanced = self.glanced, None  # (the screen their words were just looked up on: it is not read twice)
+            snap = self._latest = freeze(seen) if seen is not None and now_ms() - seen.taken_ms < 500 else await self._read()
         t0 = now_ms()
         if (apps := getattr(self.router, "apps", None)) is not None and (name := self.router.open_name(instruction)):
             apps.learned.asked(name)

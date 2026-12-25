@@ -327,8 +327,8 @@ class Agent(AgentControl):
         it; if not, it is enough that they still can come to that."""
         try:
             if self.router is not None and russian.place_name(text) is not None:
-                actions = self.router.route(text, await self.platform.read_tree()).actions
-                if actions and actions[0].kind == ActionKind.CLICK:
+                found = self.router.route(text, await self._screen_now())
+                if found.rule == "go_to_program" or found.actions and found.actions[0].kind == ActionKind.CLICK:
                     return True
             if self.quick is None or not self.quick.on:
                 return False
@@ -531,6 +531,8 @@ class Agent(AgentControl):
             task.runner = runner
             runner.overheard = [t for at, t in self._overheard if now_ms() - at < 60_000]  # type: ignore[attr-defined]
             self._overheard.clear()
+            if self._glanced is not None:
+                runner.glanced = self._glanced[1]  # type: ignore[attr-defined]
             if self.conversation:
                 self._session, self._session_used_ms = runner, now_ms()
                 self.set_speaking(self._speaking)
@@ -551,7 +553,7 @@ class Agent(AgentControl):
             log.exception("task %s failed", task.id)
             out.state, out.message = "failed", f"{type(e).__name__}: {e}"
         finally:
-            task.runner = None
+            task.runner = self._glanced = None
             out.finished_ms = now_ms()
             self.bus.publish(TaskStatus(task.id, out.state, out.message))
             self._tidy_later()
