@@ -41,6 +41,7 @@ DEEP: dict[str, tuple[list[int], float]] = {
     "working": ([0x4B7A68, 0x1F4F40, 0x12352C], 1.04),
 }
 WAVES, WAVE_S = 4, 5.2  # on their way out at a time, and how long each takes from the middle to the edge
+STILL = 4.0  # the mouse may move this far in a press
 POOL = 0.56  # what they come from, in the middle: its radius, in flowers
 VOICE_LIFTS = 0.26
 
@@ -261,16 +262,46 @@ def sign(size: float, mood: str = "hearing") -> Any:
 
 
 class _Hand(_Button):
-    """The button in the middle: it also says when the mouse is over it."""
+    """The flower to the mouse: pressed in the middle, moved by any part of it. It also says when the mouse is
+    over the middle."""
 
     on_hover: Any = None
+    on_grab: Any = None  # () -> bool: it may be pressed or moved
+    on_move: Any = None  # (dx, dy) since it was grabbed, y down
+    on_drop: Any = None
+    _from: Any = None  # where the mouse went down
+    _moved = False
+
+    @objc.python_method
+    def _middle(self) -> Any:
+        b = self.bounds()
+        return AppKit.NSInsetRect(b, b.size.width * 0.22, b.size.height * 0.22)
+
+    def mouseDown_(self, _event: Any) -> None:
+        self._from, self._moved = (AppKit.NSEvent.mouseLocation() if self.on_grab() else None), False
+
+    def mouseDragged_(self, _event: Any) -> None:
+        if self._from is None:
+            return
+        at = AppKit.NSEvent.mouseLocation()
+        dx, dy = at.x - self._from.x, self._from.y - at.y
+        if self._moved or math.hypot(dx, dy) >= STILL:
+            self._moved = True
+            self.on_move(dx, dy)
+
+    def mouseUp_(self, event: Any) -> None:
+        held, self._from = self._from is not None, None
+        if held and self._moved:
+            self.on_drop()
+        elif held and AppKit.NSPointInRect(self.convertPoint_fromView_(event.locationInWindow(), None), self._middle()):
+            self.on_press(self)
 
     def updateTrackingAreas(self) -> None:
         objc.super(_Hand, self).updateTrackingAreas()
         for old in list(self.trackingAreas()):
             self.removeTrackingArea_(old)
         self.addTrackingArea_(AppKit.NSTrackingArea.alloc().initWithRect_options_owner_userInfo_(
-            self.bounds(), AppKit.NSTrackingMouseEnteredAndExited | AppKit.NSTrackingActiveAlways, self, None))
+            self._middle(), AppKit.NSTrackingMouseEnteredAndExited | AppKit.NSTrackingActiveAlways, self, None))
 
     def mouseEntered_(self, _event: Any) -> None:
         self.on_hover(True)
@@ -289,6 +320,9 @@ class Flower:
         self.mood = "idle"
         self.listening = False
         self.on_press: Callable[[], bool] = lambda: False  # True: the press counts
+        self.on_grab: Callable[[], bool] = lambda: False  # True: they may move it
+        self.on_move: Callable[[float, float], None] = lambda dx, dy: None
+        self.on_drop: Callable[[], None] = lambda: None
         self._token = 0
         self.win: Any = None
         self.hand: Any = None
@@ -301,7 +335,7 @@ class Flower:
         self.win.setContentSize_(AppKit.NSMakeSize(full, full))
         self.win.contentView().layer().addSublayer_(self.layer)
         # A window of its own: this one takes the mouse, and the light round the flower must not.
-        side = FLOWER * 0.56
+        side = FLOWER
         self.hand = panel(level + 1, share=share)
         self.hand.setContentSize_(AppKit.NSMakeSize(side, side))
         b = _Hand.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, side, side))
@@ -310,6 +344,7 @@ class Flower:
         b.setTitle_("Listen")
         b.setAccessibilityLabel_("Listen")
         b.on_press, b.on_hover = self._pressed, self._hover
+        b.on_grab, b.on_move, b.on_drop = lambda: self.on_grab(), lambda dx, dy: self.on_move(dx, dy), lambda: self.on_drop()
         b.setTarget_(b)
         b.setAction_("pressed:")
         self.hand.contentView().addSubview_(b)

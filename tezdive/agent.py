@@ -122,7 +122,7 @@ class Agent(AgentControl):
 
             override = HumanOverride(self.platform, self.bus,
                                      close_watch=lambda: bool(getattr(self.safety, "counting", False)),
-                                     speaking=lambda: self._speaking)
+                                     speaking=lambda: self._speaking, ours=self._on_flower)
             self._background.append(asyncio.create_task(override.run()))
         except Exception as e:  # noqa: BLE001 - optional part; agent runs without it
             log.warning("human override not running: %s", e)
@@ -154,6 +154,10 @@ class Agent(AgentControl):
             self._clickable = self.conversation
         except Exception as e:  # noqa: BLE001 - optional part
             log.warning("overlay not running: %s", e)
+
+    def _on_flower(self, x: float, y: float) -> bool:
+        there = getattr(self._overlay_proc, "is_flower", None)
+        return there is not None and there(x, y)
 
     async def clear_strip(self) -> None:
         """Take the overlay's buttons away before something is clicked beneath them."""

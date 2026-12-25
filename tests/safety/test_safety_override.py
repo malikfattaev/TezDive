@@ -178,3 +178,17 @@ def test_while_talking_scrolls_and_drift_do_not_take_over_but_clicks_and_keys_do
     talking[0] = False  # long after they stopped talking, a scroll takes over again
     ov.handle(UserInputEvent(kind="mouse", action="scroll", at_ms=5000))
     assert [e.detail for e in drain(q)] == ["scroll"]
+
+
+def test_moving_tezdives_flower_is_not_taking_over():
+    bus = EventBus()
+    q = bus.subscribe(UserInterrupted)
+    ov = HumanOverride(FakePlatform(), bus, ours=lambda x, y: x < 50)
+    mouse = lambda at, what, x: ov.handle(UserInputEvent("mouse", at, action=what, x=x, y=0))
+    mouse(0, "click", 10)
+    for i in range(1, 40):
+        mouse(i * 20, "drag", 10 + 20 * i)
+    mouse(1000, "click", 800)  # the button goes up far from where the flower was
+    assert drain(q) == []
+    mouse(2000, "click", 800)  # and the next one is theirs again
+    assert [e.detail for e in drain(q)] == ["click"]

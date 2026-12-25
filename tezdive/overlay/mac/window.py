@@ -3,7 +3,7 @@ message per line on stdin (see bridge.py) and prints {"t": "hotkey"} on stdout w
 is tapped twice, and clicks on its buttons.
 
 What it draws, and where:
-- TezDive's flower at the bottom right, beside the Dock (see flower.py), and a short answer over it;
+- TezDive's flower at the bottom right, beside the Dock, or where they put it (see flower.py), and a short answer over it;
 - cards (answers, questions, a yes, trouble, the countdown's label) at a free home, off tab bars,
   faces, tags, canvas widgets, the pointer and TezDive's target; the home is kept for 30 s. A card
   without buttons goes see-through under the mouse and lets clicks through; Esc closes it;
@@ -37,7 +37,7 @@ import Quartz
 from PyObjCTools import AppHelper
 
 from .. import style
-from ..place import label_place, over, ring, seat
+from ..place import beside, dropped, label_place, over, ring, room, seat
 from ..style import Card
 from .draw import (
     DEAD_S,
@@ -580,6 +580,9 @@ class Overlay:
         self.pill = Piece(self, status, "capsule")
         self.flower = Flower(status, share=self.share, look=look)
         self.flower.on_press = self._flower_pressed
+        self.flower.on_grab, self.flower.on_move, self.flower.on_drop = self._grab, self._move, self._drop
+        self._put: tuple[float, float] | None = None  # where they moved the flower to (None: it is in its seat)
+        self._held = (0.0, 0.0)  # where it was when they took it
         self.card = Piece(self, AppKit.NSPopUpMenuWindowLevel - 1, "card")
         self.card.on_press = self._pressed
 
@@ -587,6 +590,8 @@ class Overlay:
         self.card_spec: Card | None = None
         self.on = False
         self.pose, self.out, self.pos = "normal", False, (self.w / 2, 12.0)
+        self.paused = False
+        self.waits = False  # the pointer is beside the flower, with nothing done yet
         self._gone: Any = None  # the text that was shown last and has had its time
         self._teach_token = 0
         self._flights = 0
@@ -670,6 +675,8 @@ class Overlay:
 
     def handle(self, msg: dict[str, Any]) -> None:
         t = msg.get("t")
+        if self.paused and t in ("point", "teach"):
+            return  # the last step of what the pause has ended
         if t == "strip":
             self.show_state(msg)
         elif t == "level":
@@ -678,6 +685,8 @@ class Overlay:
             self.flower.set_mood(str(msg.get("mood") or "idle"))
         elif t == "point":
             self.point(float(msg["x"]), float(msg["y"]), bool(msg.get("press")))
+        elif t == "pointer":
+            self.set_pointer(bool(msg.get("on")))
         elif t == "pose":
             self.set_pose(str(msg.get("pose") or "normal"))
         elif t == "outline":
@@ -758,13 +767,41 @@ class Overlay:
         return width_of(text, style.CAPSULE_TEXT, 500) + 28 <= style.CAPSULE_MOST
 
     def _sit(self) -> None:
-        """The flower to its place: the Dock may have moved."""
+        """The flower to its place: where they put it, else its seat (the Dock may have moved)."""
         if not self.look:
             vf = AppKit.NSScreen.screens()[0].visibleFrame()
             self.visible = (vf.origin.x, self.h - (vf.origin.y + vf.size.height), vf.size.width, vf.size.height)
-        at = seat(style.FLOWER, self.visible, (self.w, self.h))
+        screen = (self.w, self.h)
+        at = seat(style.FLOWER, self.visible, screen) if self._put is None \
+            else dropped(*self._put, style.FLOWER, self.visible, screen)
         if at != self.flower.frame[:2]:
             self.flower.place(*at, self.h)
+            if self.waits:
+                self._wait_beside()
+            self._tell_place()
+
+    def _tell_place(self) -> None:
+        if not self.look:
+            emit({"t": "flower", **dict(zip("xywh", self.flower.frame, strict=True))})
+
+    def _grab(self) -> bool:
+        self._held = self.flower.frame[:2]
+        return not self._own_click()
+
+    def _move(self, dx: float, dy: float) -> None:
+        """They move the flower: what it says and the waiting pointer go with it."""
+        self._put = dropped(self._held[0] + dx, self._held[1] + dy, style.FLOWER, self.visible, (self.w, self.h))
+        self.flower.place(*self._put, self.h)
+        if self.waits:
+            self._wait_beside()
+        for piece in (self.pill, self.card):
+            if piece.shown and not (piece is self.card and self.card_spec is not None and self.card_spec.ring):
+                piece.place(*over(*piece.frame[2:], self.flower.frame, self.visible)[:2])
+
+    def _drop(self) -> None:
+        self._tell_place()
+        if self.card.shown and self._card_key == self._unfolded:
+            self._draw_card(False)  # there may be less room for it here, or more
 
     def _draw_capsule(self) -> None:
         """The flower, with play or pause in it, and a short answer over it."""
@@ -861,8 +898,8 @@ class Overlay:
         if spec.body:
             more = "… more"
             if unfolded:
-                room = over(w, 0, self.flower.frame, self.visible)[1] - self.visible[1] - 10
-                most = max(style.ANSWER_LINES, int((room - y - bottom) / 21))
+                tall = room(self.flower.frame, self.visible)
+                most = max(style.ANSWER_LINES, int((tall - y - bottom) / 21))
                 if len(wrap(spec.body, inner, 15, 400)) > most:
                     w, inner = style.CAPSULE_MOST, style.CAPSULE_MOST - 2 * side
                 lines = wrap(spec.body, inner, 15, 400, most=most)
@@ -1199,9 +1236,31 @@ class Overlay:
             self.buddy.addAnimation_forKey_(down, "press")
 
     def come_out(self) -> None:
-        """Out of the flower at the first thing it does; then it stays, on pause too."""
+        """Out of the flower; then it stays until the pause."""
+        self.waits = False
         if not self.out:
             self.pos, self.out = self._seat_at(), True
+
+    def set_pointer(self, on: bool) -> None:
+        """On pause it goes; after it, it comes out of the flower and waits beside it."""
+        self.paused = not on
+        if on and not self.out:
+            self.come_out()
+            self.waits = True
+            self._fly(*beside(self.flower.frame))
+        elif not on:
+            self.out = self.waits = False
+            with moving(0.1 if self.still else 0.25):
+                self.buddy.setOpacity_(0.0)
+
+    def _wait_beside(self) -> None:
+        x, y = beside(self.flower.frame)
+        if math.hypot(x - self.pos[0], y - self.pos[1]) > 40:  # to the other side of the flower
+            self._fly(x, y)
+            return
+        self.pos = (x, y)
+        with moving(0):
+            self.buddy.setPosition_(self._flip(x, y))
 
     def set_pose(self, pose: str) -> None:
         self.pose = pose

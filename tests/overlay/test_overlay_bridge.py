@@ -268,6 +268,36 @@ def test_listening_stopped_and_off():
     assert sink.strip["state"] == "listening"  # the greeting is only for the first time
 
 
+def test_the_pointer_goes_on_pause_and_comes_back():
+    bridge, sink = make()
+    pointer = lambda: [m["on"] for m in sink.sent if m["t"] == "pointer"]
+    bridge.handle(LiveState("off"))
+    assert pointer()[-1] is False
+    n = len(pointer())
+    bridge.handle(LiveState("off"))
+    assert len(pointer()) == n  # said once
+    bridge.handle(LiveState("listening"))
+    bridge.handle(ActionStarted(Action(ActionKind.CLICK), Point(10, 10), "Save"))
+    assert pointer()[-1] is True
+    assert sink.kinds().index("point") > max(i for i, k in enumerate(sink.kinds()) if k == "pointer")
+
+
+async def test_the_flower_tells_where_it_is():
+    import sys
+
+    helper = "print('{\"t\":\"flower\",\"x\":100,\"y\":50,\"w\":46,\"h\":46}', flush=True)\nimport sys\nsys.stdin.read()\n"
+    proc = OverlayProcess(argv=[sys.executable, "-c", helper])
+    assert not proc.is_flower(120, 70)
+    await proc.start()
+    try:
+        async with asyncio.timeout(5):
+            while not proc.is_flower(120, 70):
+                await asyncio.sleep(0.01)
+        assert not proc.is_flower(99, 70)
+    finally:
+        await proc.stop()
+
+
 def test_a_failed_action_is_said_calmly():
     bridge, sink = make()
     bridge.handle(TaskStatus("t1", "running", "x"))
@@ -527,16 +557,17 @@ def test_the_flower_is_blue_while_it_hears_and_green_while_it_works():
 # ---------------------------------------------------------------- the pointer
 
 
-def test_the_pointer_stays_where_it_finished_on_pause_too():
+def test_the_pointer_stays_where_it_finished_until_the_pause():
     bridge, sink = make()
     bridge.handle(TaskStatus("t1", "running", "x"))
     bridge.handle(ActionStarted(Action(ActionKind.CLICK), Point(300, 200), "Save"))
     bridge.handle(TaskStatus("t1", "done", ""))
-    bridge.clock.pass_(60)
-    bridge.handle(LiveState("listening"))
     sent = len(sink.sent)
+    bridge.clock.pass_(60)
+    bridge.handle(LiveState("listening"))  # (as after each request)
+    assert {m["t"] for m in sink.sent[sent:]} <= {"strip"}  # nothing that moves it or takes it away
     bridge.handle(LiveState("off"))
-    assert {m["t"] for m in sink.sent[sent:]} <= {"strip", "draw_clear"}  # nothing that moves it
+    assert {"t": "pointer", "on": False} in sink.sent[sent:]
 
 
 def test_after_a_failure_the_pointer_gets_up_again():

@@ -2,9 +2,12 @@
 
 
 from tezdive.overlay.place import (
+    beside,
+    dropped,
     label_place,
     over,
     ring,
+    room,
     seat,
 )
 
@@ -29,6 +32,28 @@ def test_whatever_it_says_is_just_over_the_flower_however_long():
     for w, h in ((93, 34), (420, 142), (560, 700)):
         x, y, _w, _h = over(w, h, FLOWER, VISIBLE)
         assert (x + w, y + h) == (FLOWER[0] + FLOWER[2], 913 - 16) and y > VISIBLE[1]
+
+
+def test_the_flower_stays_where_they_put_it_but_whole_on_the_screen():
+    screen = (SCREEN, 982.0)
+    assert dropped(300, 400, 46.0, VISIBLE, screen) == (300, 400)
+    assert dropped(-50, 0, 46.0, VISIBLE, screen) == (0, 33)
+    assert dropped(5000, 5000, 46.0, VISIBLE, screen) == (SCREEN - 46, 982 - 46)
+
+
+def test_what_it_says_stays_on_the_screen_wherever_the_flower_is():
+    for x in (0.0, 200.0, 700.0, SCREEN - 46):
+        for y in (33.0, 120.0, 450.0, 860.0, 936.0):
+            flower = (x, y, 46.0, 46.0)
+            for w, h in ((93, 34), (420, 142), (560, 300), (560, room(flower, VISIBLE))):
+                left, top, _w, _h = over(w, h, flower, VISIBLE)
+                assert left >= 8 and left + w <= SCREEN - 8 and top >= 33 + 8 and top + h <= 913 - 8, (flower, w, h)
+                assert top + h <= y or top >= y + 46  # never over the flower itself
+
+
+def test_the_waiting_pointer_is_beside_the_flower_and_on_the_screen():
+    assert beside(FLOWER)[0] < FLOWER[0] - 30
+    assert beside((0.0, 400.0, 46.0, 46.0))[0] > 46
 
 
 def test_the_ring_is_round_on_a_round_button_and_a_capsule_on_a_wide_one():

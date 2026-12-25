@@ -21,6 +21,7 @@ Messages (one JSON object per line to the helper):
     {"t": "pose", "pose": "normal"}                  normal | hollow (you took over) | fallen
     {"t": "outline", "x","y","w","h"}                a brief line round what is being acted on
     {"t": "teach", "x","y","w","h", "text", "step"}  outline a control, say what to do, and wait
+    {"t": "pointer", "on": false}                    it goes on pause, and comes back after it
     {"t": "teach_off"}
     {"t": "draw", "id", "shape", "x","y","w","h", "from", "points", "text", "colour"}
                                                      circle | box | arrow | underline | label |
@@ -37,7 +38,7 @@ Messages (one JSON object per line to the helper):
 The helper sends back {"t": "hotkey"} when the live-mode hotkey is pressed, {"t": "click", "do",
 "value", "ref"} when a button of the strip is (do "toggle": the flower's play and pause; "go_now",
 "cancel", "resume": a countdown's buttons, ref = its task), {"t": "hands_off", "n"} when the buttons are gone,
-{"t": "canvas", "event": "ok" | "error", "name", "message"} after canvas content has run, and
+{"t": "canvas", "event": "ok" | "error", "name", "message"} after canvas content has run, {"t": "flower", "x","y","w","h"} when the flower has a new place, and
 {"t": "signal", "name", "data", "state", "widget"} when a canvas page calls TezDive.signal().
 """
 
@@ -72,7 +73,7 @@ from ..core.events import (
     VoiceActivity,
     VoiceLevel,
 )
-from ..core.types import ActionKind, Rect
+from ..core.types import ActionKind, Point, Rect
 from .strip import TO_ITSELF, Strip
 from .wording import clip, describe
 
@@ -110,6 +111,7 @@ class OverlayBridge:
         self._pointed = ""  # the countdown the pointer was sent to
         self._stand_up: asyncio.TimerHandle | None = None
         self._pose = "normal"
+        self._paused: bool | None = None  # (None: not told yet)
         self._showing = False  # a teaching step is on screen
         self._taught = 0  # teaching steps in this task
         self._q = bus.subscribe(VoiceActivity, SpeechPartial, SpeechFinal, ActionStarted, ActionFinished, AgentSaid,
@@ -170,8 +172,11 @@ class OverlayBridge:
         if isinstance(ev, LiveState):
             if ev.state == "off":
                 self._teach_off()
-                send({"t": "draw_clear"})  # on pause only the pointer stays on the screen
+                send({"t": "draw_clear"})  # on pause only the flower stays on the screen
                 self._set_pose("normal")
+            if self._paused != (ev.state == "off"):
+                self._paused = ev.state == "off"
+                send({"t": "pointer", "on": not self._paused})
         elif isinstance(ev, ActionStarted):
             self._acting(ev)
         elif isinstance(ev, Countdown):
@@ -284,6 +289,10 @@ class OverlayProcess:
         self.proc: asyncio.subprocess.Process | None = None
         self._reader: asyncio.Task[None] | None = None
         self._clears: dict[int, asyncio.Future[None]] = {}
+        self._flower: Rect | None = None
+
+    def is_flower(self, x: float, y: float) -> bool:
+        return self._flower is not None and self._flower.contains(Point(x, y))
 
     @property
     def pid(self) -> int | None:
@@ -332,6 +341,8 @@ class OverlayProcess:
             elif msg.get("t") == "click" and self.bus is not None:
                 self.bus.publish(StripClicked(str(msg.get("do") or ""), str(msg.get("value") or ""),
                                               str(msg.get("ref") or "")))
+            elif msg.get("t") == "flower":
+                self._flower = Rect(*(float(msg[k]) for k in "xywh"))
             elif msg.get("t") == "hands_off":
                 waiting = self._clears.get(int(msg.get("n") or 0))
                 if waiting is not None and not waiting.done():

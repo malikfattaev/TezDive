@@ -47,6 +47,7 @@ class HumanOverride:
         speaking: Callable[[], bool] | None = None,
         speaking_move_pt: float = 450.0,
         after_speech_ms: float = 1500.0,
+        ours: Callable[[float, float], bool] = lambda x, y: False,
     ) -> None:
         self.platform = platform
         self.bus = bus
@@ -59,6 +60,8 @@ class HumanOverride:
         self.speaking = speaking
         self.speaking_move_pt = speaking_move_pt
         self.after_speech_ms = after_speech_ms
+        self.ours = ours  # TezDive's own flower is there: pressing or moving it is not taking over
+        self._on_ours = False  # the button went down there and is not up yet
         self._spoke_at: float | None = None
         self._moves: list[tuple[float, float, float]] = []  # (at_ms, x, y) inside the window
         self._last_interrupt: dict[str, float] = {}
@@ -105,6 +108,15 @@ class HumanOverride:
 
     def handle(self, ev: UserInputEvent) -> None:
         kind = ev.kind or "key"
+        if kind == "mouse" and ev.action == "click":  # down, then up
+            if self._on_ours:
+                self._on_ours = False
+                return
+            if ev.x is not None and ev.y is not None and self.ours(ev.x, ev.y):
+                self._on_ours = True
+                return
+        if self._on_ours and ev.action == "drag":
+            return
         if kind == "mouse" and ev.action == "scroll" and self._talking(ev.at_ms):
             try:
                 counting = bool(self.close_watch and self.close_watch())

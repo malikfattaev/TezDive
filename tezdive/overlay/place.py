@@ -1,6 +1,7 @@
 """Where the overlay's pieces go. Plain sums, top-left origin, points.
 
-- `seat` and `over`: the flower's place, and that of all it says: just above it, always.
+- `seat`, `dropped` and `beside`: the flower's place, the one they gave it, and the pointer's beside it.
+- `over` and `room`: the place of all it says, just above it (below it near the top), and how tall that may be.
 - `ring` and `label_place`: the countdown on the real button and the label beside it.
 """
 
@@ -31,10 +32,37 @@ def seat(size: float, visible: Box, screen: tuple[float, float]) -> tuple[float,
     return vx + vw - SEAT_GAP - size, vy + vh - SEAT_GAP - size
 
 
+def dropped(x: float, y: float, size: float, visible: Box, screen: tuple[float, float]) -> tuple[float, float]:
+    """Where the flower stays when they move it to (x, y): whole on the screen, under the menu bar."""
+    return min(max(x, 0.0), screen[0] - size), min(max(y, visible[1]), screen[1] - size)
+
+
+def beside(flower: Box) -> tuple[float, float]:
+    """The pointer's tip while it has nothing to do: left of the flower, or right of it at the screen's edge."""
+    x, y, w, h = flower
+    return (x - 34.0 if x >= 44.0 else x + w + 12.0), y + h / 2 - 10.0
+
+
+def _sides(flower: Box, visible: Box) -> tuple[float, float]:
+    """The end of the room above the flower, and the beginning of the room below it."""
+    _x, y, _w, h = flower
+    return min(y - OVER_FLOWER, visible[1] + visible[3] - 16.0), y + h + OVER_FLOWER
+
+
+def room(flower: Box, visible: Box) -> float:
+    """How tall something over the flower may be."""
+    above, below = _sides(flower, visible)
+    return max(above - visible[1], visible[1] + visible[3] - below) - 10.0
+
+
 def over(w: float, h: float, flower: Box, visible: Box) -> Box:
-    """Just above the flower, their right edges in line."""
-    x, y, fw, _fh = flower
-    return (x + fw - w, min(y - OVER_FLOWER, visible[1] + visible[3] - 16.0) - h, w, h)
+    """Just above the flower, their right edges in line; below it when only there is room. Never past the
+    sides of the screen."""
+    vx, vy, vw, vh = visible
+    above, below = _sides(flower, visible)
+    x = max(min(flower[0] + flower[2], vx + vw - 8.0) - w, vx + 8.0)
+    under = above - h < vy + 8.0 and vy + vh - below > above - vy
+    return (x, below if under else above - h, w, h)
 
 
 # ------------------------------------------------------------ the countdown
