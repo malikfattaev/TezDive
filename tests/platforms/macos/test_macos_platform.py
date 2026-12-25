@@ -41,9 +41,20 @@ class FakeSource(DictAdapter):
         self.focused_after = True
         self.value_ok = True
         self.hit = None
+        self.has_keyboard, self.other_shows, self.gives_keyboard = None, False, True  # (None: the front program)
 
     def frontmost(self):
         return (77, "TextEdit")
+
+    def keyboard_owner(self):
+        return self.has_keyboard or self.frontmost()[0]
+
+    def shows_something(self, pid):
+        return self.other_shows
+
+    def activate(self, pid):
+        self.calls.append(("activate", pid))
+        self.has_keyboard = pid if self.gives_keyboard else self.has_keyboard
 
     def list_windows(self):
         return []
@@ -283,6 +294,25 @@ async def test_type_into_element_focuses_via_ax(mac):
     r = await p.perform(parse_line(f'type "hello" into #{n["Name"]}'), snap)
     assert r.ok and src.calls == [("focus", "field")]
     assert drv.calls == [("type", "hello", None)]
+
+
+@pytest.mark.parametrize(("line", "other_shows", "taken"), [
+    ('type "да"', False, True), ('key enter', False, True), ('type "да" into #{field}', False, True),
+    # a panel over the window (a search bar, a password) has it: only what names a field takes it away
+    ('type "да"', True, False), ('key enter', True, False), ('type "да" into #{field}', True, True)])
+async def test_a_minimised_program_does_not_get_what_is_typed(mac, monkeypatch, line, other_shows, taken):
+    p, src, drv, _ = mac
+    snap, n = await ids(p)
+    src.has_keyboard, src.other_shows = 5, other_shows
+    action = parse_line(line.format(field=n["Name"]))
+    assert (await p.perform(action, snap)).ok and drv.calls
+    assert (("activate", 77) in src.calls) is taken
+    if taken:  # it does not give it back: then nothing is typed, and the planner is told
+        monkeypatch.setattr("vocenna.platforms.macos.platform._KEYBOARD_MS", 20)
+        src.has_keyboard, src.gives_keyboard = 5, False
+        drv.calls.clear()
+        done = await p.perform(action, snap)
+        assert not done.ok and "keeps the keyboard" in done.error and not drv.calls
 
 
 async def test_type_clicks_when_ax_focus_fails(mac):

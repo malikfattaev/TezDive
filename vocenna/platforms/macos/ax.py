@@ -178,6 +178,32 @@ class AXSource:
             return None
         return int(app.processIdentifier()), str(app.localizedName() or "")
 
+    def keyboard_owner(self) -> int | None:
+        """The program that gets what is typed. Mostly that of the front window, but a program whose last
+        window was minimised or closed keeps the keyboard (26 Dec: a message went to a minimised browser)."""
+        import ctypes
+
+        lib = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+        psn, pid = (ctypes.c_uint32 * 2)(), ctypes.c_int32(0)
+        # (NSWorkspace stands still in a process with no run loop; the window server's answer is always fresh)
+        ok = lib.GetFrontProcess(psn) == 0 and lib.GetProcessPID(psn, ctypes.byref(pid)) == 0
+        return pid.value if ok and pid.value > 0 else None
+
+    def shows_something(self, pid: int) -> bool:
+        """It has a window or a panel on the screen, on any level."""
+        import Quartz
+
+        return any(w.get("kCGWindowOwnerPID") == pid and w["kCGWindowBounds"]["Height"] >= 40 for w in
+                   Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID) or ())
+
+    def activate(self, pid: int) -> None:
+        from AppKit import NSRunningApplication
+
+        self._mod().AXUIElementSetAttributeValue(self._app_element(pid), "AXFrontmost", True)
+        running = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+        if running is not None:
+            running.activateWithOptions_(2)
+
     @staticmethod
     def _app_name(pid: int) -> str:
         from AppKit import NSRunningApplication

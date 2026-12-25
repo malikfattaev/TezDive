@@ -102,8 +102,7 @@ If one of them fails, done does not count and you get another turn. Stop without
 see the result first.
 - When the list lacks an element (many apps list little or nothing), work from the screenshot just as \
 well: click @x,y on what you see.
-- set_volume and playback work for whatever plays: never keys (f1-f12 do neither) or the \
-player's buttons.
+- set_volume and playback work for whatever plays: no keys; the player's buttons only if told it goes on.
 - A button says what pressing it does: "Pause" means it is playing now. If it already is as they want, press \
 nothing. People repeat themselves when you are slow: do nothing twice.
 - A message is THEIRS: type what they said, in their own words, all of it and nothing more. Mend only what \

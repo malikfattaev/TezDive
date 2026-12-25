@@ -284,6 +284,7 @@ def element_priority(
 # ---------------------------------------------------------------- flatten
 
 
+_IN_VIEW = 4  # times the time for a read, for what is in view
 _PAGE_ROLES = {"AXGroup", "AXUnknown", ""}
 
 
@@ -319,6 +320,7 @@ def flatten(
     *,
     max_elements: int = 400,
     deadline_ms: float | None = None,
+    view_deadline_ms: float | None = None,
     max_visit: int | None = None,
     max_depth: int = 64,
     max_name: int = 200,
@@ -341,7 +343,9 @@ def flatten(
       them was not read: 23 Dec. The same with the unnamed groups that hold them: 24 Dec.)
     - What lies below the part of a page that is seen may have no height at all; so has what is folded
       away. It is listed only with `all_of_it`, to search the whole page.
-    - Stops early (truncated=True) at max_visit nodes or when clock() passes deadline_ms.
+    - Stops early (truncated=True) at max_visit nodes or when clock() passes deadline_ms; what is in view
+      has until view_deadline_ms. (A busy chat was cut off above its message box, and the box was "not on
+      the screen": 26 Dec.)
     """
     recs: list[_Rec] = []
     seen: set[Hashable] = set()
@@ -352,14 +356,15 @@ def flatten(
         (r, None, (i,), False, None, None, True) for i, r in reversed(list(enumerate(roots)))
     ]
     later: list[tuple[Any, int | None, tuple[int, ...], bool, int | None, Rect | None, bool]] = []
+    in_view = True
     while stack or later:
         if not stack:
             if len(recs) >= max_elements:
                 break  # what is in view fills the list: more of what is not would be left out of it
             stack, later = later[::-1], []
-        if (max_visit is not None and visited >= max_visit) or (
-            deadline_ms is not None and clock() > deadline_ms
-        ):
+            in_view = False
+        until = view_deadline_ms if in_view and view_deadline_ms is not None else deadline_ms
+        if (max_visit is not None and visited >= max_visit) or (until is not None and clock() > until):
             truncated = True
             break
         node, parent, path, in_web, fold_into, clip, is_root = stack.pop()
@@ -501,7 +506,7 @@ def read_snapshot(
         max_visit = max(200, max_elements * 6)
     res = flatten(
         roots, source, registry, max_elements=max_elements, deadline_ms=start + budget_ms,
-        max_visit=max_visit, all_of_it=all_of_it, clock=clock,
+        view_deadline_ms=start + budget_ms * _IN_VIEW, max_visit=max_visit, all_of_it=all_of_it, clock=clock,
     )
     registry.end_read()
     title = res.root_names[0] if (window is not None and res.root_names) else ""

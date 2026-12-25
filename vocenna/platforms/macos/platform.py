@@ -94,6 +94,7 @@ def _within(bounds: tuple[float, float, float, float], p: Point) -> bool:
     return x <= p.x < x + w and y <= p.y < y + h
 
 _PLACE_FROM_TOP = 0.2  # of the window: where a place that was scrolled to is put (page headers cover the edge)
+_KEYBOARD_MS = 800  # how long a program may take to get the keyboard
 _SCROLLED_MS = 800  # how long a page may take to get there
 
 
@@ -375,6 +376,7 @@ class MacPlatform(Platform):
                 if not ok:
                     return result(False, msg)
             elif k == ActionKind.KEY:
+                self._take_keyboard(self._front_pid())
                 self.driver.key(combo_to_keystroke(action.text), self._kb_pid(snapshot))
             elif k == ActionKind.OPEN:
                 ok, msg = self.opener.open(classify_open(action.text), self.open_timeout_s)
@@ -570,7 +572,10 @@ class MacPlatform(Platform):
             point = resolve_point(target, snapshot)  # a screen point: click it to focus
             front = next((w["pid"] for w in self.source.list_windows() if _within(w["bounds"], point)), front)
             self.driver.click(point)
-        elif el is not None:
+        elif el is None:
+            self._take_keyboard(front)
+        else:
+            self._take_keyboard(front, always=True)
             point = el.bounds.center if el.bounds else None
             node = self.registry.node_for(el.id)
             if (self.type_mode == "set_value" and node is not None and can_set_value(el, action.text)
@@ -593,6 +598,20 @@ class MacPlatform(Platform):
         if not self.driver.write(action.text, go_on, whole=action.amount, pid=pid):
             raise TargetError("another window came to the front, so the rest of the text was not typed")
         return point
+
+    def _take_keyboard(self, front: int | None, *, always: bool = False) -> None:
+        """Keys are for the window the planner sees: the keyboard goes there from a program that has nothing on the
+        screen any more; with `always`, from any other."""
+        has = self.source.keyboard_owner()
+        if self.background_keyboard or front is None or has in (None, front) \
+                or not always and self.source.shows_something(has):
+            return
+        self.source.activate(front)
+        until = now_ms() + _KEYBOARD_MS
+        while self.source.keyboard_owner() != front:
+            if now_ms() > until:
+                raise TargetError("another program keeps the keyboard, so nothing was typed: click the window first")
+            time.sleep(0.01)
 
     def _front_pid(self) -> int | None:
         front = self.source.frontmost()

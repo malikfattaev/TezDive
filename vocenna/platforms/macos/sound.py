@@ -4,8 +4,10 @@ touching a window. Function keys do neither when a program presses them: F11 sho
 from __future__ import annotations
 
 import ctypes
+import os
 import re
 import subprocess
+import time
 
 from ...core.types import now_ms
 
@@ -13,6 +15,7 @@ _MEDIA = "/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote"
 _LEVEL = "output volume of (get volume settings)"
 _TAKES_MS = 600  # how long a device may take to show its new volume
 # Not a switch between the two: "pause" said twice stays a pause.
+_STOPS_MS = 1200  # how long a player may take to fall silent
 PLAYBACK = {"play": 0, "pause": 1, "next": 4, "previous": 5}
 
 
@@ -42,7 +45,35 @@ def set_volume(direction: str, amount: int) -> tuple[bool, str]:
     return True, ""
 
 
+def _numbers(thing: int, what: bytes) -> list[int]:
+    """A property of Core Audio (its four letters)."""
+    lib = ctypes.CDLL("/System/Library/Frameworks/CoreAudio.framework/CoreAudio")
+    address = (ctypes.c_uint32 * 3)(int.from_bytes(what, "big"), int.from_bytes(b"glob", "big"), 0)
+    size = ctypes.c_uint32(0)
+    if lib.AudioObjectGetPropertyDataSize(thing, address, 0, None, ctypes.byref(size)):
+        return []
+    found = (ctypes.c_uint32 * (size.value // 4))()
+    return [] if lib.AudioObjectGetPropertyData(thing, address, 0, None, ctypes.byref(size), found) else list(found)
+
+
+def playing() -> set[int]:
+    """The programs whose sound is heard now, but for this one."""
+    return {pid for p in _numbers(1, b"prs#") if any(_numbers(p, b"piro")) for pid in _numbers(p, b"ppid")} - {os.getpid()}
+
+
 def playback(command: str) -> tuple[bool, str]:
+    """The system says yes to it also when no player listens, so a pause is one only when a sound has stopped."""
+    before = playing() if command == "pause" else set()
+    ok, why = _send(command)
+    until = now_ms() + _STOPS_MS
+    while ok and before and before <= playing():
+        if now_ms() > until:
+            return False, "it goes on: look, and if it still plays, press pause in the player itself"
+        time.sleep(0.04)
+    return ok, why
+
+
+def _send(command: str) -> tuple[bool, str]:
     send = ctypes.CDLL(_MEDIA).MRMediaRemoteSendCommand
     send.argtypes, send.restype = [ctypes.c_int, ctypes.c_void_p], ctypes.c_bool
     return (True, "") if send(PLAYBACK[command], None) else (False, "nothing on this Mac takes that")

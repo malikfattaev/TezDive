@@ -323,6 +323,18 @@ def test_max_visit_and_deadline_truncate():
     assert res.truncated and res.visited == 6
 
 
+def test_what_is_in_view_is_read_whole_and_what_is_not_may_wait():
+    far = node("AXGroup", "far", pos=(0, -900), size=(50, 50), title="old", children=[
+        node("AXButton", f"o{i}", title=f"o{i}", pos=(0, -900)) for i in range(20)])
+    tree = node("AXWindow", "w", size=(800, 600), children=[
+        far, *(node("AXButton", f"b{i}", title=str(i)) for i in range(20)), node("AXTextArea", "box", title="Message")])
+    reg, t = ElementRegistry(), iter(range(1000))
+    reg.begin_read(1)
+    res = flatten([tree], DictAdapter(), reg, deadline_ms=10, view_deadline_ms=40, clock=lambda: next(t))
+    names = {e.name for e in res.elements.values()}
+    assert res.truncated and {"0", "19", "Message"} <= names and "o0" not in names
+
+
 def test_value_truncation_and_formatting():
     raw = RawNode(key=1, role="AXTextArea", value="x" * 50)
     _name, value, trunc = name_and_value(raw, "textfield", max_value=10)

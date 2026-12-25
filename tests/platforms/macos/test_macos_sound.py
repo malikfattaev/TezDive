@@ -24,3 +24,16 @@ def test_the_volume_is_done_only_when_it_has_changed(monkeypatch, answers, ok):
     left = iter(answers)
     monkeypatch.setattr(sound, "_ask", lambda script: next(left))
     assert sound.set_volume("down", 20)[0] is ok
+
+
+@pytest.mark.parametrize("heard, ok", [
+    ([{7}, {7}, set()], True), ([{7, 8}, {8}], True),  # what else plays is not what was paused
+    ([set()], True), ([{7}] * 99, False)])
+def test_a_pause_is_one_only_when_the_sound_stops(monkeypatch, heard, ok):
+    clock, left = iter(range(0, 100_000, 50)), iter(heard)
+    monkeypatch.setattr(sound, "now_ms", lambda: next(clock))
+    monkeypatch.setattr(sound, "playing", lambda: next(left))
+    monkeypatch.setattr(sound, "_send", lambda command: (True, ""))
+    monkeypatch.setattr(sound.time, "sleep", lambda s: None)
+    done, why = sound.playback("pause")
+    assert done is ok and ("it goes on" in why) is not ok
