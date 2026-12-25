@@ -22,6 +22,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..brain.memory import looks_secret
+from ..core import rules
 from ..core import russian as ru
 from ..core.called import addressed, unaddressed
 from ..core.events import (
@@ -224,11 +226,13 @@ class Conductor:
         max_queue: int = 12,
         talker_timeout_s: float = 6.0,
         apps: Iterable[str] = (),  # names of installed apps: opening one need not wait
+        own_words: rules.Rules | None = None,  # what the user's own words stand for
     ) -> None:
         self._known = {a.lower() for a in apps}
         self.agent, self.bus, self.talker, self.safety = agent, bus, talker, safety
         self.queue: deque[str] = deque(maxlen=max_queue)
         self.talker_timeout_s = talker_timeout_s
+        self.rules = own_words or rules.Rules()
         self.decisions: list[tuple[str, str, str]] = []  # (heard, decision, argument) for logs
         self._turned = False  # they have corrected themselves in it: said to the planner once
         self.drafting = False  # the planner has been shown words of the step being spoken
@@ -491,6 +495,47 @@ class Conductor:
         rest = getattr(self.agent, "at_rest", None)  # a session waiting for a canvas or for words
         return bool(self.agent.running_instruction()) and not (callable(rest) and rest())
 
+    # ------------------------------------------------------------ the user's own rules
+    def waits_for_end(self, text: str) -> bool:
+        """A rule, being made or used, or asked about: nothing in it may be done before it has been said to
+        its end."""
+        return rules.about_making(text) or rules.lists(text) or self.rules.find(text) is not None \
+            or rules.drops(text) and bool(self.rules.all())
+
+    def by_rule(self, text: str) -> str:
+        """What this stands for, when it is the words of a rule and no answer to a question; else as it is."""
+        if self._asked or self._asking() is not None or (said := self.rules.find(text)) is None:
+            return text
+        log.info("by the rule %r", said)
+        return self.rules.all()[said]
+
+    def keeps_rules(self, text: str) -> str:
+        """Makes, tells or forgets a rule: "rule". "" when they ask for something else, "more" when it is a
+        rule without a request in it yet."""
+        if (rule := rules.made(text, is_command)) is not None:
+            said, do = rule
+            if self._means_something(said):
+                self._say(f"Слово «{said}» уже занято, выбери другое.")
+            elif looks_secret(do):
+                self._say("Пароли и номера я не запоминаю.")
+            elif self.rules.add(said, do):
+                self._say(f"Запомнил. Когда скажешь «{said}»: {do}.")
+            else:
+                self._say("Не получилось запомнить. Возьми слово покороче.")
+        elif rules.lists(text):
+            known = self.rules.all()
+            self._say("\n".join(f"«{said}»: {do}." for said, do in known.items()) or "Правил пока нет.")
+        elif (gone := self.rules.drop(text)) is not None:
+            self._say("Забыл: " + ", ".join(f"«{said}»" for said in gone) + ".")
+        else:
+            return "more" if rules.about_making(text) else ""
+        return "rule"
+
+    def _means_something(self, said: str) -> bool:
+        """"Да", "стоп", "вверх": these are never free."""
+        return is_noise(said) or is_remark(said) or is_stop_phrase(said) or listen_no_more(said) or bool(moves_in(said)) \
+            or normalise(said) in _NO | _CONTINUE | ru.YES
+
     # ------------------------------------------------------------ what the user is saying
     def speaking(self, on: bool) -> None:
         """Called as words come in and when the utterance is over. A task under way does not end
@@ -582,6 +627,9 @@ class Conductor:
         when they began to say it (default: just now). `whole`: it is all they said; only then
         can it be a yes ("go ahead and stop it" is not one). `utterance`: which one it is."""
         text = text.strip()
+        if whole and rules.about_making(text):  # (and never do now what is meant for later)
+            self._say("Не понял правило. Скажи так: когда говорю «фокус», закрой почту.")
+            return "rule"
         decision, arg = await self._answer(text, began_ms, whole, words[0] if words else utterance) \
             or await self._decide(text)
         self._picked_up(words, decision, arg)

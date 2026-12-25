@@ -130,6 +130,8 @@ async def build_live(
     from ..core.called import given_name
     from ..core.names import DEFAULT_PATH as NAMES_PATH
     from ..core.names import Names
+    from ..core.rules import DEFAULT_PATH as RULES_PATH
+    from ..core.rules import Rules
     from ..core.russian import AppNames
     from ..decide.planners import make_planner
     from ..hear.audio import MicSource
@@ -165,7 +167,8 @@ async def build_live(
             p.on_usage = lambda model, usage: loop.run_in_executor(None, add, model, usage)
     with contextlib.suppress(Exception):
         await talk.warm()
-    conductor = Conductor(agent, agent.bus, talker=talk, safety=agent.safety, apps=installed)
+    conductor = Conductor(agent, agent.bus, talker=talk, safety=agent.safety, apps=installed,
+                          own_words=Rules(RULES_PATH if remember else None))
     rt = LiveRuntime(agent, None, conductor)
 
     def default_mic() -> Any:

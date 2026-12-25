@@ -66,6 +66,12 @@ class Conductor:
     def __getattr__(self, name):
         return lambda *a, **k: False
 
+    def keeps_rules(self, _text):
+        return ""
+
+    def by_rule(self, text):
+        return text
+
     async def unfinished(self, *_a):
         return False
 

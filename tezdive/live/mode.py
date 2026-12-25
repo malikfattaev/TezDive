@@ -14,6 +14,7 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Callable, Coroutine
+from dataclasses import replace
 from functools import partial
 from typing import Any
 
@@ -333,6 +334,9 @@ class LiveMode:
                 elif ev.utterance_id != stopped_utterance:
                     speaking = True
                     self.conductor.speaking(True)
+                    if self.conductor.waits_for_end(f"{held} {ev.text}".strip()):
+                        guess = None
+                        continue
                     # "Open Chrome, start YouTube": opening something is instant and harmless,
                     # so do it the moment anything follows it, before the words have settled
                     # (settling costs about a second, which is most of the sentence).
@@ -381,6 +385,17 @@ class LiveMode:
             if ev.speech_end_ms:  # (what is said reaches us up to a second later)
                 began = min(began, ev.speech_start_ms or ev.speech_end_ms - _WORD_MS * len(ev.text.split()))
             before = len(cutter.given)
+            if not before:
+                rule = f"{held} {ev.text}".strip()
+                if kept := self.conductor.keeps_rules(rule):
+                    held = rule.rstrip(".?!, ") if kept == "more" else ""  # ("Когда говорю фокус...")
+                    speaking = False
+                    self.conductor.speaking(False)
+                    if not held:
+                        self.on_line(f'heard "{rule}" -> rule')
+                    continue
+                if not held:
+                    ev = replace(ev, text=self.conductor.by_rule(ev.text))
             rest = cutter.finish(ev.text)
             said = strip_fillers(ev.text) or ev.text
             # ("Yes. Go ahead." is one answer, not two steps)
