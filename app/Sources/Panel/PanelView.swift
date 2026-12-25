@@ -115,6 +115,8 @@ struct PanelView: View {
             .padding(.horizontal, 10).frame(height: 26)
             .background(Capsule().fill(.white.opacity(0.1)))
             note("Write it the way you say it")
+            SwitchRow(title: "Start when I say it", isOn: model.callsByName)
+            if model.callsByName.wrappedValue { note("The microphone stays on while paused. What it hears stays on this Mac.") }
         }
         .padding([.horizontal, .bottom], Style.inset)
         .onChange(of: isNaming) { _, naming in if !naming { model.saveName() } }

@@ -167,6 +167,7 @@ class LiveState(Event):
     acting | speaking | paused | confirm."""
 
     state: str
+    by_name: bool = False  # off, but it comes when it is called by its name
 
 
 @dataclass

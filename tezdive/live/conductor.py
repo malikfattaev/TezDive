@@ -78,6 +78,7 @@ _DICTATED = re.compile(r"(?:type|write|dictate|say|reply|tell|send|message|text|
 _TURNS_BACK = re.compile(r"[,.;]\s+(?:no|wait|stop|actually|don'?t|not|sorry)\b", re.IGNORECASE)
 _MOST_WHOLES = 2
 _TALKING_MS = 45_000  # after a request that led to something, what is said is likely to be about it
+_LISTEN_NO_MORE = re.compile(r"^(?:(?:ok|okay|now|please|thanks|you can) )*(?:stop listening|go to sleep)(?: (?:to me|now|please|thanks))*$")
 _BRACKETED = re.compile(r"^\s*[\[(][^\])]*[\])]\s*$")  # [BLANK_AUDIO], (music)
 
 TALKER_SYSTEM = """\
@@ -96,6 +97,12 @@ Write the instruction or answer in plain words. No quotes, no explanations, one 
 
 def normalise(text: str) -> str:
     return " ".join(re.sub(r"[^\w\s]", "", unaddressed(text).lower().replace("ё", "е")).split())
+
+
+def listen_no_more(text: str) -> bool:
+    """They want it to stop listening ("хватит слушать"), not only to stop what it is doing."""
+    words = normalise(text)
+    return bool(ru.LISTEN_NO_MORE.match(words) or _LISTEN_NO_MORE.match(words))
 
 
 def is_noise(text: str) -> bool:
@@ -528,7 +535,7 @@ class Conductor:
 
     def _needs_no_planner(self, text: str) -> bool:
         """What _decide() deals with by itself, or drops."""
-        return is_noise(text) or is_remark(text) or is_stop_phrase(text) or bool(moves_in(text)) \
+        return is_noise(text) or is_remark(text) or is_stop_phrase(text) or listen_no_more(text) or bool(moves_in(text)) \
             or self._paused and normalise(text) in _CONTINUE \
             or bool(self._marks or self._guiding) and (is_dismissal(text) or self._guiding and is_got_it(text))
 

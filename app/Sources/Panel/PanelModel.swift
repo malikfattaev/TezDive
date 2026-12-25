@@ -75,6 +75,14 @@ import SwiftUI
         })
     }
 
+    var callsByName: Binding<Bool> {
+        Binding(get: { CallByName.isOn }, set: { [weak self] on in
+            self?.objectWillChange.send()
+            CallByName.isOn = on
+            self?.onSettingsChanged()
+        })
+    }
+
     /// The name in the field is the one it answers to from now on.
     func saveName() {
         name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))

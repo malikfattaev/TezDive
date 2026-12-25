@@ -134,7 +134,7 @@ class Strip:
             if ev.text.strip():
                 self._heard(final=True)
         elif isinstance(ev, LiveState):
-            self._live(ev.state)
+            self._live(ev)
         elif isinstance(ev, ActionStarted):
             self._cancel("think")
             self.confirm = None
@@ -164,7 +164,8 @@ class Strip:
         elif isinstance(ev, TaskStatus):
             self._task(ev)
 
-    def _live(self, state: str) -> None:
+    def _live(self, ev: LiveState) -> None:
+        state = ev.state
         if state == "off":
             was_on, self.on = self.on, False
             for name in list(self._timers):
@@ -173,7 +174,8 @@ class Strip:
             self.speaking = self.voice = self.busy = False
             self._set_step("")
             if was_on:
-                self._say("off", text="Off. Press ⌃⌥Space when you need me.", hold=1.6)
+                self._say("off", hold=1.6, text="Off. Call me by name when you need me." if ev.by_name
+                          else "Off. Press ⌃⌥Space when you need me.")
         elif state == "listening":
             if not self.on:
                 self.notice = None

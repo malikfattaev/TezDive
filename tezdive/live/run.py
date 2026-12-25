@@ -138,6 +138,7 @@ async def build_live(
     from ..hear.transcribe import GigaamTranscriber, NamedTranscriber
     from ..hear.vad import SileroVad
     from .conductor import Conductor
+    from .ear import Ear
     from .mode import LiveMode
 
     line = on_line or (lambda text: print(text, file=sys.stderr, flush=True))
@@ -176,18 +177,25 @@ async def build_live(
             return rt.mic
         return MicSource()
 
+    # chosen in the panel: while it is paused it can be called by name
+    ear = Ear(agent.bus) if os.environ.get("TEZDIVE_CALL_BY_NAME") == "1" else None
+    bus = ear or agent.bus
+
     def make_speech() -> Any:
         mic = (mic_factory or default_mic)()
         if overlay:
             from .level import WithLevel
 
-            mic = WithLevel(mic, agent.bus)
+            mic = WithLevel(mic, bus)
         vad.reset()
-        return StreamingSpeech(mic, transcriber, agent.bus, vad=vad, latency=agent.latency, config=SpeechConfig(
+        speech = StreamingSpeech(mic, transcriber, bus, vad=vad, latency=agent.latency, config=SpeechConfig(
             endpoint_ms=650, partial_interval_ms=240, speculative_after_ms=200))
+        if ear is not None:
+            ear.skip = speech.skip
+        return speech
 
     rt.mode = LiveMode(agent, conductor, make_speech, on_line=line,
-                       mic_check=mic_problem if mic_factory is None else None)
+                       mic_check=mic_problem if mic_factory is None else None, ear=ear)
     return rt
 
 

@@ -12,11 +12,14 @@ import re
 from . import russian
 
 OURS = "TezDive"
+_AS_SAID = "Тездайв"
 _LONGEST = 40
 _CALLS = rf"(?:{russian.OPENERS}|hey|hi|hello|okay|so|please|эй|хей|алло|а|и)"  # may stand before the name
 _WORD = re.compile(r"\w+(?:[-'’]\w+)*")
 _OURS = r"(?:tezdive|тез[\s-]*дайв)"
 _ADDRESS = re.compile(rf"^\W*(?:(?:hey|эй)[\s,]+)?{_OURS}\b\W*|(?<=[,.!?])\s*{_OURS}\s*(?:[,.!?]\s*|$)", re.IGNORECASE)
+
+_FIRST = re.compile(rf"^\W*(?:{_CALLS}\W+){{0,2}}{_OURS}\b(\W*)(.*)$", re.IGNORECASE | re.DOTALL)
 
 
 def given_name() -> str:
@@ -34,13 +37,19 @@ def unaddressed(text: str) -> str:
     return _ADDRESS.sub("", text) or text
 
 
+def called_first(text: str) -> tuple[str, str] | None:
+    """The marks after the name and the words after them, when a text begins with calling us."""
+    m = _FIRST.match(text)
+    return None if m is None else (m[1], m[2])
+
+
 class Called:
     """Writes OURS for the name where somebody is called by it: `Called("Jarvis")("Слушай, Джарвис,
     открой почту")` is "Слушай, TezDive, открой почту". In "напиши Джарвису" nobody is called."""
 
     def __init__(self, name: str) -> None:
-        self._words = len(_WORD.findall(name))
-        own = russian.sound(name)
+        self._words = len(_WORD.findall(name or _AS_SAID))
+        own = russian.sound(name or _AS_SAID)
         self._sounds = {own, re.sub(r"[aeiou]$", "", own)} - {""}  # ("Маш", for Маша)
         self._need = 0.8 if len(own) >= 5 else 1.0  # a short name must sound exactly so
 

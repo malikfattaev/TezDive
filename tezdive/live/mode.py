@@ -4,7 +4,8 @@
     microphone ──► StreamingSpeech ──► SpeechPartial / SpeechFinal
     SpeechFinal ──► Conductor ──► start / change / stop / queue / answer / continue
 
-Off means the microphone is closed and nothing runs. The overlay shows which it is.
+Off means the microphone is closed and nothing runs, or, when the user has chosen to call it by name, that
+nothing but the name is listened for (see ear.py). The overlay shows which it is.
 """
 
 from __future__ import annotations
@@ -32,7 +33,8 @@ from ..core.protocol import without_typed
 from ..core.types import ActionKind, now_ms
 from ..decide.runner import is_stop_phrase
 from .clauses import ClauseCutter, is_command, looks_unfinished, strip_fillers
-from .conductor import Conductor
+from .conductor import Conductor, listen_no_more
+from .ear import Ear
 
 log = logging.getLogger("tezdive.live")
 
@@ -51,11 +53,15 @@ class LiveMode:
         *,
         on_line: Callable[[str], None] | None = None,
         mic_check: Callable[[], Any] | None = None,  # async () -> problem text or None
+        ear: Ear | None = None,  # what `make_speech` hears goes through it: while off, it waits for the name
     ) -> None:
         self.agent, self.conductor, self.make_speech = agent, conductor, make_speech
         self.bus: EventBus = agent.bus
         self.on_line = on_line or (lambda _line: None)
         self.mic_check = mic_check
+        self.ear = ear
+        if ear is not None:
+            ear.called = self._called
         self.on = False
         self.unfinished_s = 2.5  # how long to wait for the rest of an unfinished sentence
         self.silence_s = 6.0  # no words for this long: nobody is speaking, whatever was heard last
@@ -90,7 +96,8 @@ class LiveMode:
             if start_on:
                 await self.turn_on()
             else:
-                self.bus.publish(LiveState("off"))
+                self.bus.publish(LiveState("off", self.ear is not None))
+                self._wait_for_name()
             while True:
                 await hot.get()
                 await (self.turn_off() if self.on else self.turn_on())
@@ -104,10 +111,11 @@ class LiveMode:
         if self.on:
             return
         self._wait_no_more()
+        await self._stop_speech()
         if self.mic_check is not None and (problem := await self.mic_check()):
             # never claim to be listening when nothing can be heard
             self.on_line(f"NOT listening: {problem}")
-            self.bus.publish(LiveState("off"))
+            self.bus.publish(LiveState("off", self.ear is not None))
             self.bus.publish(AgentSaid("I can't hear anything: the microphone is silent."))
             self.bus.publish(Trouble("I can't hear: the microphone is silent.", "Open the lid or allow TezDive to use "
                                      "it: I will start listening by myself.",
@@ -118,9 +126,21 @@ class LiveMode:
 
     def _listen_now(self) -> None:
         self.on = True
+        if self.ear is not None:
+            self.ear.open = True
         self._speech = asyncio.create_task(self._run_speech())
         self.bus.publish(LiveState("listening"))
         self.on_line("live mode ON: listening")
+
+    def _wait_for_name(self) -> None:
+        if self.ear is not None:
+            self._speech = asyncio.create_task(self._run_speech())
+
+    def _called(self) -> None:
+        """They said the name while it was off. The words go on coming from the same microphone."""
+        self.on = self.ear.open = True  # type: ignore[union-attr]
+        self.bus.publish(LiveState("listening"))
+        self.on_line("live mode ON: called by name")
 
     async def _on_when_heard(self) -> None:
         """The lid was shut (a Mac turns its microphone off then) or the microphone not allowed yet:
@@ -137,21 +157,27 @@ class LiveMode:
 
     async def turn_off(self, *, announce: bool = True) -> None:
         was_on, self.on = self.on, False
+        if self.ear is not None:
+            self.ear.open = False
         self._wait_no_more()
-        if self._speech is not None:
-            self._speech.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await self._speech
-            self._speech = None
+        await self._stop_speech()
         self._open_words = None
         self.conductor.queue.clear()
         self.conductor.speaking(False)
         with contextlib.suppress(Exception):
             await self.agent.stop()
         if announce:
-            self.bus.publish(LiveState("off"))
+            self.bus.publish(LiveState("off", self.ear is not None))
             if was_on:
-                self.on_line("live mode OFF: microphone closed")
+                self.on_line("live mode OFF: microphone closed" if self.ear is None else "live mode OFF: waiting for the name")
+            self._wait_for_name()
+
+    async def _stop_speech(self) -> None:
+        if self._speech is not None:
+            self._speech.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._speech
+            self._speech = None
 
     async def _run_speech(self) -> None:
         """Hear until cancelled. When the source ends or fails, connect again after a short,
@@ -194,6 +220,8 @@ class LiveMode:
                             lost, said, delay = None, False, self.retry_s
                 if lost is None or up is not None:
                     continue
+                if not self.on:
+                    continue  # only its name is waited for: try on, in silence
                 if clock() - lost >= self.give_up_s:
                     return self._deaf(problem)
                 if not said and clock() - lost >= self.trouble_s:
@@ -215,9 +243,11 @@ class LiveMode:
 
     def _deaf(self, e: BaseException | None) -> None:
         log.error("microphone stopped: %s", e)
+        if not self.on:
+            return
         self.on_line(f"microphone problem: {f'{type(e).__name__}: {e}' if e else 'the speech service ended'}")
         self.on = False
-        self.bus.publish(LiveState("off"))
+        self.bus.publish(LiveState("off", self.ear is not None))
         self.bus.publish(Trouble("I can't hear you right now.",
                                  "The speech service dropped out. Press ⌃⌥Space to try again."))
 
@@ -279,6 +309,11 @@ class LiveMode:
             else:
                 ev = await q.get()
             if not self.on or not ev.text.strip():
+                continue
+            if isinstance(ev, SpeechFinal) and listen_no_more(ev.text):
+                self.on_line(f'heard "{ev.text.strip()}" -> off')
+                held, speaking, guess = "", False, None
+                await self.turn_off()
                 continue
             if not isinstance(ev, SpeechPartial) or ev.utterance_id != cutter_id:
                 guess = None

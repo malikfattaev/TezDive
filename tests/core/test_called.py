@@ -31,6 +31,8 @@ from tezdive.safety.answer import Question
     ("Макс", "Мак, открой почту", "Мак, открой почту"),
     ("Jarvis", "Сервис открой", "Сервис открой"),
     ("", "Джарвис, открой почту", "Джарвис, открой почту"),
+    ("", "Тестдайв, открой почту", "TezDive, открой почту"),  # as it is heard
+    ("", "Тест-драйв, запиши на пятницу", "Тест-драйв, запиши на пятницу"),
     ("Jarvis", "", ""),
 ])
 def test_the_name_is_known_by_its_sound_where_somebody_is_called(name, heard, written):
