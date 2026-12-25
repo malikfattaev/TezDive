@@ -55,6 +55,7 @@ from ..core.events import (
     ActionFinished,
     ActionStarted,
     AgentSaid,
+    AnswerShown,
     CanvasSignal,
     Countdown,
     Drawing,
@@ -102,6 +103,7 @@ class OverlayBridge:
         self.live = live
         self.strip = Strip(self._later, steps=captions, buttons=live)
         self._sent: dict[str, Any] = {}  # the last strip message
+        self._told = 0  # the last answer or question that came up
         self._mood = "idle"  # the last one sent
         self._pointed = ""  # the countdown the pointer was sent to
         self._stand_up: asyncio.TimerHandle | None = None
@@ -132,6 +134,10 @@ class OverlayBridge:
         if msg != self._sent:
             self._sent = msg
             self.sink.send(msg)
+            if msg["state"] in ("answer", "question") and msg["n"] != self._told:
+                self._told = msg["n"]
+                question = self.strip.question  # (shown as a title and buttons, and said whole)
+                self.bus.publish(AnswerShown(question["said"] if question is not None else msg["text"]))
         if self.strip.mood != self._mood:
             self._mood = self.strip.mood
             self.sink.send({"t": "mood", "mood": self._mood})

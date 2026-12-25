@@ -140,6 +140,13 @@ class AgentSaid(Event):
 
 
 @dataclass
+class AnswerShown(Event):
+    """An answer or a question has come up over the flower: the moment to read it aloud."""
+
+    text: str
+
+
+@dataclass
 class TaskStatus(Event):
     task_id: str
     state: str  # running | waiting_confirmation | done | failed | stopped

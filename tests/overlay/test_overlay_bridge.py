@@ -8,6 +8,7 @@ from tezdive.core.events import (
     ActionFinished,
     ActionStarted,
     AgentSaid,
+    AnswerShown,
     Countdown,
     Drawing,
     EventBus,
@@ -457,6 +458,29 @@ def test_looking_at_the_screen_shows_nothing_but_saving_one_is_said():
     from tezdive.overlay.wording import describe
     assert describe(Action(ActionKind.SCREENSHOT, text="")) == ""
     assert describe(Action(ActionKind.SCREENSHOT, text="desktop")) == "Saving a screenshot"
+
+
+# ---------------------------------------------------------------- read aloud
+def test_an_answer_is_told_when_it_comes_up_and_nothing_else_is():
+    bridge, _ = make()
+    told = bridge.bus.subscribe(AnswerShown)
+    said = lambda: [told.get_nowait().text for _ in range(told.qsize())]
+    bridge.handle(TaskStatus("t1", "running", "найди письмо"))
+    bridge.handle(ActionStarted(Action(ActionKind.CLICK), Point(1, 1), "Inbox"))
+    bridge.handle(Trouble("I can't hear", "Open the lid"))
+    bridge.handle(TaskStatus("t1", "stopped", "stopped"))
+    assert said() == []
+    bridge.handle(AgentSaid("Письмо от Маши.", "t2"))
+    assert said() == ["Письмо от Маши."]
+    bridge.handle(AgentSaid("Кому отправить?\n- Маше\n- Пете", "t2", is_question=True))
+    assert said() == ["Кому отправить?\n- Маше\n- Пете"]
+    bridge.handle(TaskStatus("t2", "running", "Маше"))
+    bridge.handle(SpeechPartial("И ещё"))  # an answer that comes while they speak waits until they have finished
+    bridge.handle(TaskStatus("t2", "done", "Отправлено."))
+    assert said() == []
+    bridge.handle(SpeechFinal("И ещё"))
+    bridge.clock.pass_(1)
+    assert said() == ["Отправлено."]
 
 
 # ---------------------------------------------------------------- the flower
