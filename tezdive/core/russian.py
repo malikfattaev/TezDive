@@ -564,8 +564,16 @@ def same_sound(a: set[str], b: set[str]) -> bool:
     sound exactly so."""
     if not a.isdisjoint(b):
         return True
-    return any(min(len(x), len(y)) >= 5 and 2 * min(len(x), len(y)) >= _SAME * (len(x) + len(y))
-               and difflib.SequenceMatcher(None, x, y).ratio() >= _SAME for x in a for y in b)
+    return any(min(len(x), len(y)) >= 5 and 2 * min(len(x), len(y)) >= _SAME * (len(x) + len(y)) and _alike(x, y)
+               for x in a for y in b)
+
+
+def _alike(x: str, y: str) -> bool:
+    """The letters are counted first: nearly all pairs differ in them already, and comparing the order of the
+    letters of a full screen of names took 0.4 s."""
+    need = _SAME * (len(x) + len(y))
+    return 2 * sum(min(x.count(c), y.count(c)) for c in set(x)) >= need \
+        and difflib.SequenceMatcher(None, x, y).ratio() >= _SAME
 
 
 def open_name(text: str) -> str | None:
