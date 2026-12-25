@@ -124,6 +124,7 @@ class _Utterance:
         self.ended = False
         self.inflight: set[asyncio.Task[None]] = set()
         self.confirmed = False  # has min_speech_ms of voice
+        self.skipped = False  # nobody wants to know what is said in it
         self.prev_final: asyncio.Task[None] | None = None
         self.stats = UtteranceStats(uid, start_ms)
 
@@ -224,8 +225,13 @@ class StreamingSpeech(SpeechSource):
         if (not speech and utt.silence_ms >= cfg.endpoint_ms) or too_long:
             await self._endpoint(utt, frame.end_ms)
             return
-        if utt.confirmed:
+        if utt.confirmed and not utt.skipped:
             await self._schedule(utt)
+
+    def skip(self) -> None:
+        """What is being said now need not be recognised any further."""
+        if self._utt is not None:
+            self._utt.skipped = True
 
     async def flush(self) -> None:
         """End of input: finish the current utterance (if any) and wait for all decodes."""
@@ -319,7 +325,7 @@ class StreamingSpeech(SpeechSource):
         self, utt: _Utterance, pcm: bytes, prompt: str, gen: int, audio_end: float, final_quality: bool
     ) -> None:
         text = await self._decode(utt, pcm, final_quality, prompt)
-        if gen != utt.commit_gen:
+        if gen != utt.commit_gen or utt.skipped:
             return  # a commit happened meanwhile: this text overlaps the committed part
         await self._after_previous_final(utt)
         full = join_text(prompt, text)
@@ -352,8 +358,8 @@ class StreamingSpeech(SpeechSource):
         # the VAD is not reset: its noise floor stays valid across utterances
         utt.stats.endpoint_ms = at_ms
         utt.stats.speech_end_ms = utt.voiced_end_ms
-        if not utt.confirmed:
-            return  # too short: a click or a cough
+        if not utt.confirmed or utt.skipped:
+            return  # (too short: a click or a cough)
         self.utterances.append(utt.stats)
         if self.config.inline:
             await self._final_job(utt)

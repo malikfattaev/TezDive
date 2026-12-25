@@ -358,3 +358,19 @@ async def test_mic_source_end_to_end(fake_sounddevice):
         await task
     assert fin.text == "hello mic"
     assert fake_sounddevice.instances[0].closed
+
+
+async def test_what_nobody_wants_to_know_is_not_recognised_any_further():
+    bus = EventBus()
+    q = bus.subscribe(SpeechPartial, SpeechFinal)
+    tx = FakeTranscriber({440: TEXT})
+    sp = StreamingSpeech(ArraySource(S(400) + synth.tone(2500, 440) + S(900)), tx, bus, config=SpeechConfig(inline=True))
+    transcribe = tx.transcribe
+
+    def once(pcm, **kw):
+        sp.skip()  # its first words tell them that it is not for them
+        return transcribe(pcm, **kw)
+
+    tx.transcribe = once
+    await sp.run()
+    assert len(tx.calls) == 1 and q.empty()
