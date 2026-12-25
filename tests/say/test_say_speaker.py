@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 
-from tezdive.core.events import AnswerShown, EventBus, LiveState, VoiceActivity
+from tezdive.core.events import AnswerReady, EventBus, LiveState, VoiceActivity
 from tezdive.say.speaker import Speaker
 
 
@@ -52,9 +52,9 @@ async def speaking(on=True):
 
 async def test_an_answer_is_read_sentence_by_sentence_and_once():
     async with speaking() as (bus, voice):
-        bus.publish(AnswerShown("Нашёл 2 письма. Открыть?"))
-        bus.publish(AnswerShown("Нашёл 2 письма. Открыть?"))  # the end of the task shows it again
-        bus.publish(AnswerShown("Готово."))
+        bus.publish(AnswerReady("Нашёл 2 письма. Открыть?"))
+        bus.publish(AnswerReady("Нашёл 2 письма. Открыть?"))  # the end of the task shows it again
+        bus.publish(AnswerReady("Готово."))
         await until(lambda: "Готово." in voice.did)
         assert voice.did == ["Нашёл два письма.", "Открыть?", "Готово."]
 
@@ -62,14 +62,14 @@ async def test_an_answer_is_read_sentence_by_sentence_and_once():
 async def test_it_is_silent_when_somebody_speaks_and_does_not_go_on():
     async with speaking() as (bus, voice):
         voice.lasts_s = 60
-        bus.publish(AnswerShown("Первое. Второе."))
-        bus.publish(AnswerShown("Третье."))
+        bus.publish(AnswerReady("Первое. Второе."))
+        bus.publish(AnswerReady("Третье."))
         await until(lambda: voice.did)
         bus.publish(VoiceActivity(True))
         await until(lambda: "<stop>" in voice.did)
         voice.lasts_s = 0
         bus.publish(VoiceActivity(False))
-        bus.publish(AnswerShown("Первое. Второе."))  # asked again: said again
+        bus.publish(AnswerReady("Первое. Второе."))  # asked again: said again
         await until(lambda: voice.did[-1] == "Второе.")
         assert [d for d in voice.did if d != "<stop>"] == ["Первое.", "Первое.", "Второе."]
 
@@ -77,7 +77,7 @@ async def test_it_is_silent_when_somebody_speaks_and_does_not_go_on():
 async def test_an_answer_waits_while_somebody_speaks():
     async with speaking() as (bus, voice):
         bus.publish(VoiceActivity(True))
-        bus.publish(AnswerShown("Готово."))
+        bus.publish(AnswerReady("Готово."))
         await asyncio.sleep(0.05)
         assert voice.did == []
         bus.publish(VoiceActivity(False))
@@ -87,11 +87,11 @@ async def test_an_answer_waits_while_somebody_speaks():
 async def test_pause_silences_it():
     async with speaking() as (bus, voice):
         voice.lasts_s = 60
-        bus.publish(AnswerShown("Первое. Второе."))
+        bus.publish(AnswerReady("Первое. Второе."))
         await until(lambda: voice.did)
         bus.publish(LiveState("off"))
         await until(lambda: voice.did == ["Первое.", "<stop>"])
-        bus.publish(AnswerShown("Готово."))
+        bus.publish(AnswerReady("Готово."))
         await asyncio.sleep(0.05)
         assert voice.did == ["Первое.", "<stop>"]
 
@@ -99,8 +99,8 @@ async def test_pause_silences_it():
 async def test_a_voice_that_fails_does_not_end_anything():
     async with speaking() as (bus, voice):
         voice.play = lambda sound: 1 / 0
-        bus.publish(AnswerShown("Первое."))
+        bus.publish(AnswerReady("Первое."))
         await asyncio.sleep(0.05)
         del voice.play
-        bus.publish(AnswerShown("Второе."))
+        bus.publish(AnswerReady("Второе."))
         await until(lambda: voice.did == ["Второе."])

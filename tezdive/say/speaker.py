@@ -1,5 +1,5 @@
-"""When TezDive speaks: it reads aloud each answer that comes up over the flower, and is silent the
-moment somebody else begins to speak."""
+"""When TezDive speaks: it reads each answer aloud, and is silent the moment somebody else begins
+to speak. What it reads is not on the screen."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
-from ..core.events import AnswerShown, EventBus, LiveState, VoiceActivity
+from ..core.events import AnswerReady, EventBus, LiveState, VoiceActivity
 from .words import sentences
 
 log = logging.getLogger(__name__)
@@ -19,12 +19,17 @@ class Speaker:
     def __init__(self, bus: EventBus, voice: Any, expect_sound: Callable[[], None] = lambda: None) -> None:
         """`expect_sound`: told a moment before it speaks, so that the microphone does not hear it."""
         self.voice, self.expect_sound = voice, expect_sound
-        self._q = bus.subscribe(AnswerShown, VoiceActivity, LiveState)
+        self._q = bus.subscribe(AnswerReady, VoiceActivity, LiveState)
         self._on = False
         self._quiet = asyncio.Event()  # nobody is speaking
         self._quiet.set()
         self._last = ""
         self._saying: list[asyncio.Task[None]] = []  # one after another
+
+    @property
+    def speaks(self) -> bool:
+        """An answer would be heard now. (Until the model is here, answers are shown.)"""
+        return self._on and self.voice.ready
 
     async def run(self) -> None:
         # (a thread of the event loop's pool would keep the program from ending while it downloads)
@@ -32,9 +37,9 @@ class Speaker:
         try:
             while True:
                 ev = await self._q.get()
-                if isinstance(ev, AnswerShown):
-                    # (the end of a task often shows again what has just been said)
-                    if self._on and self.voice.ready and ev.text != self._last:
+                if isinstance(ev, AnswerReady):
+                    # (the end of a task often says again what has just been said)
+                    if self.speaks and ev.text != self._last:
                         self._last = ev.text
                         self._saying = [t for t in self._saying if not t.done()]
                         self._saying.append(asyncio.create_task(self._say(ev.text, self._saying[-1:])))
@@ -54,7 +59,7 @@ class Speaker:
     def _load(self) -> None:
         try:
             self.voice.load()
-        except Exception as e:  # noqa: BLE001 - no network the first time, ...: the answers are still shown
+        except Exception as e:  # noqa: BLE001 - no network the first time, ...: the answers are shown
             log.warning("no voice: %s: %s", type(e).__name__, e)
 
     def _hush(self) -> None:
@@ -85,5 +90,5 @@ class Speaker:
                 await asyncio.wait({starting})
             await asyncio.to_thread(self.voice.stop)
             raise
-        except Exception as e:  # noqa: BLE001 - it is on the screen, too
+        except Exception as e:  # noqa: BLE001 - the next one may work
             log.warning("could not say it: %s: %s", type(e).__name__, e)

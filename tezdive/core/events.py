@@ -140,8 +140,8 @@ class AgentSaid(Event):
 
 
 @dataclass
-class AnswerShown(Event):
-    """An answer or a question has come up over the flower: the moment to read it aloud."""
+class AnswerReady(Event):
+    """The moment to read an answer or a question aloud: it is their turn to listen."""
 
     text: str
 

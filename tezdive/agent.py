@@ -15,6 +15,7 @@ import logging
 import os
 import sys
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from .core import russian
@@ -82,6 +83,7 @@ class Agent(AgentControl):
         self.bus = bus or EventBus()
         self.overlay = overlay
         self._overlay_proc: object | None = None
+        self.aloud: Callable[[], bool] = lambda: False  # answers are heard now, not shown
         self._clickable = False  # the overlay has buttons somebody listens to
         self._tasks: dict[str, _Task] = {}
         self._ids = itertools.count(1)
@@ -147,7 +149,8 @@ class Agent(AgentControl):
             captions = os.environ.get("TEZDIVE_CAPTIONS", "1").lower() not in ("0", "false", "no", "off")
             card = self.conversation and os.environ.get("TEZDIVE_CARD", "1").lower() not in ("0", "false", "no", "off")
             self._background.append(
-                asyncio.create_task(OverlayBridge(self.bus, proc, captions=captions or card, live=self.conversation).run()))
+                asyncio.create_task(OverlayBridge(
+                    self.bus, proc, captions=captions or card, live=self.conversation, aloud=lambda: self.aloud()).run()))
             self._clickable = self.conversation
         except Exception as e:  # noqa: BLE001 - optional part
             log.warning("overlay not running: %s", e)

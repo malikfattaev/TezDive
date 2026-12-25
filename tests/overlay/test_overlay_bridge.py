@@ -8,7 +8,7 @@ from tezdive.core.events import (
     ActionFinished,
     ActionStarted,
     AgentSaid,
-    AnswerShown,
+    AnswerReady,
     Countdown,
     Drawing,
     EventBus,
@@ -461,9 +461,9 @@ def test_looking_at_the_screen_shows_nothing_but_saving_one_is_said():
 
 
 # ---------------------------------------------------------------- read aloud
-def test_an_answer_is_told_when_it_comes_up_and_nothing_else_is():
+def test_answers_are_read_aloud_and_nothing_else_is():
     bridge, _ = make()
-    told = bridge.bus.subscribe(AnswerShown)
+    told = bridge.bus.subscribe(AnswerReady)
     said = lambda: [told.get_nowait().text for _ in range(told.qsize())]
     bridge.handle(TaskStatus("t1", "running", "найди письмо"))
     bridge.handle(ActionStarted(Action(ActionKind.CLICK), Point(1, 1), "Inbox"))
@@ -481,6 +481,25 @@ def test_an_answer_is_told_when_it_comes_up_and_nothing_else_is():
     bridge.handle(SpeechFinal("И ещё"))
     bridge.clock.pass_(1)
     assert said() == ["Отправлено."]
+
+
+def test_what_is_heard_is_not_shown():
+    heard = [True]
+    bridge, sink = make(aloud=lambda: heard[0])
+    told = bridge.bus.subscribe(AnswerReady)
+    bridge.handle(AgentSaid("Письмо от Маши.", "t1"))
+    bridge.handle(AgentSaid("Кому отправить?", "t1", is_question=True))
+    assert told.qsize() == 2
+    assert not any("text" in m for m in sink.sent if m.get("state") in ("answer", "question"))
+    assert sink.strip["state"] == "listening"
+    bridge.handle(TaskStatus("t1", "running", "Маше"))
+    bridge.handle(NeedsConfirmation(Action(ActionKind.CLICK), "delete the file"))
+    assert sink.strip["state"] == "yes"  # the buttons are still there
+    bridge.handle(Trouble("I can't hear", "Open the lid"))
+    bridge.strip.confirm = None
+    heard[0] = False  # no voice: then it is read on the screen
+    bridge.handle(AgentSaid("Готово.", "t2"))
+    assert sink.strip["text"] == "Готово."
 
 
 # ---------------------------------------------------------------- the flower

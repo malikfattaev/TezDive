@@ -55,7 +55,7 @@ from ..core.events import (
     ActionFinished,
     ActionStarted,
     AgentSaid,
-    AnswerShown,
+    AnswerReady,
     CanvasSignal,
     Countdown,
     Drawing,
@@ -95,15 +95,17 @@ class OverlayBridge:
     """Subscribes to the bus and tells the overlay what to show."""
 
     def __init__(self, bus: EventBus, sink: Sink, *, stand_up_s: float = 2.5,
-                 captions: bool = True, live: bool = False) -> None:
+                 captions: bool = True, live: bool = False,
+                 aloud: Callable[[], bool] = lambda: False) -> None:
         """`captions`: show each step on the strip; without it only what the
-        person must see. `live`: live mode, where the strip's buttons are listened to."""
+        person must see. `live`: live mode, where the strip's buttons are listened to.
+        `aloud`: answers and questions are heard now, so they are not shown."""
         self.bus, self.sink = bus, sink
         self.stand_up_s = stand_up_s  # after a failure the pointer lies fallen this long
-        self.live = live
+        self.live, self.aloud = live, aloud
         self.strip = Strip(self._later, steps=captions, buttons=live)
         self._sent: dict[str, Any] = {}  # the last strip message
-        self._told = 0  # the last answer or question that came up
+        self._told = 0  # the last answer or question
         self._mood = "idle"  # the last one sent
         self._pointed = ""  # the countdown the pointer was sent to
         self._stand_up: asyncio.TimerHandle | None = None
@@ -131,13 +133,16 @@ class OverlayBridge:
 
     def _flush(self) -> None:
         msg = self.strip.message()
+        if msg["state"] in ("answer", "question"):
+            if msg["n"] != self._told:
+                self._told = msg["n"]
+                question = self.strip.question  # (shown as a title and buttons, and said whole)
+                self.bus.publish(AnswerReady(question["said"] if question is not None else msg["text"]))
+            if self.aloud():
+                msg = {"t": "strip", "on": msg["on"], "state": "listening"}
         if msg != self._sent:
             self._sent = msg
             self.sink.send(msg)
-            if msg["state"] in ("answer", "question") and msg["n"] != self._told:
-                self._told = msg["n"]
-                question = self.strip.question  # (shown as a title and buttons, and said whole)
-                self.bus.publish(AnswerShown(question["said"] if question is not None else msg["text"]))
         if self.strip.mood != self._mood:
             self._mood = self.strip.mood
             self.sink.send({"t": "mood", "mood": self._mood})
