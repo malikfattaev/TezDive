@@ -33,6 +33,8 @@ struct PanelView: View {
                 if model.showsSettings {
                     VStack(spacing: 0) {
                         Line()
+                        answersPart
+                        Line()
                         namePart
                     }
                     .transition(.opacity)
@@ -92,6 +94,14 @@ struct PanelView: View {
             }
         }
         .padding(.vertical, Style.inset).padding(.horizontal, 13)
+    }
+
+    private var answersPart: some View {
+        VStack(spacing: 8) {
+            Caption(text: "Answers")
+            Choice(options: Answers.allCases, title: \.title, chosen: model.answers)
+        }
+        .padding(Style.inset)
     }
 
     private var namePart: some View {

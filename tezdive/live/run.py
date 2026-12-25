@@ -331,8 +331,11 @@ async def run_live(*, start_on: bool = True, control: bool = False, **kwargs: An
     rt = await build_live(on_line=line, **kwargs)
     line("double-tap Right Option to turn listening on or off; Ctrl-C to quit")
     stop = asyncio.Event()
-    speaker = Speaker(rt.agent.bus, Voice(), rt.expect_sound)
-    side = [asyncio.create_task(_flower_button(rt.agent.bus)), asyncio.create_task(speaker.run())]
+    side = [asyncio.create_task(_flower_button(rt.agent.bus))]
+    if os.environ.get("TEZDIVE_ANSWERS") != "text":  # chosen in the panel
+        speaker = Speaker(rt.agent.bus, Voice(), rt.expect_sound)
+        rt.agent.aloud = lambda: speaker.speaks
+        side.append(asyncio.create_task(speaker.run()))
     if control:
         side += [asyncio.create_task(_control(rt, stop)), asyncio.create_task(_report(rt))]
     main = asyncio.create_task(rt.mode.run(start_on=start_on))

@@ -66,6 +66,15 @@ import SwiftUI
         })
     }
 
+    var answers: Binding<Answers> {
+        Binding(get: { Answers.chosen }, set: { [weak self] chosen in
+            guard chosen != Answers.chosen else { return }
+            self?.objectWillChange.send()
+            Answers.chosen = chosen
+            self?.onSettingsChanged()
+        })
+    }
+
     /// The name in the field is the one it answers to from now on.
     func saveName() {
         name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))

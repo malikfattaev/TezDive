@@ -34,17 +34,17 @@ async def close():
         await asyncio.sleep(60)  # half started: does not close either
 
 run.build_live = build
-Voice.load = lambda self: None
+Voice.load = lambda self: print("voice loaded", file=sys.stderr, flush=True)
 os.environ.pop("TEZDIVE_TRACE", None)
 print("ready", file=sys.stderr, flush=True)
 sys.exit(asyncio.run(run.run_live(start_on=False, control=True)))
 """
 
 
-@pytest.mark.parametrize(("what", "code"), [("fails", 1), ("works", 0)])
-def test_a_failed_start_is_said_and_ends_the_program(tmp_path, what, code):
+@pytest.mark.parametrize(("what", "code", "answers"), [("fails", 1, "voice"), ("works", 0, "voice"), ("works", 0, "text")])
+def test_a_failed_start_is_said_and_ends_the_program(tmp_path, what, code, answers):
     p = subprocess.Popen([sys.executable, "-c", PROGRAM, what], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                         stderr=subprocess.PIPE, text=True, env={**os.environ, "HOME": str(tmp_path)})
+                         stderr=subprocess.PIPE, text=True, env={**os.environ, "HOME": str(tmp_path), "TEZDIVE_ANSWERS": answers})
     try:
         while p.stderr.readline() != "ready\n":
             assert p.poll() is None
@@ -58,6 +58,7 @@ def test_a_failed_start_is_said_and_ends_the_program(tmp_path, what, code):
         p.kill()
     sent = [json.loads(x) for x in p.stdout.read().splitlines()]
     errors = p.stderr.read()
+    assert ("voice loaded" in errors) == (answers == "voice")  # text needs no voice
     assert "Traceback" not in errors and "Fatal" not in errors
     stopped = [m["text"] for m in sent if m.get("state") == "stopped"]
     assert stopped == (["TezDive could not go on: no event tap for you"] if what == "fails" else [])

@@ -3,7 +3,7 @@ import SwiftUI
 /// The look of the panel: the system's own glass with round corners, thin lines between the parts, one blue.
 enum Style {
     static let width: CGFloat = 240
-    static let height: CGFloat = 860  // of the window: room for all there can be in the panel
+    static let height: CGFloat = 960  // of the window: room for all there can be in the panel
     static let inset: CGFloat = 16
     static let gap: CGFloat = 8  // under the menu bar, and between the two pieces of glass
     /// Clear room around the glass for its soft shadow, which the window's edge would cut off square.
@@ -88,6 +88,33 @@ struct SwitchRow: View {
             Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.switch).controlSize(.regular).tint(Style.blue)
         }
         .frame(height: 32)
+    }
+}
+
+/// One of a few, side by side: a blue piece slides under the chosen one.
+struct Choice<Option: Hashable>: View {
+    let options: [Option]
+    let title: (Option) -> String
+    @Binding var chosen: Option
+    @Namespace private var space
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { option in
+                Button { withAnimation(reduceMotion ? nil : Style.unfolding) { chosen = option } } label: {
+                    Text(title(option)).font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white.opacity(option == chosen ? 1 : 0.6))
+                        .frame(maxWidth: .infinity).frame(height: 24)
+                        .background { if option == chosen { Capsule().fill(Style.blue).matchedGeometryEffect(id: "chosen", in: space) } }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(option == chosen ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Capsule().fill(.white.opacity(0.1)))
     }
 }
 
