@@ -676,9 +676,9 @@ class Chooser:
     async def post(self, _url, json, headers):
         self.asked += 1
         questions, yes = json["questions"], {"noul": 1.0}
-        if "shows" in questions:
+        if "waits" in questions:
             self.checked.append(json["state"]["already_done"])
-            answers = {"left": {"noul": float(not self.sees)}, "waits": {"noul": 0.0}, "asks": {"noul": 0.0}, "shows": yes}
+            answers = {"left": {"noul": float(not self.sees)}, "waits": {"noul": 0.0}, "asks": {"noul": 0.0}}
         else:
             done = [d for d in json["state"]["already_done"] if d != "nothing yet"]
             kind, name = self.steps[len(done)] if self.about in json["state"]["task"].lower() else ("other", "")

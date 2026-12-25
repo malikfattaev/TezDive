@@ -45,9 +45,6 @@ _SAME_SPEECH_S = 10.0
 _NEXT_SURE, _ELEMENT_SURE = 0.9, 0.85
 
 
-_SEEN = 0.6
-
-
 def _ask(question: str, yes: str, no: str) -> dict[str, Any]:
     return {"type": "noul", "instructions": question, "criteria": {"true": yes, "false": no}}
 
@@ -194,8 +191,7 @@ def told_step(action: Action, snap: AXSnapshot | None) -> str:
     return format_action(action)
 
 
-# (measured on 38 steps, four of them on real screens: 16 to 18 of the 18 finished ones seen, none of the 20 others
-# taken for finished)
+# (measured on 34 steps: the 15 finished ones seen, none of the 19 others taken for finished)
 _CHECK_QUESTIONS = {
     "left": _ask("After the steps in `already_done`, is something that `task` asks for still left to do?",
                  "yes: a part of it is not done yet, what was typed is not sent or saved, or another step is needed",
@@ -204,10 +200,6 @@ _CHECK_QUESTIONS = {
                   "yes: a question to answer, a confirmation, a form to fill in or to save, a sign-in, an error, or it is "
                   "still loading",
                   "no: nothing in it holds up what was asked for"),
-    "shows": _ask("Does the window now look the way it does when what `task` asks for has been done?",
-                  "yes: what was opened, sent, switched, found or changed can be seen there, or what was closed or deleted "
-                  "is gone",
-                  "no: it looks as before, or shows something else, or it cannot be told"),
     "asks": _STEP_QUESTIONS["asks"],
 }
 
@@ -222,7 +214,7 @@ def read_check(answers: dict[str, Any]) -> str:
     yes = {k: float(answers[k]["noul"]) for k in _CHECK_QUESTIONS}
     if yes["waits"] > _NOT:
         return "held up"
-    return "yes" if max(yes["left"], yes["asks"]) <= _NOT and yes["shows"] >= _SEEN else ""
+    return "yes" if max(yes["left"], yes["asks"]) <= _NOT else ""
 
 
 def places(snap: AXSnapshot, programs: list[str]) -> list[tuple[str, str]]:
@@ -426,8 +418,8 @@ class Quick:
         return step
 
     async def finished(self, task: str, done: list[str], snap: AXSnapshot) -> str:
-        """"yes": it is sure that these steps were all of it and that the window shows it, so the planner need not
-        look. "held up": the window wants something first. "" otherwise."""
+        """"yes": it is sure that these steps were all of it, so the planner need not look. "held up": the window
+        wants something first. "" otherwise."""
         if not self.on or not done:
             return ""
         t0, how = time.monotonic(), None

@@ -48,7 +48,7 @@ class Jev:
         return "click", name, yes, p
 
     async def post(self, _url, json, headers):
-        if "shows" in json["questions"]:  # (it is not sure that the planner's work is finished)
+        if "waits" in json["questions"]:  # (it is not sure that the planner's work is finished)
             answers = {k: {"noul": 0.0} for k in json["questions"]}
             return type("Reply", (), {"raise_for_status": staticmethod(lambda: None), "json": staticmethod(lambda: {"answers": answers})})
         task, done = json["state"]["task"], [d for d in json["state"]["already_done"] if d != "nothing yet"]
