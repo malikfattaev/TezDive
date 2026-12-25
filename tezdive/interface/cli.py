@@ -71,8 +71,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     live = sub.add_parser("live", help="live mode: talk to it while it works (hotkey: double-tap Right Option)")
     agent_opts(live)
-    live.add_argument("--talker", help="fast model that handles what you say mid-task "
-                      "(env TEZDIVE_TALKER; default: the planner)")
     live.add_argument("--start-off", action="store_true", help="start with the microphone off")
     live.add_argument("--control", action="store_true",
                       help="for the menu-bar app: commands on stdin (toggle, quit), JSON state on stdout")
@@ -274,7 +272,7 @@ def check_planner(spec: str | None, env: dict[str, str] | None = None) -> Check:
     from ..decide.planners import PlannerConfigError, make_planner
 
     if not spec:
-        return Check("planner", "warn", "TEZDIVE_PLANNER not set: only simple commands work (no model)")
+        return Check("planner", "warn", "TEZDIVE_PLANNER not set: nothing can be done without a model")
     try:
         make_planner(spec, env=env)
     except PlannerConfigError as e:
@@ -358,7 +356,6 @@ def cmd_live(args: argparse.Namespace, cfg: TezDiveConfig) -> int:
     try:
         return asyncio.run(run_live(
             platform=str(kwargs["platform"]), planner=str(kwargs["planner"]),
-            talker=args.talker or os.environ.get("TEZDIVE_TALKER"),
             latency_log=kwargs["latency_log"], overlay=not args.no_overlay,  # type: ignore[arg-type]
             start_on=not args.start_off, control=args.control,
         ))

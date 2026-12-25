@@ -6,7 +6,7 @@
   indented one space per parent level, trimmed to a token budget (least useful elements first).
 - `render_diff()` renders an AXDiff the same way with +/~/- prefixes.
 - `ScreenshotPolicy` decides when a frame goes along with the tree.
-- `build_turn_text()` assembles one user turn (task, steering notes, results, screen).
+- `build_turn_text()` assembles one user turn (task, steering notes, results).
 
 Token counts are estimated as characters / 4; no tokenizer dependency.
 """
@@ -506,20 +506,10 @@ def render_diff(
 
 _GRID = 8  # the window in 8 x 8 parts...
 _TOLD = 0.35  # ...and how many of them must have something named in them
-# Words about what only a picture shows.
-_ABOUT_LOOKS = re.compile(
-    r"\b(?:picture|photo|image|video|screenshot|colou?r|red|green|blue|yellow|icon|chart|graph|look(?:s|ing)? like|"
-    r"on (?:the|my) screen|do you see|can you see|what is this|what's this|this bug|"
-    r"фот\w+|картин\w+|изображен\w+|видео|видос\w*|скрин\w*|рисун\w+|цвет\w*|красн\w+|зел[её]н\w+|син(?:ий|яя|юю|ее|ей)|ж[её]лт\w+|"
-    r"иконк\w+|значок|график\w*|диаграмм\w+|на экране|видишь|видно|выгляд\w+|дизайн\w*|"
-    r"что это|кто это|вот (?:это|этот|эту|эта|эти|здесь|тут)|этот баг|ошибк\w+)\b", re.IGNORECASE)
-
-
 @dataclass
 class ScreenshotPolicy:
     """When to send a frame with the tree. Frames cost tokens and capture time, so only:
-    - it is the first look at a new request, and the words are about something they see ("what is in
-      the photo", "the red one"), or the tree says nothing about most of the window,
+    - it is the first look at a new request, and the tree says nothing about most of the window,
     - the tree is nearly empty (canvas apps, games, remote desktops, some Electron views),
     - the planner asked with `// screenshot`,
     - the previous command failed (the tree may not show why).
@@ -563,11 +553,11 @@ class ScreenshotPolicy:
 
     def should_attach(
         self, snapshot: AXSnapshot | None, *, requested: bool = False, after_failure: bool = False,
-        first: bool = False, words: str = "",
+        first: bool = False,
     ) -> bool:
         if self.always or requested:
             return True
-        if first and self.first_look and (_ABOUT_LOOKS.search(words) or not self.is_told(snapshot)):
+        if first and self.first_look and not self.is_told(snapshot):
             return True
         if after_failure and self.after_failure:
             return True
@@ -579,19 +569,15 @@ class ScreenshotPolicy:
 
 def build_turn_text(
     *,
-    observation: str,
     task: str | None = None,
     user_notes: list[str] | None = None,
     results: list[str] | None = None,
-    screenshot_attached: bool = False,
     live_notes: list[str] | None = None,
     asked: list[str] | None = None,
     overlay: str = "",
     known: str = "",
-    speaking: str = "",  # words of a request that is still being spoken
     signals: list[str] | None = None,  # what canvas pages signalled (TezDive.signal) since the last turn
     faces: str = "",  # which face carries which name tag, and where
-    overheard: list[str] | None = None,  # said shortly before, and taken as said to somebody else
     names: dict[str, str] | None = None,  # words of theirs that sound like a program on this computer
 ) -> str:
     parts: list[str] = []
@@ -599,18 +585,13 @@ def build_turn_text(
         parts.append(f"Task: {task}")
     for note in user_notes or []:
         parts.append(f"User: {note}")
-    if overheard:
-        parts.append("Heard just before, probably not for you: " + " / ".join(overheard))
     if known:
         parts.append("What you remember that may help:\n" + known)
     if asked:
         # a long spoken request arrives in pieces over many turns; without the list, parts of
         # it were simply forgotten (two of four windows in one real session)
         parts.append("All they said during this task, in order (later words win; some is only chatter):\n" + "\n".join(f"{i}. {n[:300]}" for i, n in enumerate(asked[-14:], 1))
-                     + ("" if speaking else
-                        "\nDo every part that is not done yet."))
-    if speaking:
-        parts.append(f'The user is STILL SPEAKING. Heard so far, unfinished: "{speaking}"')
+                     + "\nDo every part that is not done yet.")
     if names:
         parts.append("\n".join(f'"{said}" sounds like the program {name}' for said, name in names.items()))
     if signals:
@@ -626,7 +607,4 @@ def build_turn_text(
                      + "\n".join(f"- {n}" for n in live_notes))
     if overlay:
         parts.append(f"On your overlay now: {overlay}. Clear what is finished with.")
-    parts.append("Screen:\n" + observation)
-    if screenshot_attached:
-        parts.append("A screenshot of the screen is attached.")
     return "\n\n".join(parts)

@@ -202,13 +202,8 @@ def test_screenshot_policy():
 
 
 def test_build_turn_text():
-    t = build_turn_text(observation="App: X", task="do it", user_notes=["use the red one"],
-                        results=["ok: click #e1"], screenshot_attached=True)
-    assert t == (
-        "Task: do it\n\nUser: use the red one\n\n"
-        "Results of your last commands:\nok: click #e1\n\nScreen:\nApp: X\n\n"
-        "A screenshot of the screen is attached."
-    )
+    t = build_turn_text(task="do it", user_notes=["use the red one"], results=["ok: click #e1"])
+    assert t == "Task: do it\n\nUser: use the red one\n\nResults of your last commands:\nok: click #e1"
 
 
 def test_all_open_windows_are_listed_in_both_kinds_of_view():
@@ -239,8 +234,6 @@ def test_a_picture_comes_with_a_request_only_when_the_list_does_not_tell():
     browser = window(*((40 * i, 0, 40, 40) for i in range(20)))  # its own buttons, and nothing of the page
     camera = window(*((100 * i, 740, 80, 50) for i in range(8)))  # a row of buttons under a live picture
     assert policy.is_told(chat) and not policy.is_told(browser) and not policy.is_told(camera)
-    assert not policy.should_attach(chat, first=True, words="ответь ему, что я еду")
-    assert policy.should_attach(chat, first=True, words="что там на фотографии?")
-    assert policy.should_attach(browser, first=True, words="ответь ему, что я еду")
-    assert policy.should_attach(camera, first=True, words="начинай по слову «давай»")
-    assert not policy.should_attach(browser, words="что там на фотографии?")  # it has seen it by now
+    assert not policy.should_attach(chat, first=True)
+    assert policy.should_attach(browser, first=True) and policy.should_attach(camera, first=True)
+    assert not policy.should_attach(browser)  # it has seen it by now

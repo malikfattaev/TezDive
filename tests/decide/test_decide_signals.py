@@ -145,23 +145,7 @@ async def test_clearing_the_signalling_canvas_lets_the_task_end():
     assert out.state == "done" and out.message == "Game over."
 
 
-async def test_2048_on_autoplay_makes_150_moves_until_stop():
-    moves = []
-
-    def on_perform(action, _p):
-        if action.kind.value == "key":
-            moves.append(action.text)
-            if len(moves) == 150:
-                asyncio.get_running_loop().create_task(runner.steer("stop"))
-
-    planner = FakePlanner([], when_exhausted="key left\nkey up\nkey right\nkey down\nkey left\n")
-    runner, _ = make(planner, ScriptedPlatform(on_perform=on_perform), conversation=True, max_steps=60, max_turns=25)
-    out = await asyncio.wait_for(runner.run("play 2048 automatically", "t1"), 10)
-    assert out.state == "stopped" and 150 <= len(moves) <= 155
-    assert len(planner.calls) >= 30  # more answers than max_turns, more moves than max_steps
-
-
-async def test_without_until_stop_words_the_old_limits_hold():
+async def test_a_task_has_a_limit():
     planner = FakePlanner([], when_exhausted="key left\nkey up\n")
     runner, _ = make(planner, conversation=True, max_steps=10, max_turns=25)
     out = await asyncio.wait_for(runner.run("play 2048", "t1"), 5)
@@ -298,7 +282,7 @@ async def test_rock_paper_scissors_with_two_faces_five_rounds_move_and_judgement
             await until(lambda shots=shots: cam.shots > shots)  # the screenshot of that moment
             cam.showing = "Sam=rock,Maya=rock"  # hands down a moment later: must not be what is judged
         await until(lambda: runner.resting and runner._rests == 6)
-        assert conductor.decisions == [] and len(brain.judged) == 5
+        assert len(brain.judged) == 5
         for (rnd, mine, seen), want, (p, m) in zip(brain.judged, stored, hands, strict=True):
             assert mine == want  # what it judged with is the move it stored before the reveal
             assert seen == {"Sam": p, "Maya": m}
@@ -440,20 +424,3 @@ def test_canvas_name_update_is_read_as_an_update_block():
     assert out == ['canvas update "TezDive.start(2)"']
     assert parse_line(out[0]).shape == "update"
 
-
-async def test_finished_words_cut_off_the_answer_about_the_unfinished_ones():
-    """The answer about "open notes and" is still coming when the step ends differently: it is
-    dropped at once and the finished words are planned, not queued behind it (1.2 s live)."""
-    planner = FakePlanner([[(5000, "wait 0\n")], 'done "Typed."\n'])
-    runner, _cam = make(planner, conversation=True)
-    runner.user_speaking = True
-    task = asyncio.create_task(runner.run("open notes and", "t1", draft=True))
-    await until(lambda: len(planner.calls) == 1)
-    said = now_ms()
-    assert runner.close_draft("open notes and type hello")
-    runner.user_speaking = False
-    await until(lambda: len(planner.calls) == 2)
-    assert planner.calls[1].started_ms - said < 1000
-    assert planner.calls[0].cancelled
-    assert "type hello" in user_msgs(planner, 1)[-1].text
-    assert (await asyncio.wait_for(task, 3)).state == "done"

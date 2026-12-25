@@ -1,9 +1,9 @@
-"""The orchestrator: wires platform, router, planner runner, safety, speech and metrics
+"""The orchestrator: wires platform, planner runner, safety, speech and metrics
 into one AgentControl that the CLI and the menu-bar app drive.
 
 Flow for an instruction (typed or spoken):
-    1. Intent router: simple commands run directly, no model call.
-    2. Otherwise a TaskRunner streams the planner and runs each line as it completes.
+    a TaskRunner streams the planner and runs each line as it completes. In live mode it is asked while they
+    are still speaking (hearing()), so that the answer is there soon after they stop.
 Speech: a SpeechFinal starts a task (or steers the running one); "stop" stops it.
 """
 
@@ -14,14 +14,11 @@ import itertools
 import logging
 import os
 import sys
-from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from .core import russian
 from .core.events import (
-    ActionFinished,
     ActionStarted,
     Drawing,
     EventBus,
@@ -32,7 +29,6 @@ from .core.events import (
 )
 from .core.interfaces import (
     AgentControl,
-    IntentRouter,
     LatencyRecorder,
     Planner,
     PointerModel,
@@ -41,11 +37,11 @@ from .core.interfaces import (
     TaskOutcome,
 )
 from .core.platform import Platform
-from .core.protocol import parse_line
-from .core.types import Action, ActionKind, AXSnapshot, Risk, Target, now_ms
+from .core.types import ActionKind, now_ms
 
 if TYPE_CHECKING:
-    from .decide.quick import Quick
+    from .core.russian import AppNames
+    from .decide.runner import TaskRunner
 
 log = logging.getLogger("tezdive.agent")
 
@@ -70,7 +66,6 @@ class Agent(AgentControl):
         platform: Platform,
         planner: Planner | None,
         *,
-        router: IntentRouter | None = None,
         safety: SafetyGate | None = None,
         pointer: PointerModel | None = None,
         latency: LatencyRecorder | None = None,
@@ -80,7 +75,6 @@ class Agent(AgentControl):
     ) -> None:
         self.platform = platform
         self.planner = planner
-        self.router = router
         self.safety = safety
         self.pointer = pointer
         self.latency = latency
@@ -102,14 +96,11 @@ class Agent(AgentControl):
         # conversation and the planner remembers what was asked and done before.
         self.conversation = False
         self._speaking = False
-        self._session: object | None = None
+        self._session: TaskRunner | None = None
         self._follower: object | None = None
         self.memory: object | None = None  # tezdive.brain.Memory, in live mode
-        self.quick: Quick | None = None  # chooses single clicks, when there is a key for it
-        self._glanced: tuple[float, AXSnapshot] | None = None  # the screen while they speak
-        self._glancing: asyncio.Task | None = None
+        self.apps: AppNames | None = None  # the programs on this Mac, by their sound
         self._tidy: asyncio.TimerHandle | None = None
-        self._overheard: deque[tuple[float, str]] = deque(maxlen=3)
         self.overlay_idle_s = 60.0  # what a finished request left on the overlay goes after this
         self._session_used_ms = 0.0
         self.session_idle_s = 900.0  # after this long without a request, start afresh
@@ -175,8 +166,8 @@ class Agent(AgentControl):
 
     async def close(self) -> None:
         await self.stop()
-        if self.quick is not None:
-            await self.quick.close()
+        if self._session is not None:
+            await self._session.close()
         if self._tidy is not None:
             self._tidy.cancel()
         if self._follower is not None:
@@ -194,26 +185,17 @@ class Agent(AgentControl):
     async def start_task(self, instruction: str) -> str:
         return await self._start(instruction)
 
-    def overheard(self, text: str) -> None:
-        """Said near the Mac, to somebody else as far as can be told. It costs nothing; the next
-        request brings the last of it along, in case that refers to it."""
-        self._overheard.append((now_ms(), text.strip()[:200]))
-
     def _told(self, text: str) -> None:
         """The user's own words, which a recipient on a countdown must come from."""
         heard = getattr(self.safety, "heard_from_user", None)
         if heard is not None:
             heard(text)
 
-    async def _start(self, instruction: str, *, resume_with: object | None = None, draft: bool = False,
-                     whole: bool = False) -> str:
+    async def _start(self, instruction: str, *, resume_with: object | None = None) -> str:
         await self.start()
         self._told(instruction)
-        if resume_with is None and self.conversation and self._session is not None:
-            if now_ms() - self._session_used_ms <= self.session_idle_s * 1000:
-                resume_with = self._session
-            else:
-                self._session = None
+        if resume_with is None and self.conversation:
+            resume_with = self._of_session()
         self._awaiting = None
         if hasattr(self.safety, "answer_by_hand"):
             # live mode: the yes is spoken, or clicked when the strip is there to click on
@@ -226,9 +208,20 @@ class Agent(AgentControl):
         outcome = TaskOutcome(task_id, "running", started_ms=now_ms())
         task = _Task(task_id, instruction, outcome)
         self._tasks[task_id] = task
-        task.handle = asyncio.create_task(self._run(task, resume_with=resume_with, draft=draft, whole=whole))
+        task.handle = asyncio.create_task(self._run(task, resume_with=resume_with))
         self.bus.publish(TaskStatus(task_id, "running", instruction))
         return task_id
+
+    def _of_session(self) -> TaskRunner:
+        """The runner that goes on with the conversation, or a new one after a long silence."""
+        if self._session is None or now_ms() - self._session_used_ms > self.session_idle_s * 1000:
+            self._session, self._session_used_ms = self._make_runner(), now_ms()
+        return self._session
+
+    def hearing(self, text: str, utterance: int, *, paused: bool = False) -> None:
+        """What they have said so far. The planner is asked about it at once, unless it is busy with a task."""
+        if self.planner is not None and self._running() is None:
+            self._of_session().hear(text, utterance, paused=paused)
 
     async def wait(self, task_id: str, timeout_s: float | None = None) -> TaskOutcome:
         task = self._tasks[task_id]
@@ -288,96 +281,6 @@ class Agent(AgentControl):
                 return
         await self.steer(text)
 
-    async def beside(self, actions: list[Action]) -> None:
-        """Do these at once, whatever else is running: for what touches no window (the sound)."""
-        for action in actions:
-            self.bus.publish(ActionStarted(action))
-            self.bus.publish(ActionFinished(action, await self.platform.perform(action, None)))
-
-    async def draft(self, text: str, *, correction: bool = False, whole: bool = False) -> bool:
-        """The words of a request that is still being spoken. Only what is harmless is done
-        about them until close_draft() (see TaskRunner.draft)."""
-        running = self._running()
-        if running is None:
-            await self._start(text, draft=True, whole=whole)
-            return True
-        runner = await self._runner_of(running)
-        return runner is not None and hasattr(runner, "draft") and runner.draft(text, correction=correction, whole=whole)
-
-    def glance(self, text: str) -> None:
-        """The words of a request so far: the quick look begins with them, to be done when they end."""
-        if self.quick is not None and self.quick.on and (self._glancing is None or self._glancing.done()):
-            self._glancing = asyncio.create_task(self._glance(text))
-
-    async def _glance(self, text: str) -> None:
-        try:
-            self.quick.hear(text, await self._screen_now())  # type: ignore[union-attr]
-        except Exception as e:  # noqa: BLE001 - it is asked again at the end
-            log.debug("no glance: %s", e)
-
-    async def _screen_now(self) -> AXSnapshot:
-        """Read at most twice a second while they speak."""
-        if self._glanced is None or now_ms() - self._glanced[0] > 500:
-            self._glanced = now_ms(), await self.platform.read_tree()
-        return self._glanced[1]
-
-    async def one_click(self, text: str, whole: bool = True) -> bool:
-        """These words ask for one click on something that is on the screen now, or for a few steps of clicking
-        and opening: that is done without the planner, so it need not be asked. `whole`: they may be all of
-        it; if not, it is enough that they still can come to that."""
-        try:
-            if self.router is not None and russian.place_name(text) is not None:
-                found = self.router.route(text, await self._screen_now())
-                if found.rule == "go_to_program" or found.actions and found.actions[0].kind == ActionKind.CLICK:
-                    return True
-            if self.quick is None or not self.quick.on:
-                return False
-            if not whole:
-                return not self.quick.plainly_not(text, here=True)
-            answer = await self.quick.look(text, await self._screen_now())
-            return answer is not None and answer.step is not None and answer.step.kind != "finished"
-        except Exception:  # noqa: BLE001 - then the planner is asked, as for anything else
-            return False
-
-    async def sure_at_a_pause(self, text: str) -> bool:
-        """The quick look is sure what these words begin with, a click or something brought to the front, and it
-        is nothing that sends, deletes or pays: that can be done at their first pause. If they go on, what
-        they add is the next step."""
-        if self.quick is None or not self.quick.on:
-            return False
-        try:
-            snap = await self._screen_now()
-            answer = await self.quick.look(text, snap)
-            step = answer.step if answer is not None else None
-            if step is not None and step.kind == "click":
-                action = Action(ActionKind.CLICK, target=Target(element=step.element))
-            elif step is not None and step.kind == "open" and (opened := parse_line(step.line)) is not None:
-                action = opened
-            else:
-                return False
-            risk = getattr(self.safety, "risk", None)
-            return risk is None or risk(action, snap) in (Risk.SAFE, Risk.NORMAL)
-        except Exception:  # noqa: BLE001 - then it waits for the end, as anything else does
-            return False
-
-    async def close_draft(self, text: str) -> bool:
-        """They have finished that step. False: nobody was working on it, so it is a new request."""
-        self._told(text)
-        running = self._running()
-        runner = await self._runner_of(running) if running is not None else None
-        return runner is not None and hasattr(runner, "close_draft") and runner.close_draft(text)
-
-    def idle(self) -> bool:
-        """The running task has done all that was asked, and only waits for what is being said."""
-        t = self._running()
-        return t is not None and bool(getattr(t.runner, "idle", False))
-
-    def at_rest(self) -> bool:
-        """The running task is an "until I stop" session waiting for a canvas or for words:
-        what the user says now is simply the next thing for it, not something to queue."""
-        t = self._running()
-        return t is not None and bool(getattr(t.runner, "resting", False))
-
     async def signal(self, ev: object) -> bool:
         """A canvas page signalled (CanvasSignal): a turn for the running task, which takes a
         screenshot now. False when nothing is running to hear it."""
@@ -386,12 +289,10 @@ class Agent(AgentControl):
         return runner is not None and hasattr(runner, "signal") and await runner.signal(ev)  # type: ignore[attr-defined]
 
     def set_speaking(self, on: bool) -> None:
-        """While the user speaks, a task waits for their words instead of ending."""
+        """While the user speaks, a task sends nothing and closes nothing."""
         self._speaking = on
-        if on and self._session is not None and hasattr(self._session, "heard_ms"):
-            self._session.heard_ms = now_ms()
-        if self._session is not None and getattr(self._session, "user_speaking", on) != on:
-            self._session.user_speaking = on  # type: ignore[attr-defined]
+        if self._session is not None and self._session.user_speaking != on:
+            self._session.user_speaking = on
 
     async def _runner_of(self, running: _Task) -> object | None:
         """The runner of a task. The task may have been created an instant ago and not have one
@@ -403,18 +304,6 @@ class Agent(AgentControl):
                 break
             await asyncio.sleep(0.01)
         return running.runner if running.outcome.state == "running" else None
-
-    async def dismiss(self) -> None:
-        """Take everything of ours off the overlay (drawings, name tags, canvas, a teaching
-        outline). A task that was only putting things there is finished, not cut off."""
-        if self._follower is not None:
-            await self._follower.stop()  # type: ignore[attr-defined]
-            self._follower.items.drop()  # type: ignore[attr-defined]
-        for t in list(self._tasks.values()):
-            runner = t.runner
-            if t.outcome.state == "running" and getattr(runner, "on_overlay", False):
-                await runner.stop("Okay, cleared.", state="done")  # type: ignore[union-attr]
-        self.bus.publish(Drawing("clear"))
 
     def _tidy_later(self) -> None:
         """Nothing new asked for a while after a task: what it put on the overlay has been seen.
@@ -510,34 +399,28 @@ class Agent(AgentControl):
             pointer=self.pointer,
             latency=self.latency,
             bus=self.bus,
-            router=self.router,
+            apps=self.apps,
             frame_max_width=int(width) or 1280,
             conversation=self.conversation,
             max_history_turns=60 if self.conversation else 12,
             lead_ms=speed_lead_ms(),
             follower=self.follower,
             memory=self.memory,
-            quick=self.quick,
         )
 
-    async def _run(self, task: _Task, *, resume_with: object | None = None, draft: bool = False, whole: bool = False) -> None:
+    async def _run(self, task: _Task, *, resume_with: object | None = None) -> None:
         out = task.outcome
         try:
             if self.planner is None:
-                if not await self._try_router(task):
-                    out.state, out.message = "failed", "no planner configured (set TEZDIVE_PLANNER)"
+                out.state, out.message = "failed", "no planner configured (set TEZDIVE_PLANNER)"
                 return
             runner = resume_with or self._make_runner()
             task.runner = runner
-            runner.overheard = [t for at, t in self._overheard if now_ms() - at < 60_000]  # type: ignore[attr-defined]
-            self._overheard.clear()
-            if self._glanced is not None:
-                runner.glanced = self._glanced[1]  # type: ignore[attr-defined]
             if self.conversation:
                 self._session, self._session_used_ms = runner, now_ms()
                 self.set_speaking(self._speaking)
             result: TaskOutcome = await runner.run(  # type: ignore[attr-defined]
-                task.instruction, task.id, resume=resume_with is not None, **({"draft": True, "whole": whole} if draft else {})
+                task.instruction, task.id, resume=resume_with is not None
             )
             out.state, out.message, out.steps = result.state, result.message, result.steps
             if result.state == "needs_input":
@@ -553,7 +436,7 @@ class Agent(AgentControl):
             log.exception("task %s failed", task.id)
             out.state, out.message = "failed", f"{type(e).__name__}: {e}"
         finally:
-            task.runner = self._glanced = None
+            task.runner = None
             out.finished_ms = now_ms()
             self.bus.publish(TaskStatus(task.id, out.state, out.message))
             self._tidy_later()
@@ -579,40 +462,6 @@ class Agent(AgentControl):
                 log.debug("reflection failed: %s", e)
 
         self._background.append(asyncio.create_task(run()))
-
-    async def _try_router(self, task: _Task) -> bool:
-        """Run simple commands directly. Returns True if the router handled the task."""
-        if self.router is None:
-            return False
-        snap = await self.platform.read_tree()
-        t0 = now_ms()
-        routed = self.router.route(task.instruction, snap)
-        if not routed.actions:
-            return False
-        out = task.outcome
-        for i, action in enumerate(routed.actions):
-            action.id = action.id or f"{task.id}.r{i}"
-            if self.safety is not None:
-                decision = self.safety.assess(action, snap)
-                if decision.risk == Risk.BLOCKED:
-                    out.state, out.message = "failed", f"blocked: {decision.reason}"
-                    return True
-                if decision.risk == Risk.CONFIRM and not await self.safety.confirm(action, decision):
-                    out.state, out.message = "stopped", "not confirmed"
-                    return True
-            if action.kind in (ActionKind.SAY, ActionKind.DONE, ActionKind.ASK, ActionKind.WAIT):
-                continue
-            self.bus.publish(ActionStarted(action))
-            result = await self.platform.perform(action, snap)
-            self.bus.publish(ActionFinished(action, result))
-            if i == 0 and self.latency is not None:
-                self.latency.mark("router_to_first_action", result.finished_ms - t0, rule=routed.rule)
-            if not result.ok:
-                out.state, out.message = "failed", result.error
-                return True
-            out.steps += 1
-        out.state, out.message = "done", f"ran directly ({routed.rule})"
-        return True
 
     async def _listen(self, q: asyncio.Queue) -> None:
         while True:
@@ -649,7 +498,7 @@ class Agent(AgentControl):
 # ------------------------------------------------------------------ factory
 
 
-NO_PLANNER = ("none", "off", "no")  # only simple commands, even when TEZDIVE_PLANNER is set
+NO_PLANNER = ("none", "off", "no")  # no model, even when TEZDIVE_PLANNER is set
 
 # How long the pointer is shown on a target before acting.
 SPEEDS = {"fast": 0.0, "balanced": 0.0, "deliberate": 450.0}
@@ -693,19 +542,11 @@ def build_agent(
     spec = planner or os.environ.get("TEZDIVE_PLANNER")
     plan = None
     if spec and spec.strip().lower() in NO_PLANNER:
-        spec = None  # only simple commands
+        spec = None
     if spec:
         from .decide.planners import make_planner
 
         plan = make_planner(spec)
-
-    router = None
-    try:
-        from .decide.router import RuleRouter
-
-        router = RuleRouter(platform_name=plat.name)
-    except Exception as e:  # noqa: BLE001 - optional part; agent runs without it
-        log.warning("intent router unavailable: %s", e)
 
     latency = None
     try:
@@ -726,7 +567,7 @@ def build_agent(
     if overlay is None:
         overlay = os.environ.get("TEZDIVE_OVERLAY", "").lower() in ("1", "true", "yes", "on")
     return Agent(
-        plat, plan, router=router, safety=safety, latency=latency, bus=bus,
+        plat, plan, safety=safety, latency=latency, bus=bus,
         overlay=bool(overlay) and plat.name == "macos",
     )
 

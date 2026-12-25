@@ -33,7 +33,6 @@ from tezdive.core.types import (
 )
 from tezdive.decide.planners import FakePlanner
 from tezdive.decide.prompt import ScreenshotPolicy
-from tezdive.decide.router import RuleRouter
 from tezdive.decide.runner import TaskRunner, is_stop_phrase
 from tezdive.platforms.fake import FakePlatform
 from tezdive.safety.card import yes_is_for
@@ -47,7 +46,7 @@ def make(planner, platform=None, **kw):
 
 
 def user_texts(planner, call):
-    return [m.text for m in planner.calls[call].messages if m.role == "user"]
+    return [m.whole for m in planner.calls[call].messages if m.role == "user"]
 
 
 def drain(q):
@@ -150,7 +149,7 @@ async def test_second_turn_gets_diff_not_full_tree():
     runner, _ = make(planner)
     await runner.run("x", "t")
     first, second = user_texts(planner, 0)[-1], user_texts(planner, 1)[-1]
-    assert first.startswith("Task: x") and '#e3 button "Save"' in first
+    assert first.endswith("Task: x") and '#e3 button "Save"' in first
     assert "Changes." in second and 'value="hi"' in second and '"Save"' not in second
 
 
@@ -357,7 +356,7 @@ async def test_described_target_without_pointer_or_not_found():
     assert platform.performed == [] and "could not find 'a unicorn'" in user_texts(planner, 1)[-1]
 
 
-# ---------------------------------------------------------------- screenshots, latency, router
+# ---------------------------------------------------------------- screenshots, latency
 
 
 async def test_screenshot_request_and_policy():
@@ -458,29 +457,6 @@ async def test_latency_spans_cover_all_layers():
     assert runner.timings["a1"]["transport"] >= 15
 
 
-async def test_router_fast_path_skips_the_planner():
-    lat = FakeLatency()
-    planner = FakePlanner([])
-    runner, platform = make(planner, router=RuleRouter("fake"), latency=lat)
-    out = await runner.run("select all then copy", "t")
-    assert out.state == "done" and planner.calls == []
-    assert [a.text for a in platform.performed] == ["ctrl+a", "ctrl+c"]
-    assert any(name == "router" for name, _, _ in lat.marks)
-    # not routable -> planner
-    planner = FakePlanner(['done "planned"'])
-    runner, _ = make(planner, router=RuleRouter("fake"))
-    out = await runner.run("archive old notes", "t")
-    assert out.message == "planned" and len(planner.calls) == 1
-
-
-async def test_router_failure_falls_back_to_planner_with_feedback():
-    planner = FakePlanner(['done "handled"'])
-    runner, _ = make(planner, platform=ScriptedPlatform(fail_on={"e3"}), router=RuleRouter("fake"))
-    out = await runner.run("click save", "t")
-    assert out.message == "handled"
-    assert "FAILED: click #e3" in user_texts(planner, 0)[-1]
-
-
 async def test_system_prompt_follows_platform_name():
     planner = FakePlanner(['done "ok"'])
     runner, _ = make(planner, platform=FakePlatform())
@@ -534,29 +510,16 @@ async def test_wait_returns_once_the_screen_has_changed_and_settled():
     assert now_ms() - t0 < 2000  # far less than the 3 s that was asked for
 
 
-async def test_a_resumed_run_continues_the_conversation_and_remembers_routed_commands():
+async def test_a_resumed_run_continues_the_conversation():
     # Live mode keeps one runner for the session: a follow-up must see what came before.
-    planner = FakePlanner(['done "It was cmd+a, to select everything."\n'])
-    runner, _platform = make(planner, router=RuleRouter("macos"), conversation=True)
-    first = await runner.run("select all", "t1")
-    assert first.state == "done" and planner.calls == []  # routed: no model call
-    again = await runner.run("copy", "t2", resume=True)
-    assert again.state == "done" and planner.calls == []  # still routed in the same conversation
-    answer = await runner.run("what did you just do?", "t3", resume=True)
+    planner = FakePlanner(["key cmd+a\ndone\n", "done\n", 'done "It was cmd+a, to select everything."\n'])
+    runner, _platform = make(planner, conversation=True)
+    await runner.run("select all", "t1")
+    answer = await runner.run("what did you just do?", "t2", resume=True)
     assert answer.state == "done" and "cmd+a" in answer.message
-    seen = "\n".join(m.text for m in planner.calls[0].messages)
-    assert "User: select all" in seen and "key cmd+a" in seen and "User: copy" in seen
-    assert "what did you just do?" in seen
+    seen = "\n".join(m.text for m in planner.calls[-1].messages)
+    assert "Task: select all" in seen and "key cmd+a" in seen and "User: what did you just do?" in seen
     assert "one ongoing session" in planner.calls[0].messages[0].text
-
-
-async def test_an_answer_to_the_agents_question_is_not_routed():
-    planner = FakePlanner(['ask "Which one should I copy?"\n', 'done "Copied the first."\n'])
-    runner, _platform = make(planner, router=RuleRouter("macos"), conversation=True)
-    q = await runner.run("copy the right paragraph into the note", "t1")
-    assert q.state == "needs_input"
-    out = await runner.run("copy", "t2", resume=True)  # a reply, even though it looks like a command
-    assert out.state == "done" and len(planner.calls) == 2
 
 
 async def test_find_returns_matching_text_to_the_planner_and_ends_the_turn():
@@ -582,7 +545,7 @@ async def test_a_new_request_adds_to_the_conversation_and_changes_nothing_before
     runner, _platform = make(planner, conversation=True, screenshot_policy=ScreenshotPolicy(min_elements=0))
     await runner.run("save the note", "t1")
     await runner.run("what did you click?", "t2", resume=True)
-    sent = [[(m.role, m.text) for m in c.messages] for c in planner.calls]
+    sent = [[(m.role, m.whole) for m in c.messages] for c in planner.calls]
     for before, after in itertools.pairwise(sent):
         assert after[:len(before)] == before
     assert "#e3 button" in sent[0][-1][1] and "Changes." in sent[1][-1][1]  # the window once, then what changed
@@ -597,8 +560,8 @@ async def test_old_screen_listings_go_when_the_conversation_is_long_or_no_longer
         runner._asked_model_ms -= 300_000
     await runner.run("what did you click?", "t2", resume=True)
     sent = planner.calls[-1].messages
-    users = [m.text for m in sent if m.role == "user"]
-    assert "Screen: (old listing removed)" in users[0] and "#e3 button" not in users[0]
+    users = [m.whole for m in sent if m.role == "user"]
+    assert "#e3 button" not in users[0]
     assert "Task: save the note" in users[0]  # what was asked stays
     assert "#e3 button" in users[-1] and "what did you click?" in users[-1]  # a fresh full listing
     assert any(m.role == "assistant" and "click #e3" in m.text for m in sent)  # what was done stays
@@ -679,7 +642,7 @@ async def test_faces_become_targets_and_a_label_drawn_on_one_follows_it():
 
     second = ('draw label #face1 "Sam"\ndraw label #face2 "Ana" blue\n'
               'draw circle #e3 "Save" red\ndone "Tagged both."\n')
-    planner = FakePlanner(["faces\n", second, 'draw clear\ndone "Cleared."\n'])
+    planner = FakePlanner(["faces\n", second, 'draw clear all\ndone "Cleared."\n'])
     bus = EventBus()
     runner, platform = make(planner, platform=Camera(), conversation=True, bus=bus)
     drawings = bus.subscribe(Drawing)
@@ -781,7 +744,7 @@ async def test_the_planner_is_told_which_windows_are_open():
 
     planner = FakePlanner(['done "ok"'])
     await TaskRunner(Two(), planner).run("go to the map", "t1")
-    assert '#w2 Google Chrome "Google Maps"' in planner.calls[0].messages[-1].text
+    assert '#w2 Google Chrome "Google Maps"' in planner.calls[0].messages[-1].whole
 
 
 def a_draft(to: str = "ann@example.com", about: str = "Lunch") -> dict[str, UIElement]:

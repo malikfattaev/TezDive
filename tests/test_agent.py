@@ -1,12 +1,11 @@
-"""Integration: the orchestrator with real router, safety gate and latency log on the fake platform."""
+"""Integration: the orchestrator with the real safety gate and latency log on the fake platform."""
 
 import asyncio
 
 from tezdive.agent import Agent, build_agent
 from tezdive.core.events import AgentSaid, EventBus, SpeechFinal, StopRequested
-from tezdive.core.types import Action, ActionKind
+from tezdive.core.types import ActionKind
 from tezdive.decide.planners.fake import FakePlanner
-from tezdive.decide.router import RuleRouter
 from tezdive.metrics.log import LatencyLog
 from tezdive.platforms.fake import FakePlatform
 from tezdive.safety.gate import RuleSafetyGate
@@ -18,7 +17,6 @@ def make(responses, **kw):
     agent = Agent(
         plat,
         FakePlanner(responses, chunk_delay_ms=kw.pop("chunk_delay_ms", 0)),
-        router=RuleRouter(platform_name="fake"),
         safety=RuleSafetyGate(bus, pause_s=kw.pop("pause_s", 0.05)),
         latency=LatencyLog(),
         bus=bus,
@@ -35,16 +33,6 @@ async def test_planner_task_runs_and_logs_latency():
     assert [a.kind for a in plat.performed] == [ActionKind.TYPE, ActionKind.CLICK]
     rep = agent.latency.report()
     assert "dispatch" in rep and rep["dispatch"]["n"] >= 2
-    await agent.close()
-
-
-async def test_router_handles_simple_command_without_planner_call():
-    agent, plat, _ = make([])
-    tid = await agent.start_task("scroll down")
-    out = await agent.wait(tid, 5)
-    assert out.state == "done"
-    assert plat.performed and plat.performed[0].kind == ActionKind.SCROLL
-    assert agent.planner.calls == []  # no model call
     await agent.close()
 
 
@@ -82,16 +70,6 @@ async def test_ask_then_answer_resumes_same_conversation():
     # the resumed planner call saw the earlier question
     last_call = agent.planner.calls[-1]
     assert any("Which title?" in m.text for m in last_call.messages)
-    await agent.close()
-
-
-async def test_the_sound_is_changed_beside_a_running_task():
-    agent, plat, _ = make(['wait 300\ndone "x"'])
-    tid = await agent.start_task("slow task")
-    await asyncio.sleep(0.05)
-    await agent.beside([Action(ActionKind.VOLUME, direction="down", amount=20)])
-    assert [a.kind for a in plat.performed] == [ActionKind.VOLUME]  # at once, not after the task
-    assert (await agent.wait(tid, 3)).state == "done"  # which is not disturbed by it
     await agent.close()
 
 

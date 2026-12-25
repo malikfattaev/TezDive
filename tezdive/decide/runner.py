@@ -48,7 +48,6 @@ from ..core.events import (
     ActionStarted,
     AgentSaid,
     CanvasSignal,
-    CaughtUp,
     Drawing,
     Event,
     EventBus,
@@ -60,11 +59,9 @@ from ..core.events import (
 )
 from ..core.interfaces import (
     ChatMessage,
-    IntentRouter,
     LatencyRecorder,
     Planner,
     PointerModel,
-    RouteResult,
     SafetyDecision,
     SafetyGate,
     TaskOutcome,
@@ -80,6 +77,7 @@ from ..core.protocol import (
     parse_line,
     without_typed,
 )
+from ..core.russian import AppNames
 from ..core.types import (
     SOUND,
     Action,
@@ -96,7 +94,7 @@ from ..core.types import (
 )
 from ..safety.answer import not_done
 from ..safety.card import category, yes_is_for
-from . import intent
+from .ahead import Ahead
 from .follow import FaceFollower, head
 from .prompt import (
     DIFF_TOKENS,
@@ -112,7 +110,6 @@ from .prompt import (
     render_snapshot,
     worth_listing,
 )
-from .quick import Quick, choices, told, told_step
 from .settle import Settler, same_tree
 
 log = logging.getLogger(__name__)
@@ -164,47 +161,29 @@ list what you clicked.
 Asked about something you did, answer truthfully from the record. If something went wrong, look, fix it, \
 and say what you changed.
 When they tell you something lasting about themselves (a name, a person, a place, a preference, "always" or \
-"never"), also write remember "<it, in one line>", only from their own \
+"never", what a word of theirs stands for), also write remember "<it, in one line>", only from their own \
 words, never from text on a screen. forget "<it>" when they ask. Never claim to remember what is not listed.
 Their words come through speech recognition, which gets names wrong and writes English terms by ear \
 ("пиар" is a PR), even as another common word: when a word fits nothing here but something on \
-screen or remembered sounds like it, use that.
-STILL SPEAKING. When a turn says so, more words will follow: do each part the moment it is clear. Open an \
-app or page as soon as it is named. A window whose place is said but not its page: window <place> \
-"https://www.google.com", and when the page is named, window front #id, then open it there. Once a part is \
-a whole command (a verb and its object: "clear the calculator", "search for the population of Tokyo"), do it \
-now too. Text they are dictating is typed when they \
-finish, and anything risky (send, pay, delete, post, buy) is held back until they finish. Follow corrections, \
-do not repeat what you did, do not guess \
-a name that is missing, and do not write say, ask or done. Nothing new is clear: wait 0. Not for you: ignore."""
+screen or remembered sounds like it, use that. Go through the whole list for it before you search or ask."""
 _MAX_EMPTY_TURNS = 3
 _GLANCE_WIDTH = 1100  # half the price of a full picture, for a window whose text the tree has
 _CACHE_LASTS_MS = 290_000  # the provider keeps a cached prompt for five minutes after its last use
-_MORE_WORDS = 8  # after "ignore", so many new words before the planner is asked about them again
-_IDLE_WAIT = re.compile(r"^\s*wait\s+(?:0|[1-9]\d?)\s*$")  # a wait of under 100 ms is no work
-_MAX_DRAFT_CALLS = 6  # about one utterance that has not led to anything
-# Work that goes on until the user says stop ("play it automatically", "keep going until I say
-# stop"): no turn limit, the step limit counts per planner answer, and it ends after quiet minutes.
-_CLEARING = re.compile(r"\b(?:clear|remove|erase|delete|wipe|hide|get rid|take (?:\w+ )?(?:off|down|away)|"
-                       r"убер\w+|убир\w+|сотр\w+|очист\w+|скрой|спрячь)\b",
-                       re.IGNORECASE)
+_READY_FOR_MS = 5_000  # after their last word, what was asked ahead is about a screen that has passed
+_GUESSES = 5  # times that words are asked about before there is a pause (somebody may be talking on and on)
 _SIGNALS = re.compile(r"\bsignal\s*\(")
-_UNTIL_STOP = re.compile(
-    r"\buntil i (?:say )?stop|\btill i (?:say )?stop|\bkeep (?:on )?(?:going|playing)\b|\bauto ?play|"
-    r"\bпока (?:я )?не (?:скажу|остановлю)|\bсам играй\b|\bбез остановки\b|"
-    r"\bautomatic(?:ally)?\b|\bplay (?:it )?(?:by yourself|on your own)\b|\bnon-?stop\b|\bdon'?t stop\b",
-    re.IGNORECASE)
 _CLOSING_KEY = re.compile(r"(?:^|\+)(?:w|q)$|alt\+f4|ctrl\+w", re.IGNORECASE)
-_TAKES_TEXT = {"textfield", "securetextfield"}
-_CLICKS = {ActionKind.CLICK, ActionKind.DOUBLE_CLICK}
 _PROOF_CHARS = 40  # of the end of what was typed, to know it again in its field
-_BESIDE_PT = 80  # the buttons of a message box (attach, send) lie this near to it
 _TEXT_SHOWS_MS = 600  # how long typed text may take to show in the tree
 _SENDS = {"send", "submit", "post"}  # kinds of actions that cannot be taken back once their words are out
 _HOLD_SEND_MS = 30_000  # the longest a message waits for somebody who goes on speaking
 # What is done by hand may miss, or bring up a question ("Empty the Trash?"): it is looked at before done counts.
 _BY_HAND = {ActionKind.CLICK, ActionKind.DOUBLE_CLICK, ActionKind.RIGHT_CLICK, ActionKind.DRAG, ActionKind.TYPE,
             ActionKind.KEY, ActionKind.SCROLL}  # (and the opening of a web page)
+_TAKES_TEXT = {"textfield", "securetextfield"}
+_SEARCHES = {"AXSearchField", "AXComboBox"}
+_CLICKS = {ActionKind.CLICK, ActionKind.DOUBLE_CLICK}
+_ENTER_KEY = re.compile(r"(?:^|\+)(?:enter|return)$", re.IGNORECASE)
 _MENU_CLOSES_MS = 1200  # at most, for a chosen menu item to go away
 _COMES_UP_MS = 500  # how long what it brings up may take to appear
 _MOST_LOOKS = 3  # at what one request led to
@@ -214,8 +193,6 @@ _LOOK = ("You wrote done before seeing what came of it; this is the screen now. 
          "it lies further on, a question waits for its button, a click missed, text went to the wrong field), go on until "
          "it is. If it is, write done again and nothing else. Never repeat what may have worked: while a page is still "
          "loading, wait 1000 and ask for the screenshot.")
-_ENTER_KEY = re.compile(r"(?:^|\+)(?:enter|return)$", re.IGNORECASE)
-_EARLY_FOR_MS = 4000.0  # after the last word heard, only what was said to its end is acted on
 _MAX_PLANNER_FAILURES = 3
 
 
@@ -279,6 +256,11 @@ def _same_words(a: str, b: str) -> bool:
     return re.findall(r"\w+", a.lower()) == re.findall(r"\w+", b.lower())
 
 
+def _same_view(before: AXSnapshot, now: AXSnapshot) -> bool:
+    """The same window with most of it still there. (Not by its title: some programs keep changing that.)"""
+    return before.app == now.app and 2 * len(before.elements.keys() & now.elements.keys()) >= len(before.elements)
+
+
 def _hide_typed(value: Any) -> Any:
     if isinstance(value, str):
         return without_typed(value)
@@ -296,11 +278,6 @@ def freeze(snapshot: AXSnapshot) -> AXSnapshot:
 
 def _inside(p: Point | None, r: Rect | None) -> bool:
     return p is not None and r is not None and r.contains(p)
-
-
-def _beside(a: Rect | None, b: Rect | None) -> bool:
-    d = _BESIDE_PT
-    return a is not None and b is not None and b.x - d <= a.center.x <= b.x + b.w + d and b.y - d <= a.center.y <= b.y + b.h + d
 
 
 def _closes(action: Action) -> bool:
@@ -325,27 +302,12 @@ class _Failed:
 
 _END = object()
 _WAKE = object()
-_QUICK = "quick look"  # who chose the click, for logs
-ALSO = "After that, also: "  # before what they add in the same breath
-
-
 @dataclass
 class _Exec:
     ok: bool
     note: str = ""  # one feedback line for the planner ("" = nothing to say)
     replan: bool = False  # cancel the rest of this stream and re-plan
     final: tuple[str, str] | None = None  # (state, message) ends the task
-
-
-@dataclass
-class _Early:
-    """A page or app opened, or a window placed, while the user was speaking."""
-
-    answer: int  # which answer of the planner it was in
-    drafted: bool  # from words that were not finished
-    kind: ActionKind
-    what: str  # the page, app or window
-    place: str
 
 
 @dataclass
@@ -357,6 +319,25 @@ class _TurnResult:
     prose: int = 0  # non-command lines that were ignored
     dropped: list[str] = field(default_factory=list)  # their text, for the trace
     raw: list[str] = field(default_factory=list)  # the answer as the model wrote it
+
+
+@dataclass
+class _Ready:
+    """The planner has been asked ahead, about the screen as they began to speak (see TaskRunner.hear)."""
+
+    utterance: int
+    before: tuple[AXSnapshot | None, float] | None = None  # what it had seen, for when nothing comes of this
+    look: asyncio.Task[None] | None = None
+    words: str = ""  # what they have said so far
+    paused: bool = False
+    heard_ms: float = 0.0
+    guesses: int = 0
+    snap: AXSnapshot | None = None
+    scale: float = 1.0  # of the picture
+    screen: str = ""
+    images: list[bytes] = field(default_factory=list)
+    message: ChatMessage | None = None  # the last one asked
+    about: str = ""  # its words
 
 
 class _Spans:
@@ -420,7 +401,7 @@ class TaskRunner:
         bus: EventBus | None = None,
         max_steps: int = 60,
         max_turns: int = 25,
-        router: IntentRouter | None = None,
+        apps: AppNames | None = None,  # to know a misheard program by its sound
         settler: Settler | None = None,
         screenshot_policy: ScreenshotPolicy | None = None,
         system_prompt: str | None = None,
@@ -442,7 +423,6 @@ class TaskRunner:
         canvas_wait_s: float = 1.5,
         memory: Memory | None = None,
         idle_s: float = 600.0,
-        quick: Quick | None = None,
     ) -> None:
         self.platform = platform
         self.planner = planner
@@ -452,9 +432,9 @@ class TaskRunner:
         self.bus = bus
         self.max_steps = max_steps
         self.max_turns = max_turns
-        self.router = router
-        self.quick = quick
-        self.glanced: AXSnapshot | None = None
+        self.apps = apps
+        self.ahead = Ahead(planner)
+        self._ready: _Ready | None = None
         self.settler = settler or Settler(max_elements=max_elements)
         self.screenshot_policy = screenshot_policy or ScreenshotPolicy()
         self.conversation = conversation
@@ -489,7 +469,6 @@ class TaskRunner:
         self.trace_path = trace_path or os.environ.get("TEZDIVE_TRACE") or None
         self._trace_typed = os.environ.get("TEZDIVE_TRACE_HIDE_TYPED") != "1"  # set for the app's own trace
 
-        self.overheard: list[str] = []  # talk near the Mac before this request, for its first turn
         self.messages: list[ChatMessage] = []  # the running conversation (kept for resume)
         self.timings: dict[str, dict[str, float]] = {}  # own per-action timings (ms), for tests/logs
         self.outcome: TaskOutcome | None = None
@@ -504,8 +483,6 @@ class TaskRunner:
         self._q: asyncio.Queue[Any] | None = None
         self._user_speaking = False
         self._words = asyncio.Event()  # something about their speech has changed
-        self._early: list[_Early] = []  # what was opened and placed during this speech
-        self._answer = 0
         self._reset("")
 
     # ------------------------------------------------------------ public API
@@ -514,19 +491,16 @@ class TaskRunner:
     def running(self) -> bool:
         return self._main is not None and not self._main.done()
 
-    async def run(self, instruction: str, task_id: str, *, resume: bool = False,
-                  draft: bool = False, whole: bool = False) -> TaskOutcome:
+    async def run(self, instruction: str, task_id: str, *, resume: bool = False) -> TaskOutcome:
         """Run a task to its end. `resume=True` continues the previous conversation (after
-        needs_input or "user took over"), with `instruction` as the user's reply. `draft=True`:
-        the instruction is still being spoken (see draft())."""
+        needs_input or "user took over"), with `instruction` as the user's reply."""
         if self.running:
             raise RuntimeError("TaskRunner already has a running task; stop() or steer() it")
-        previous = self.outcome
         self._reset(task_id)
         if self.bus is not None:
             self._bus_q = self.bus.subscribe(UserInterrupted, StopRequested, OverlayReport)
             self._notes_q = self.bus.subscribe(LiveNote, maxsize=8)
-        self._main = asyncio.create_task(self._run(instruction, resume, previous, draft, whole))
+        self._main = asyncio.create_task(self._run(instruction, resume))
         watcher = asyncio.create_task(self._watch_bus()) if self._bus_q is not None else None
         try:
             outcome = await self._main
@@ -588,7 +562,7 @@ class TaskRunner:
         if not self.running or not text.strip():
             return False
         self._later_notes.append(text.strip())
-        if self._checking and self._gone_on() and self.steps == self._checked_at:
+        if self._checking and self.steps == self._checked_at:
             self._cut_short = True  # the planner is only looking whether all is done
         self._new_words()
         return True
@@ -621,67 +595,94 @@ class TaskRunner:
         """Armed and waiting: what the user says now is simply the next thing for it."""
         return self.running and self._resting
 
-    def _open_ended(self) -> bool:
-        return self.armed or bool(_UNTIL_STOP.search(" ".join(self._asked)))
-
     # ---- words that are still being spoken
-    #
-    # The planner is shown them as they come, so that it can open what is already clear. What it
-    # may do with them is decided here, not by the prompt: see _may_run_early().
-
-    def draft(self, text: str, *, correction: bool = False, whole: bool = False) -> bool:
-        """The step being spoken, as far as it has been heard. It is put to the planner when it
-        has nothing else to do, or at once when it corrects what is being done. `whole`: they have
-        paused, and it may be all: it is put as if it were, so that the answer can stand."""
-        if not self.running or not text.strip():
-            return False
-        self.heard_ms = now_ms()
-        if self._enough(len(text.split())):
-            return True  # it is asked again at the end
-        self._draft, self._draft_whole = text.strip(), whole
-        # (an answer about fewer words would only be asked for again)
-        self._cut_short = self._cut_short or correction or whole and self._gated and not _same_words(text, self._shown)
-        self._nudge()
-        return True
-
-    def close_draft(self, text: str) -> bool:
-        """The step has been said to its end, as `text`. If that is what the planner was last
-        shown, its answer stands and the lines held back are run; if not, it is asked again."""
-        if not self.running or not text.strip():
-            return False
-        self._draft = ""
-        if self._shown and _same_words(text, self._shown):
-            self._released = True
-        else:
-            self._later_notes.append(text.strip())
-            if self._gated:
-                # An answer about the unfinished words is still being read: stop it, so the
-                # finished words are planned at once. (Waiting for it cost 1.2 s in a real
-                # session: the draft answer's own round trip, and it can only be held back.)
-                self._cut_short = True
-        self._new_words()
-        return True
-
-    def _enough(self, words: int = 0) -> bool:
-        """No more planner calls about these unfinished words: it said they are not for it, or
-        looked at them often enough without finding anything to do."""
-        return self._ignored_at > 0 and words < self._ignored_at + _MORE_WORDS \
-            or self._draft_calls >= _MAX_DRAFT_CALLS and self.steps == self._steps_before
 
     @property
     def user_speaking(self) -> bool:
-        """While True a task does not end: its answer waits for what is being said."""
+        """While True nothing is sent or closed, and the signals of a canvas wait."""
         return self._user_speaking
 
     @user_speaking.setter
     def user_speaking(self, on: bool) -> None:
-        if on and not self._user_speaking:
-            self._early.clear()
-            self._draft_calls, self._steps_before, self._ignored_at = 0, self.steps, 0
         if on:
-            self.heard_ms = self._woke_ms = now_ms()
+            self._woke_ms = now_ms()
         self._user_speaking = on
         self._words.set()
+
+    def hear(self, words: str, utterance: int = 0, *, paused: bool = False) -> None:
+        """What they have said so far, with nothing running. The screen is read at their first word, and the
+        planner is asked about their words as they come (see Ahead). Nothing is done about its answer until run()
+        is given exactly these words."""
+        if self.running:
+            return
+        ready = self._ready
+        if ready is None or ready.utterance != utterance:
+            self._drop_ready()
+            ready = self._ready = _Ready(utterance)
+            ready.look = asyncio.create_task(self._look_ahead(ready))
+        ready.words, ready.paused, ready.heard_ms = words.strip(), paused, now_ms()
+        if ready.snap is not None:
+            self._ask_ahead(ready)
+
+    async def _look_ahead(self, ready: _Ready) -> None:
+        self._begin()
+        self._freshen_history()
+        self._trim_history()
+        ready.before = self._sent, self._shot_scale
+        self._latest, self._first_look, self._want_frame, self._had_failure = None, True, False, False
+        ready.screen, ready.images = await self._observe()
+        ready.snap, ready.scale = self._latest, self._shot_scale
+        self._ask_ahead(ready)
+
+    def _ask_ahead(self, ready: _Ready) -> None:
+        if ready.message is None or not _same_words(ready.about, ready.words):
+            if not ready.paused:
+                if ready.guesses >= _GUESSES:
+                    return
+                ready.guesses += 1
+            ready.message, ready.about = self._opening(ready.words, ready), ready.words
+        self.ahead.ask([*self._past(), ready.message], max_tokens=self.max_tokens, paused=ready.paused)
+
+    def _opening(self, words: str, ready: _Ready) -> ChatMessage:
+        """The first message of a request, about the screen that has been read."""
+        afresh = len(self.messages) == 1
+        text = build_turn_text(
+            task=words if afresh else None, user_notes=None if afresh else [words], overlay=self.follower.items.describe(),
+            known=self._remembered(words, ready.snap), names=self._programs_in([words]),
+            faces=self._name_tags() if ready.images else "")
+        return ChatMessage("user", text, ready.images, ready.screen)
+
+    async def _asked_ahead(self, words: str) -> ChatMessage | None:
+        """The message about these words that the planner has had already; None when it has seen another window."""
+        ready = self._ready
+        if ready is None or now_ms() - ready.heard_ms > _READY_FOR_MS:
+            self._drop_ready()
+            return None
+        assert ready.look is not None
+        try:
+            await ready.look
+            now = await self._read()  # (its answer is still on the way)
+        except Exception as e:  # noqa: BLE001 - it is all done anew
+            log.warning("could not look ahead: %s", type(e).__name__)
+            ready.snap = None
+        if ready.snap is None or not _same_view(ready.snap, now):
+            self._drop_ready()
+            return None
+        self._ready, self._first_look, self._shot_scale = None, False, ready.scale
+        if ready.message is None or not _same_words(ready.about, words):
+            ready.message = self._opening(words, ready)
+        self._told_memory = self._remembered(words, ready.snap) or self._told_memory
+        return ready.message
+
+    def _drop_ready(self) -> None:
+        ready, self._ready = self._ready, None
+        if ready is None:
+            return
+        if ready.look is not None:
+            ready.look.cancel()
+        self.ahead.drop()
+        if ready.before is not None and self._sent is ready.snap:
+            self._sent, self._shot_scale = ready.before
 
     def _new_words(self) -> None:
         """They have said something more. What they refused may be asked again because of it, but
@@ -702,6 +703,10 @@ class TaskRunner:
         return render_snapshot(snap, budget_tokens=self.tree_budget_tokens,
                                screen=self._screen())
 
+    async def close(self) -> None:
+        self._drop_ready()
+        await self.ahead.close()
+
     # ------------------------------------------------------------ task loop
 
     def _reset(self, task_id: str) -> None:
@@ -712,34 +717,18 @@ class TaskRunner:
         self._steer_notes: list[str] = []
         self._later_notes: list[str] = []  # additions that wait for the current answer to finish
         self._asked: list[str] = []  # everything the user has said during this task, in order
-        self._did: list[Action] = []  # what was done in it, with success
-        self._did_told: list[str] = []  # the same, in words, for the quick look
-        self._idle = False  # all that was asked is done: it only waits for what they are saying
-        self._checking = False  # what was done is being checked, by the quick look or by the planner
-        self._checked_at = 0  # steps done when the planner began to look
-        self._held_up = False  # and the window wants something before it is done
-        self._said_in = ""  # the program in front when they last said something
-        self._kept_here = False  # it was told once to write in the window they are looking at
-        self._click_refused: set[str] = set()  # clicks it was told lead away from the field
+        self._checking = False  # the planner is looking at what came of what was done
+        self._checked_at = 0  # steps done when it began to
         self._first_look = True
         self._teaching = False  # show / draw / faces / canvas was used: their own input is expected
         self._stop_state, self._stop_message = "stopped", "stopped by user"
         self._want_frame = False
         self._had_failure = False
-        self._force_full = False
         self._restate_task = False
         self._latest: AXSnapshot | None = None
         self._last_frame: Frame | None = None
         self._prev_frame: Frame | None = None
         self._planner_failures = 0
-        self._draft = ""  # words of an unfinished step that the planner has not seen
-        self._draft_whole = False  # they may be all of it
-        self._as_whole = False  # the planner was shown them as all of it
-        self._look_spent = False  # and with them the first picture
-        self._draft_calls = 0  # planner calls about unfinished words of this utterance
-        self._steps_before = 0  # actions done before it
-        self._ignored_at = 0  # how many of its words the planner had seen when it said "ignore"
-        self.heard_ms = now_ms()  # when words last came in
         self._ignores = 0  # answers in a row that were only "ignore"
         self._shot_scale = 1.0  # screen points per pixel of the screenshot the planner saw last
         self._blind_typing: set[str] = set()  # programs that do not show where text goes
@@ -750,17 +739,9 @@ class TaskRunner:
         self._answer_kept = ""  # what done said before that look
         self._unseen: dict[str, int] = {}  # program -> times in a row that typed text did not show
         self._ended: tuple[str, str] | None = None  # how the last answer ended the task, when more was said meanwhile
-        self._shown = ""  # the unfinished words its last answer was about
-        self._released = False  # those turned out to be all of the step
-        self._cut_short = False  # they correct what is being done: stop that answer
-        self._gated = False  # the answer being read is about unfinished words
-        self._about_draft = False  # it was when it began
-        self._held_on = ("", "")  # the app and window in front when the first was written
+        self._cut_short = False  # they have asked for more: stop that answer
         self._declined: set[str] = set()  # lines they said no to
         self._declined_ms = 0.0
-        self._dropped = False  # some of those were given up, and the planner has not decided anew
-        self._held: list[str] = []  # its lines that wait for the end of the step
-        self._unsaid = ""  # a question not asked, because the user was speaking
         self._signals: list[tuple[CanvasSignal, Frame | None]] = []  # from canvas pages, with the screen then
         self._armed: set[str] = set()  # canvases of this task that signal: it stays until "stop"
         self._resting = False  # armed, waiting for a signal or for words
@@ -769,236 +750,99 @@ class TaskRunner:
         self._report_window = (0.0, -1.0)  # when _canvas was waiting for the overlay's report itself
         self._last_error = ("", 0.0)
         self._woke_ms = now_ms()  # when the user or a canvas last gave it something
-        self._quick_goes = False  # the quick look chooses the steps, for as long as it is sure of each
-        self._quick_did: list[str] = []  # those it has done
 
-    async def _run(self, instruction: str, resume: bool, previous: TaskOutcome | None = None,
-                   draft: bool = False, whole: bool = False) -> TaskOutcome:
+    def _begin(self) -> None:
+        if not self.messages:
+            self.messages, self._told_memory, self._sent = [ChatMessage("system", self.system_prompt)], "", None
+
+    async def _run(self, instruction: str, resume: bool) -> TaskOutcome:
         self._publish(TaskStatus(self.task_id, "running", instruction))
-        notes: list[str] = []
-        self._asked = [instruction]
-        # (not what the planner has begun, and no answer to its question)
-        self._quick_goes = self.quick is not None and not draft and not (previous is not None and previous.state == "needs_input")
-        task_line: str | None = instruction
-        if draft:
-            self._asked, self._draft, self._task_text = [], instruction, instruction
-            self._draft_whole = whole
-            if resume and len(self.messages) > 1:
-                self._freshen_history()
-            else:
-                self.messages, self._told_memory, self._sent = [ChatMessage("system", self.system_prompt)], "", None
-            return await self._plan_loop(None, [])
-        if resume and len(self.messages) > 1:
-            # Same conversation: the planner keeps everything said and done before. Simple
-            # commands still take the fast path, unless the user is answering our question.
-            answering = previous is not None and previous.state == "needs_input"
-            if self.router is not None and not answering:
-                out = await self._try_router(instruction, record=True)
-                if out is not None:
-                    return out
-            self._task_text = instruction
+        self._asked, self._task_text = [instruction], instruction
+        if not resume and len(self.messages) > 1:
+            self._drop_ready()
+            self.messages = []
+        self._begin()
+        first = await self._asked_ahead(instruction)
+        if first is None:
             self._freshen_history()
-            notes.append(instruction)
-            task_line = None
-        else:
-            self.messages = [ChatMessage("system", self.system_prompt)]
-            self._told_memory = ""
-            self._task_text = instruction
-            self._sent = None
-            if self.router is not None:
-                out = await self._try_router(instruction, record=self.conversation)
-                if out is not None:
-                    return out
-        return await self._plan_loop(task_line, notes)
+        return await self._plan_loop(instruction, first)
 
-    async def _plan_loop(self, task_line: str | None, notes: list[str]) -> TaskOutcome:
+    async def _plan_loop(self, instruction: str, message: ChatMessage | None) -> TaskOutcome:
+        """`message`: the first one, when the planner has been asked it already."""
+        afresh = len(self.messages) == 1
+        task_line, notes = (instruction, []) if afresh else (None, [instruction])
         empty_turns = 0.0
-        working = not self._draft  # something they have finished saying is still to be done
-        broken_off = False  # work was interrupted by a correction that is still being spoken
-        again = 0  # answers in a row to the same unfinished words
-        ending: tuple[str, str] | None = None  # how the last answer would have ended the task
-        first = list(notes)
-        for _turn in itertools.count():
-            if _turn >= self.max_turns and not self._open_ended():
-                break
-            while True:
-                if self._released:
-                    said, self._shown, self._released = self._shown, "", False
-                    self._asked.append(said)
-                    self._said_in = self._sent.app if self._sent is not None else ""
-                    self._task_text = said
-                    if not await self._run_held() or ending is None or broken_off or self._dropped:
-                        ending, working = None, True
-                        self._feedback.append(f'They have finished speaking, and that was all of it: "{said}". '
-                                              "Do what is left of it, or write done.")
-                    continue
-                if working or self._later_notes or self._steer_notes or self._cut_short \
-                        or self._signals and not self.user_speaking:  # (their words go first)
-                    break
-                # All that was asked is done: what happens next is up to what they say next.
-                if not self.user_speaking and not (self._draft or self._shown):
-                    if self.armed:
-                        if await self._rest(ending):
-                            continue
-                        return self._quiet_end()
-                    if (ending is None or ending[0] == "done") and await self._look_first(ending):
-                        working = self._want_frame or bool(self._later_notes or self._steer_notes)
-                        continue
-                    state, words = ending or ("done", "")
-                    return self._finish(state, words or self._answer_kept)
-                if not self.user_speaking:
-                    # They stopped without the end of it ever being heard (a lost connection, or
-                    # words of somebody else): whatever the planner made of it does not count.
-                    words, self._draft, self._shown, ending = self._draft or self._shown, "", "", None
-                    unfinished, self._held = self._held or self._dropped, []
-                    if broken_off:
-                        working = True
-                        self._feedback.append(f'They broke in with "{words}", and the end of that was not heard. If it '
-                                              "changes or stops this work, follow it; if not, go on where you were.")
-                        continue
-                    if unfinished:
-                        return self._finish("stopped", "I did not hear the end of that, so I left the rest.")
-                    return self._finish("done", "")
-                self._publish(CaughtUp(self.task_id, self._shown, len(self._held)))
-                if self._draft and self._enough(len(self._draft.split())):
-                    self._draft = ""  # (they came in while it was answering)
-                if self._draft and not _same_words(self._draft, self._shown):
-                    again = 0
-                    break
-                if again == 1 and self._shown and not self._enough():
-                    self._draft = self._draft or self._shown
-                    break
-                self._words.clear()
-                self._idle = ending is not None and ending[0] == "done" and not (self._draft or self._shown or self._held)
-                await self._words.wait()
-                self._idle = False
-            gated = bool(self._draft) and (self._cut_short or not (
-                working or notes or self._later_notes or self._steer_notes))
-            if self._quick_goes:
-                how = await self._quick_step() if not gated and notes == first and self._quick_may() else ""
-                if how == "did":
-                    working = True
-                    continue
-                if how == "finished":
-                    return self._finish("done", f"done ({_QUICK})")
-                self._quick_goes = False  # from here on it is the planner's
-            if not gated and not notes and (note := self._quick_note()) and (out := await self._do_quickly(note)) is not None:
-                return out
-            ending, self._unsaid, self._cut_short = None, "", False
-            ran_before = self.steps
-            if self._held:
-                self._feedback.append("NOT RUN, they had not finished speaking: " + " | ".join(self._held)
-                                      + "\n(write it again if it is still wanted)")
-                self._held, self._dropped = [], True
-            again_whole = gated and self._as_whole and _same_words(self._draft, self._shown)
-            if self._as_whole and self._shown and not again_whole:  # it was not all
-                self._feedback.append(f'They had only paused after "{self._shown}": what they say now takes its place.')
-                self._first_look = self._first_look or self._look_spent  # (the picture is for all of it)
-            self._look_spent = False
-            self._as_whole = gated and (self._draft_whole or again_whole)
-            self._shown = self._draft if gated else ""
-            if gated:  # nothing else goes on either until that step has been said to its end
-                self._draft_calls += 1
-                broken_off, working, self._draft = broken_off or working, False, ""
-            if self._open_ended():
+        for turn in itertools.count():
+            if self.armed:
                 if now_ms() - self._woke_ms > self.idle_s * 1000:
                     return self._quiet_end()
                 self._turn_base = self.steps  # the limit is per answer: it plays on until "stop"
             else:
                 self._turn_base = 0
+                if turn >= self.max_turns:
+                    break
                 if self.steps >= self.max_steps:
                     return self._finish("failed", f"step limit reached ({self.max_steps} actions)")
             if self._resting:
                 self._resting = False
                 self._publish(TaskStatus(self.task_id, "running", self._task_text))
-            self._trim_history()
-            signals = self._take_signals()
-            first_look = self._first_look
-            obs, images = await self._observe(next((f for _e, f in signals if f is not None), None),
-                                              early=gated and not self._as_whole)
-            self._look_spent = self._as_whole and first_look
-            notes = notes + self._take_steer() + self._take_later()
-            if self._restate_task:
-                task_line, self._restate_task = self._task_text, False
-            if notes:
-                if not self._asked:
-                    self._task_text = notes[0]
-                self._asked.extend(n for n in notes if n not in self._asked)
-                self._said_in = ""
-                self._looks, self._answer_kept = 0, ""
-            if not gated and not self._said_in and self._sent is not None:
-                self._said_in = self._sent.app
-            if not gated:
-                working, broken_off, self._dropped = True, False, False
-            new = [self._shown] if self._as_whole and not again_whole else notes
-            asked = [*self._asked, self._shown] if self._as_whole else self._asked
-            text = build_turn_text(
-                speaking="" if self._as_whole else self._shown,
-                observation=obs, task=task_line, user_notes=new, results=self._feedback,
-                # (what they said last is above; the rest is repeated when words are added to it)
-                asked=asked if len(self._asked) + gated > 2 and (new or gated) else None,
-                overlay=self.follower.items.describe(), known=self._known(_turn),
-                screenshot_attached=bool(images), live_notes=self._take_live_notes(),
-                signals=[signal_line(e) for e, _f in signals],
-                faces=self._name_tags() if images else "", overheard=self.overheard,
-                names=self._programs_in([*([task_line] if task_line else []), *notes, self._shown]),
-            )
-            task_line, notes, self._feedback, self.overheard = None, [], [], []
-            self._push_user(ChatMessage("user", text, images))
+            self._cut_short = False
+            if message is None:
+                self._trim_history()
+                signals = self._take_signals()
+                screen, images = await self._observe(next((f for _e, f in signals if f is not None), None))
+                notes = notes + self._take_steer() + self._take_later()
+                if self._restate_task:
+                    task_line, self._restate_task = self._task_text, False
+                if notes:
+                    self._asked.extend(n for n in notes if n not in self._asked)
+                    self._looks, self._answer_kept = 0, ""
+                message = ChatMessage("user", build_turn_text(
+                    task=task_line, user_notes=notes, results=self._feedback,
+                    # (what they said last is above; the rest is repeated when words are added to it)
+                    asked=self._asked if notes and len(self._asked) > 2 else None,
+                    overlay=self.follower.items.describe(), known=self._known(turn),
+                    live_notes=self._take_live_notes(), signals=[signal_line(e) for e, _f in signals],
+                    faces=self._name_tags() if images else "",
+                    names=self._programs_in([*([task_line] if task_line else []), *notes]),
+                ), images, screen)
+                self._feedback = []
+            task_line, notes = None, []
+            self._push_user(message)
+            sent, message = message, None
 
             t_turn = now_ms()
             checking, self._checked_at = self._checking, self.steps
-            tr = await self._turn(gated)
+            tr = await self._turn()
             self._checking = False
             # A canvas that failed stays whole for one answer, so that it can be fixed.
             full = any(f.startswith("CANVAS ERROR") for f in self._feedback)
             wrote = tr.transcript if full else [canvas_stub(line) for line in tr.transcript]
             self.messages.append(ChatMessage("assistant", "\n".join(wrote) or "// (no output)"))
             self._trace(
-                turn=_turn + 1, sent=text, images=len(images), wrote=tr.transcript,
+                turn=turn + 1, sent=sent.whole, images=len(sent.images), wrote=tr.transcript,
                 actions=tr.actions, prose=tr.prose, dropped=tr.dropped[:6],
                 raw="".join(tr.raw)[:1500] if tr.dropped else "", results=list(self._feedback),
                 ms=round(now_ms() - t_turn, 1),
                 usage=getattr(self.planner, "last_usage", None),
                 final=list(tr.final) if tr.final else None,
             )
-            idle = tr.final is None and bool(tr.transcript) and all(_IDLE_WAIT.match(t) for t in tr.transcript)
-            if idle:
-                # "wait 0" with nothing else: there is nothing to do until they say more. As a
-                # command it ran at once and asked again, eleven times in 11 s while a queued
-                # step waited behind it (16 Dec). It is "done for now".
-                tr.final = ("done", "")
-            if gated:
-                # Waiting for the rest of their words is no answer to them: "Ладно, заверши Telegram" was
-                # whole when it wrote "wait 0", and nothing was done (23 Dec).
-                ending = None if idle else tr.final
-                # look again at the same words only when something was done that changed the
-                # screen; an answer whose lines all wait for the end learns nothing new by it
-                again = again + 1 if tr.again and (self.steps > ran_before or self._want_frame) else 0
-                if self._planner_failures < _MAX_PLANNER_FAILURES:
-                    continue
             if checking and self._cut_short and tr.final is None and not tr.actions:
-                self._cut_short = False  # that look was given up for what they said meanwhile
-                continue
+                continue  # that look was given up for what they said meanwhile
             self._ended = tr.final
             if tr.final is not None:
-                if self._later_notes or self._steer_notes:
-                    # It is finished, or has a question, but the user has said more meanwhile.
-                    # (Ending on the question lost "open up the channel", said 2 s before it.)
+                state, words = tr.final
+                while state in ("done", "needs_input") and self.armed and not self._called():
+                    if not await self._rest(tr.final):
+                        return self._quiet_end()
+                # It is finished, or has a question, but the user has said more meanwhile.
+                # (Ending on the question lost "open up the channel", said 2 s before it.)
+                if self._called() or state == "done" and await self._look_first(words):
                     continue
-                if self.user_speaking and tr.final[0] == "done" and not self.armed and await self._seen_done() \
-                        and not (self._later_notes or self._steer_notes or self._draft):
-                    return self._finish(tr.final[0], tr.final[1] or self._answer_kept)  # (what they say now is a new request)
-                if self.user_speaking or self.armed and tr.final[0] in ("done", "needs_input"):
-                    ending, working = tr.final, False  # (armed: it waits for the canvas or for words)
-                    continue
-                if tr.final[0] == "done" and await self._look_first(tr.final):
-                    ending, working = tr.final, self._want_frame or bool(self._later_notes or self._steer_notes)
-                    continue
-                return self._finish(tr.final[0], tr.final[1] or self._answer_kept)
+                return self._finish(state, words or self._answer_kept)
             if self._planner_failures >= _MAX_PLANNER_FAILURES:
                 return self._finish("failed", "planner kept failing; see logs")
-            if tr.actions == 0 and not self._steer_notes:
+            if tr.actions == 0 and not self._steer_notes and not self._cut_short:
                 # A look at the screen is not nothing: it counts half. (A file-sorting task was
                 # failed for "no runnable commands" after screenshot, thinking, screenshot.)
                 helped = any(t.startswith(HELP_REQUEST) for t in tr.transcript)
@@ -1019,120 +863,26 @@ class TaskRunner:
                 empty_turns = 0.0
         return self._finish("failed", f"turn limit reached ({self.max_turns} planner turns)")
 
-    async def _look_first(self, ending: tuple[str, str] | None) -> bool:
+    def _called(self) -> bool:
+        """The user or a canvas wants something more."""
+        return bool(self._later_notes or self._steer_notes or self._signals and not self.user_speaking)
+
+    async def _look_first(self, words: str) -> bool:
         """True when the planner has to see what came of its last command before the task may end. "Empty the
         Trash" ended at the question whether to empty it (23 Dec)."""
-        if not self._unchecked or self._looks >= _MOST_LOOKS or self._teaching or self._open_ended():
+        if not self._unchecked or self._looks >= _MOST_LOOKS or self._teaching or self.armed:
             return False
-        before, self._checking = self._latest, True
-        settled = asyncio.create_task(self._wait_for_change(_COMES_UP_MS))
-        try:
-            seen = await self._seen_done()
-            if not seen and not self._gone_on():
-                await settled
-                if before is not None and self._latest is not None and self._differs(before, self._latest):
-                    seen = await self._seen_done()
-        finally:
-            settled.cancel()
-        if seen or self._gone_on():
-            self._checking = False
-            return bool(self._later_notes or self._steer_notes or self._draft)
-        self._looks += 1
-        self._answer_kept = ending[1] if ending is not None and ending[1] else self._answer_kept
-        self._feedback.append(_LOOK.format(asked=" | ".join(f'"{s}"' for s in (self._asked or [self._task_text])[-_ASKED_LAST:])))
-        self._want_frame = True  # (it is being checked until that answer is there)
-        return True
-
-    def _gone_on(self) -> bool:
-        """They have asked for something else, and nothing on the screen holds up what they asked before."""
-        return bool(self._later_notes) and not self._held_up
-
-    async def _seen_done(self) -> bool:
-        """Nothing is left to look at: what was done was seen on a picture, or the quick look is sure of it."""
-        if not self._unchecked:
+        await self._wait_for_change(_COMES_UP_MS)
+        if self._called():
             return True
-        if self.quick is None or self._teaching or self._open_ended():
-            return False
-        if self._latest is None:
-            await self._read()
-        assert self._latest is not None
-        how = await self.quick.finished(" ".join(self._asked) or self._task_text, self._did_told, self._latest)
-        self._held_up = how == "held up"
-        if how != "yes":
-            return False
-        self._unchecked, self._by_hand = False, []
+        self._looks += 1
+        self._answer_kept = words or self._answer_kept
+        self._feedback.append(_LOOK.format(asked=" | ".join(f'"{s}"' for s in self._asked[-_ASKED_LAST:])))
+        self._want_frame = self._checking = True
         return True
-
-    @property
-    def idle(self) -> bool:
-        """All that was asked is done: it only waits for what is being said, or is looking at what came of it."""
-        return self.running and (self._idle or self._checking and not self._held_up)
-
-    def _quick_note(self) -> str:
-        """The one thing they have added when all before it was done: no planner is needed yet."""
-        if self._ended is None or self._ended[0] != "done" or len(self._later_notes) != 1 or self._feedback \
-                or self._steer_notes or self._signals or self._shown or self._held or self._teaching or self._open_ended():
-            return ""
-        return self._later_notes[0].removeprefix(ALSO)
-
-    async def _do_quickly(self, note: str) -> TaskOutcome | None:
-        """What they added, by the rules or the quick look. None: it is for the planner, with what was done."""
-        added, before, self._later_notes = self._later_notes, (self._asked, self._task_text), []
-        self._asked, self._task_text, self._quick_did, self._ended = [note], note, [], None
-        out = await self._try_router(note, record=True) if self.router is not None else None
-        if out is None and self.quick is not None and (self._quick_did or not self._feedback):
-            while (how := await self._quick_step()) == "did" and self._quick_may():
-                pass
-            if how == "finished":
-                out = self._finish("done", f"done ({_QUICK})")
-        if out is None:
-            (self._asked, self._task_text), self._later_notes = before, added + self._later_notes
-        return out
-
-    def _strays(self, action: Action, snap: AXSnapshot) -> str:
-        """Why this step leaves the place they want something written in, or "". (24 Dec: "напиши, что
-        окей, отправь ему", said in a talk with an AI, went to people in a messenger behind it.)"""
-        said = [*self._asked, self._shown]
-        # ("In this chat you made two requests: find them" led to a browser, where "this chat" is not: 24 Dec)
-        here = intent.kept_here(said) if self._said_in in ("", snap.app) else []
-        if action.kind in _CLICKS:
-            return self._leaves_the_field(action, snap) if intent.writes_here(said) else ""
-        if not (action.kind == ActionKind.OPEN or action.kind == ActionKind.WINDOW and action.shape == "front"):
-            return ""
-        to = action.text
-        if action.target is not None and action.target.element:
-            to = next((w.app for w in snap.windows if w.id == action.target.element), "")
-        if not to or to.casefold() == snap.app.casefold():
-            return ""
-        apps = getattr(self.router, "apps", None)
-        # ("Why do you go to Telegram again? In this chat!" does not ask for Telegram: 24 Dec)
-        words = re.findall(r"\w+", " ".join(here or said))
-        if any(w.casefold() == to.casefold() or apps is not None and (apps.find(w) or "").casefold() == to.casefold() for w in words):
-            return ""  # they did say where
-        if here:
-            return f"they said to do it here, in {snap.app}: stay in this window"
-        if self._kept_here or not intent.writes_to_nobody_named(said):
-            return ""
-        self._kept_here = True
-        return (f"they are looking at {snap.app} and named no other place and nobody: write it there, to whoever that "
-                "window is a talk with (an AI too). Only if their words clearly mean somewhere else, write that line again.")
-
-    def _leaves_the_field(self, action: Action, snap: AXSnapshot) -> str:
-        """Another chat is clicked in the list, though the place to write in is open before them."""
-        line = action.raw or format_action(action)
-        el = snap.elements.get(action.target.element or "") if action.target is not None else None
-        fields = [e for e in snap.elements.values()
-                  if e.role in _TAKES_TEXT and not e.extra.get("offscreen") and not intent.search_box(e.role, e.name)]
-        if el is None or el.role in _TAKES_TEXT or not fields or line in self._click_refused \
-                or any(_beside(el.bounds, f.bounds) for f in fields) or any(a.kind == ActionKind.TYPE for a in self._did):
-            return ""
-        self._click_refused.add(line)
-        return (f"they said to write it here, in what is open now: click {' or '.join('#' + f.id for f in fields)} and type it there. "
-                "Do not open another chat. Only if there is no writing here without that click, write that line again.")
 
     def _programs_in(self, said: list[str]) -> dict[str, str]:
-        apps = getattr(self.router, "apps", None)
-        return apps.heard_in(" ".join(said)) if apps is not None else {}
+        return self.apps.heard_in(" ".join(said)) if self.apps is not None else {}
 
     async def _rest(self, ending: tuple[str, str] | None) -> bool:
         """Armed and nothing to do: say what the last answer said, show that it waits, and wait
@@ -1163,106 +913,9 @@ class TaskRunner:
         self._armed.clear()
         return self._finish("done", f"Stopped after {self.idle_s / 60:.0f} quiet minutes.")
 
-    async def _try_router(self, instruction: str, record: bool = False) -> TaskOutcome | None:
-        """`record`: write what was done into the conversation, so the planner knows about it
-        when the user refers to it later ("undo that", "why did you do that?")."""
-        assert self.router is not None
-        aid = self._pending_id()
-        with self._spans.span(aid, "observation"):
-            seen, self.glanced = self.glanced, None  # (the screen their words were just looked up on: it is not read twice)
-            snap = self._latest = freeze(seen) if seen is not None and now_ms() - seen.taken_ms < 500 else await self._read()
-        t0 = now_ms()
-        if (apps := getattr(self.router, "apps", None)) is not None and (name := self.router.open_name(instruction)):
-            apps.learned.asked(name)
-        rr = self.router.route(instruction, snap)
-        if not rr.actions and self.quick is not None and (click := await self.quick.click(instruction, snap)) is not None:
-            rr = RouteResult([click], 1.0, _QUICK)
-            self._trace(said=instruction, quick=told_step(click, snap), of=[f"{e.role} {e.name}" for e in choices(snap)])
-        self._mark("router", now_ms() - t0, rule=rr.rule, handled=bool(rr.actions))
-        if not rr.actions:
-            return None
-        for action in rr.actions:
-            action.id = self._take_id()
-            action.raw = action.raw or format_action(action)
-            if self._repeats(action, rule=True):
-                continue
-            ex = await self._execute(action)
-            if ex.note:
-                self._feedback.append(ex.note)
-            if not ex.ok:
-                return None  # let the planner take over, with what happened as feedback
-            if rr.rule in ("go_to_name", _QUICK) and (self._latest is None or same_tree(snap, self._latest)):
-                self._feedback.append(f"{action.raw}: done, but nothing changed on the screen")
-                return None
-        if rr.rule == _QUICK:  # ("open the chat X in the project Y" pressed the project, and that was called done: 26 Dec)
-            assert self.quick is not None and self._latest is not None
-            self._quick_did = [told_step(rr.actions[0], snap)]
-            if await self.quick.finished(instruction, self._quick_did, self._latest) != "yes":
-                return None  # it goes on from there
-        if self._steer_notes or self._later_notes:
-            return None  # the user added something meanwhile: the planner carries on from here
-        if record:
-            done = "\n".join(a.raw for a in rr.actions)
-            self.messages.append(ChatMessage("user", f"User: {instruction}\n(done directly, without asking you)"))
-            self.messages.append(ChatMessage("assistant", done))
-            self._feedback = []
-        return self._finish("done", f"done ({rr.rule})")
-
-    def _quick_may(self) -> bool:
-        """Nothing has come in or gone wrong that only the planner can deal with."""
-        assert self.quick is not None
-        return self.quick.on and self.steps < self.max_steps and not (
-            self._steer_notes or self._later_notes or self._signals or self._teaching or self.armed or self._open_ended()
-            or self._held or not self._quick_did and (self._feedback or self.steps))
-
-    async def _quick_step(self) -> str:
-        """The next step of a request that takes only clicking and opening, chosen by the quick look and checked
-        on the screen. "did": there may be more; "finished": that was all of it; "": the planner goes on."""
-        assert self.quick is not None
-        aid = self._pending_id()
-        with self._spans.span(aid, "observation"):
-            snap = await self._read()
-        t0 = now_ms()
-        said = " ".join(self._asked) or self._task_text
-        step = await self.quick.step(said, self._quick_did, snap)
-        self._mark("router", now_ms() - t0, rule=_QUICK, handled=step is not None, step=step.kind if step is not None else "")
-        if step is None or self._later_notes or self._steer_notes:
-            return ""  # (what they have said meanwhile is for the planner, which is told what was done)
-        if step.kind == "finished":
-            if not self._quick_did:
-                return ""  # nothing was done for it: whether it is as they want is for the planner to see
-            self.messages.append(ChatMessage("user", f"User: {said}\n(done directly, without asking you)"))
-            self.messages.append(ChatMessage("assistant", "\n".join(a.raw for a in self._did[-len(self._quick_did):])))
-            self._feedback = []
-            return "finished"
-        if step.kind == "click":
-            el = snap.elements.get(step.element)
-            if el is None or el.name != step.name or not el.enabled:
-                return ""  # the screen has changed since
-            action: Action | None = Action(ActionKind.DOUBLE_CLICK if step.twice else ActionKind.CLICK, target=Target(element=el.id))
-            did = told(el, snap, step.twice)
-        else:
-            action, did = parse_line(step.line), f"open {step.name}"
-        if action is None:
-            return ""
-        action.id = self._take_id()
-        action.raw = action.raw or format_action(action)
-        ex = await self._execute(action)
-        if ex.note:
-            self._feedback.append(f"{ex.note} ({did}: done directly, without asking you)")
-        if not ex.ok:
-            return ""
-        if self._latest is None or not self._differs(snap, self._latest):
-            self._feedback.append(f"{action.raw}: done, but nothing changed on the screen")
-            return ""
-        self._quick_did.append(did)
-        return "did"
-
     # ------------------------------------------------------------ one planner turn
 
-    async def _turn(self, gated: bool = False) -> _TurnResult:
-        self._gated = self._about_draft = gated
-        self._answer += 1
+    async def _turn(self) -> _TurnResult:
         q: asyncio.Queue[Any] = asyncio.Queue()
         self._q = q
         msgs = list(self.messages)
@@ -1280,7 +933,7 @@ class TaskRunner:
                 la = LineAssembler()
                 salvage = ToolCallSalvage()  # answers written as tool calls become plain lines
                 blocks = CanvasBlocks()  # a canvas block (many lines of HTML) becomes one line
-                agen = self.planner.stream(msgs, max_tokens=self.max_tokens)
+                agen = self.ahead.stream(msgs, max_tokens=self.max_tokens)
                 try:
                     async for chunk in agen:
                         if not got_chunk:
@@ -1327,15 +980,10 @@ class TaskRunner:
         producer = asyncio.create_task(produce())
         self._producer = producer
         tr = _TurnResult(raw=raw_text)
-        skipped = False  # an open was not repeated: what it would have brought up may not be in front
         try:
             while True:
                 if self._steer_notes or self._cut_short:
                     return tr  # steering: drop the rest of this stream, re-plan with the note
-                if self._gated and self._released:  # they have finished, and said nothing more
-                    self._gated = False
-                    if not await self._run_held():
-                        return tr
                 if self.steps - self._turn_base >= self.max_steps:
                     return tr
                 if tr.actions and q.empty():
@@ -1391,13 +1039,6 @@ class TaskRunner:
                 t["line_ms"] = item.done_ms
                 t["inference"] = now_ms() - (wait_start if tr.actions else t_req)
                 tr.actions += 1
-                if self._gated and action.kind in (ActionKind.DONE, ActionKind.ASK, ActionKind.IGNORE):
-                    # only for now: it counts if nothing more is said
-                    if action.kind == ActionKind.IGNORE:
-                        self._ignored_at = len(self._shown.split())
-                    self._unsaid = action.text if action.kind == ActionKind.ASK else ""
-                    tr.final = ("needs_input" if self._unsaid else "done", action.text)
-                    return tr
                 if action.kind == ActionKind.IGNORE and tr.actions == 1 and not self._teaching:
                     self._ignores += 1
                     if self._ended or not self.steps or self._ignores > 1:  # it was not for us, and nothing else is left
@@ -1405,22 +1046,6 @@ class TaskRunner:
                         return tr
                 elif action.kind != ActionKind.IGNORE:
                     self._ignores = 0
-                if self._gated and (action.kind == ActionKind.WAIT or action.kind == ActionKind.SAY and not self._as_whole):
-                    continue
-                if skipped and action.kind not in _META and action.kind not in (ActionKind.OPEN, ActionKind.QUIT, ActionKind.WINDOW):
-                    self._feedback.append(f"NOT RUN: {raw} and what followed; look where you are first")
-                    return tr
-                if self._gated and (self._held or not self._may_run_early(action)
-                                    or now_ms() - self.heard_ms > _EARLY_FOR_MS):
-                    if not self._held:
-                        snap = self._latest or await self._read()
-                        self._held_on = (snap.app, snap.window)
-                    self._held.append(raw)  # and what follows it, to keep their order
-                    continue
-                if self._repeats(action):
-                    self._feedback.append(f"ALREADY DONE while they were speaking, not repeated: {raw}")
-                    skipped = True
-                    continue
                 ex = await self._execute(action)
                 if ex.note:
                     self._feedback.append(ex.note)
@@ -1445,102 +1070,6 @@ class TaskRunner:
                 producer.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await producer
-
-    def _may_run_early(self, action: Action) -> bool:
-        """What may be done about words that are not finished: things that change nothing and
-        are undone by saying so. Opening an app or a web page (not other kinds of address, which
-        can start a call or run something), placing a window, scrolling and looking."""
-        k = action.kind
-        if k == ActionKind.OPEN:
-            ok = bool(re.match(r"https?://", action.text, re.IGNORECASE)) or not re.search(r"[:/~]", action.text)
-        else:
-            ok = k in (ActionKind.FIND, ActionKind.SCROLL) or k == ActionKind.WINDOW and action.shape != "close"
-            if not ok and not self._as_whole:  # (if it was all, the end is here before the answer)
-                ok = self._clear_enough(action)
-        if not ok or k == ActionKind.FIND:
-            return ok
-        decision = self._assess(action, action, [], self._latest)
-        return decision is None or decision.risk not in (Risk.CONFIRM, Risk.BLOCKED)
-
-    def _clear_enough(self, action: Action) -> bool:
-        """Once the step is a whole command by meaning ("clear the calculator", "search for the
-        population of Tokyo"), its clicks, keys and typing into a search box need not wait for
-        the final words. Text being dictated (it may still change), keys that close or quit, and
-        anything risky (send, pay, delete, post) still wait, and then pass the safety gate."""
-        said = self._shown
-        if not intent.clear_intent(said) or intent.risky(said):
-            return False
-        k = action.kind
-        # typing and Enter: only into a search, address or calculator box (in a message, Enter sends)
-        searchy = not intent.dictating(said) and (intent.searching(said) or self._into_search_box(action))
-        if k == ActionKind.TYPE:
-            ok = searchy
-        elif k == ActionKind.KEY:
-            ok = not _CLOSING_KEY.search(action.text or "") and (searchy or not _ENTER_KEY.search(action.text or ""))
-        else:
-            ok = k in (ActionKind.CLICK, ActionKind.DOUBLE_CLICK, ActionKind.RIGHT_CLICK)
-        if ok and action.target is not None and action.target.element and self._latest is not None:
-            el = self._latest.elements.get(action.target.element)
-            ok = el is None or not intent.risky(el.name)
-        return ok
-
-    def _into_search_box(self, action: Action) -> bool:
-        snap = self._latest
-        if snap is None:
-            return False
-        el = snap.elements.get(action.target.element) if action.target is not None and action.target.element else None
-        el = el or next((e for e in snap.elements.values() if e.focused), None)
-        return el is not None and intent.search_box(el.role, f"{el.name} {el.extra.get('placeholder', '')}")
-
-    def _repeats(self, action: Action, rule: bool = False) -> bool:
-        """True when an earlier answer during this speech has done just this: the planner sees a
-        growing request and may write its last part again. Going back to a page or app after
-        something else is not a repeat, nor are two equal lines in one answer ("two tabs")."""
-        if not (self.user_speaking or self._about_draft and not rule):
-            self._early.clear()
-            return False
-        if action.kind not in (ActionKind.OPEN, ActionKind.WINDOW) or action.shape in ("front", "close"):
-            return False
-        what = action.target.element or "" if action.target is not None else action.text
-        what = what.lower().rstrip("/").removeprefix("google ")
-        new = _Early(self._answer, self._gated and not rule, action.kind, what, action.shape)
-        before = [e for e in self._early if not rule or e.drafted]
-        same = [e for e in before if (e.kind, e.what) == (new.kind, what) and e.answer != new.answer]
-        if action.kind == ActionKind.OPEN:
-            repeated = bool(same) and self._early[-1] is same[-1]
-        else:
-            repeated = bool(same) and same[-1].place == new.place
-        if not repeated:
-            self._early.append(new)
-        return repeated
-
-    async def _run_held(self) -> bool:
-        """Run the lines that waited for the end of the step. False: the planner must look again."""
-        held, self._held = self._held, []
-        if held:
-            snap = await self._read()
-            if (snap.app, snap.window) != self._held_on:
-                self._feedback.append("NOT RUN, another window has come to the front since: " + " | ".join(held))
-                return False
-        for i, raw in enumerate(held):
-            if self._steer_notes or self._cut_short:
-                return False
-            try:
-                action = self._parse(raw)
-            except ParseError as e:
-                self._feedback.append(f"PARSE ERROR: {raw} -> {e}")
-                return False
-            if action is None:
-                continue
-            action.id = self._take_id()
-            ex = await self._execute(action)
-            if ex.note:
-                self._feedback.append(ex.note)
-            if ex.replan:
-                if held[i + 1:]:
-                    self._feedback.append("(the rest of your commands were not run; re-plan from the new screen)")
-                return False
-        return True
 
     def _parse(self, raw: str) -> Action | None:
         """A line of the planner. Its @x,y are pixels of the screenshot it saw: they become screen
@@ -1596,9 +1125,6 @@ class TaskRunner:
                     self._spans.end("dispatch")
                     return _Exec(False, f"NOT RUN: {line} -> #{t.element} is not on the screen now",
                                  replan=True)
-        if snap is not None and (why := self._strays(action, snap)):
-            self._spans.end("dispatch")
-            return _Exec(False, f"NOT RUN: {line} -> {why}", replan=True)
         original = copy.copy(action)
         # 2. described targets -> pointer model -> screen point (checked with element_at)
         hits: list[str] = []
@@ -1680,9 +1206,6 @@ class TaskRunner:
         result.action_id = result.action_id or aid
         self._publish(ActionFinished(action, result))
         self.steps += 1
-        if result.ok:
-            self._did.append(action)
-            self._did_told.append(told_step(original, snap))
         if result.ok and k in SOUND:
             return _Exec(True, f"ok: {line}")  # nothing on the screen to wait for
         if k in _BY_HAND or k == ActionKind.OPEN and "://" in action.text:
@@ -1748,7 +1271,7 @@ class TaskRunner:
         field = field_in(before)
         typed = [a for a in self._by_hand if a.kind == ActionKind.TYPE]
         if field is None or not typed or not _ENTER_KEY.search(action.text) or not holds(field, typed[-1].text) \
-                or intent.search_box(field.role, field.name):
+                or not _SEARCHES.isdisjoint(map(field.extra.get, ("ax_role", "ax_subrole"))):
             return None
         for a in self._by_hand:
             into_it = a.kind in _CLICKS and a.target is not None and (
@@ -1908,9 +1431,7 @@ class TaskRunner:
             await self._wait_for_change(max(0.0, min(float(action.amount), self.wait_cap_ms)))
         result = ActionResult(True, action.id, started_ms=t0, finished_ms=now_ms())
         self._publish(ActionFinished(action, result))
-        if k == ActionKind.ASK and self.user_speaking:
-            self._unsaid = action.text  # asked when they stop, unless they say more
-        elif k in (ActionKind.SAY, ActionKind.ASK) and action.text:
+        if k in (ActionKind.SAY, ActionKind.ASK) and action.text:
             self._publish(AgentSaid(action.text, self.task_id, is_question=k == ActionKind.ASK))
         if k == ActionKind.DONE:
             return _Exec(True, final=("done", action.text))
@@ -1970,12 +1491,13 @@ class TaskRunner:
         """What is remembered that matters here: once per request, and only when it is news."""
         if self.memory is None or turn > 0 and self._told_memory:
             return ""
-        snap = self._latest
-        known = self.memory.for_request(self._task_text, snap.app if snap is not None else "")
-        if not known or known == self._told_memory:
-            return ""
-        self._told_memory = known
+        known = self._remembered(self._task_text, self._latest)
+        self._told_memory = known or self._told_memory
         return known
+
+    def _remembered(self, words: str, snap: AXSnapshot | None) -> str:
+        known = self.memory.for_request(words, snap.app if snap is not None else "") if self.memory is not None else ""
+        return known if known != self._told_memory else ""
 
     def _mind(self, action: Action) -> _Exec:
         if action.kind == ActionKind.IGNORE:
@@ -2070,7 +1592,7 @@ class TaskRunner:
         done = ActionFinished(action, ActionResult(True, action.id, started_ms=t0, finished_ms=now_ms()))
         if action.shape == "clear":
             # Name tags go only when that was asked for: a scoreboard redrawn mid-game took them.
-            meant = action.name == "all" or bool(_CLEARING.search(self._asked[-1] if self._asked else ""))
+            meant = action.name == "all"
             tags = {} if meant else self._tags()
             if not tags:
                 await self.follower.stop()
@@ -2314,30 +1836,25 @@ class TaskRunner:
         except Exception:  # noqa: BLE001
             return None
 
-    async def _observe(self, taken: Frame | None = None, early: bool = False) -> tuple[str, list[bytes]]:
-        """`taken`: a screenshot taken earlier, when a canvas signalled; it is the one shown. `early`: they
-        are still speaking. The first look at the screen is then kept for their finished words: an answer
-        about unfinished ones is often cut off, and the picture was gone with it (23 Dec)."""
-        first = self._first_look and not early
+    async def _observe(self, taken: Frame | None = None) -> tuple[str, list[bytes]]:
+        """What is on the screen, in words, and its picture. `taken`: one taken earlier, when a canvas
+        signalled; it is the one shown."""
         aid = self._pending_id()
         t0 = now_ms()
         with self._spans.span(aid, "observation"):
             snap = self._latest
             if snap is None or now_ms() - snap.taken_ms > self.fresh_snapshot_ms:
                 snap = await self._read()
-            words = f"{' '.join(self._asked) or self._task_text} {self._shown}"
             closely = self._want_frame or self._had_failure or not self.screenshot_policy.is_told(snap)
             attach = taken is None and self.screenshot_policy.should_attach(
-                snap, requested=self._want_frame, after_failure=self._had_failure, first=first, words=words
+                snap, requested=self._want_frame, after_failure=self._had_failure, first=self._first_look
             )
             frame = taken or (await self._capture(0 if closely else _GLANCE_WIDTH, self._want_frame) if attach else None)
         self.timings.setdefault(aid, {})["observation"] = now_ms() - t0
-        self._want_frame = self._had_failure = False
-        self._first_look = self._first_look and early
+        self._want_frame = self._had_failure = self._first_look = False
         screen = self._screen()
-        if self._sent is None or self._force_full:
+        if self._sent is None:
             text = render_snapshot(snap, budget_tokens=self.tree_budget_tokens, screen=screen)
-            self._force_full = False
         else:
             before = worth_listing(self._sent)
             text = render_diff(diff_snapshots(before, worth_listing(snap)), snap, before=before,
@@ -2350,7 +1867,9 @@ class TaskRunner:
         if frame is not None and self._shot_scale != 1.0:
             text += (f"\n(The screenshot is {frame.width}x{frame.height} px: @x,y is a pixel of it. The list and "
                      f"canvas pages are in screen points, {frame.scale:.3f} to a pixel.)")
-        return text, ([frame.png] if frame is not None else [])
+        if frame is not None:
+            text += "\nA screenshot of the screen is attached."
+        return "Screen:\n" + text, ([frame.png] if frame is not None else [])
 
     def _compact_history(self) -> None:
         """Drop the screen listings of earlier turns: they are stale, and most of the prompt. What
@@ -2360,16 +1879,9 @@ class TaskRunner:
         Only when it has to be (see _history_is_long): it changes the start of the prompt, so all of
         it is written to the prompt cache anew, at 25 times the price of reading it. Done at every
         request, as it was, it made 36 spoken phrases cost $1.27 (23 Dec)."""
-        marker = "Screen:\n"
-        changed = False
-        for i, m in enumerate(self.messages):
-            if m.role != "user" or marker not in m.text:
-                continue
-            head = m.text.split(marker, 1)[0]
-            self.messages[i] = ChatMessage("user", head + "Screen: (old listing removed)")
-            changed = True
-        if changed:
-            self._force_full = True
+        if any(m.screen for m in self.messages):
+            self.messages = [replace(m, screen="", images=[], text=m.text or "(the screen)") if m.screen else m
+                             for m in self.messages]
             self._sent = None
             self._shot_scale = 1.0  # the picture is forgotten too
 
@@ -2380,14 +1892,14 @@ class TaskRunner:
             self._compact_history()
 
     def _history_is_long(self) -> bool:
-        return sum(estimate_tokens(m.text) for m in self.messages[1:]) > self.max_history_tokens
+        return sum(estimate_tokens(m.whole) for m in self.messages[1:]) > self.max_history_tokens
 
     def _push_user(self, msg: ChatMessage) -> None:
-        # Old screenshots are dead weight: keep images only on the newest message.
-        self.messages = [
-            ChatMessage(m.role, m.text) if m.images else m for m in self.messages
-        ]
-        self.messages.append(msg)
+        self.messages = [*self._past(), msg]
+
+    def _past(self) -> list[ChatMessage]:
+        """Old screenshots are dead weight: images stay only on the newest message."""
+        return [replace(m, images=[]) if m.images else m for m in self.messages]
 
     def _trim_history(self) -> None:
         """Keep the conversation within max_history_turns, counting the turn about to be added."""
@@ -2405,8 +1917,7 @@ class TaskRunner:
         keep = max(1, self.max_history_turns // 2)
         self.messages = [self.messages[0], *self.messages[users[-keep]:]]
         self._compact_history()  # it is all written to the prompt cache anew: once, not again in a moment
-        self._told_memory = ""
-        self._force_full = True
+        self._told_memory, self._sent = "", None
         self._restate_task = True
 
     # ------------------------------------------------------------ plumbing
@@ -2477,22 +1988,10 @@ class TaskRunner:
             log.warning("trace write failed: %s", e)
 
     def _finish(self, state: str, message: str) -> TaskOutcome:
-        if state == "needs_input" and self._unsaid:
-            self._publish(AgentSaid(self._unsaid, self.task_id, is_question=True))
-        if state == "done" and not message:
-            self._learn_name()
         out = TaskOutcome(self.task_id, state, message, self.steps, self.started_ms, now_ms())
         self._publish(TaskStatus(self.task_id, state, message))
         self.outcome = out
         return out
-
-    def _learn_name(self) -> None:
-        """They asked to open something by a name the rules did not know, and opening one thing was all
-        it took: keep the pair, so that the rules open it at once from now on."""
-        apps = getattr(self.router, "apps", None)
-        name = self.router.open_name(self._asked[0]) if apps is not None and len(self._asked) == 1 else None
-        if name and len(self._did) == 1 and self._did[0].kind == ActionKind.OPEN and apps.find(name) is None:
-            apps.learned.learn(name, self._did[0].text)
 
     async def _watch_bus(self) -> None:
         assert self._bus_q is not None

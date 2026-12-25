@@ -22,8 +22,8 @@ class Agent:
         self.calls.append("stop")
         self.running = ""
 
-    async def steer(self, text):
-        self.calls.append(("steer", text))
+    async def add(self, text):
+        self.calls.append(("add", text))
 
 
 def sig(name, at, widget="rps"):
@@ -57,19 +57,6 @@ async def test_no_signals_after_canvas_clear_or_stop():
     await c.on_event(TaskStatus("t2", "stopped", "stopped by user"))  # stopped from the menu
     assert (await c.signalled(sig("d", 30_000))).startswith("dropped")
     assert agent.got == ["b"]
-
-
-async def test_a_session_at_rest_takes_new_words_directly_and_gets_what_was_queued():
-    agent = Agent()
-    agent.rest = False
-    agent.at_rest = lambda: agent.rest
-    c = Conductor(agent, EventBus())
-    c.queue.append("open the notes")  # said while it was answering a signal
-    agent.rest = True
-    await c.on_event(TaskStatus("t1", "armed", "waiting for the canvas or the user (1)"))
-    assert ("steer", "open the notes") in agent.calls and not c.queue
-    assert await c.hear("next round please") == "start"  # not queued behind a task that never ends
-    assert agent.calls[-1] == ("steer", "next round please")
 
 
 async def test_taking_one_drawing_down_leaves_the_canvas_able_to_signal():

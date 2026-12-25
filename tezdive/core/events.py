@@ -178,27 +178,6 @@ class HotkeyPressed(Event):
 
 
 @dataclass
-class StepHeard(Event):
-    """Which words of an utterance a step came from, and how it is going. Positions count the
-    words of the text split at spaces: they survive a recogniser that rewrites punctuation."""
-
-    utterance_id: int
-    step: int  # the same step keeps its number while its words and state change
-    first: int
-    last: int  # one past the last word
-    state: str  # "waiting" (for its turn) | "now" (being done) | "done" | "plain" (given up)
-
-
-@dataclass
-class CaughtUp(Event):
-    """The planner has done everything it was asked so far and waits for more words."""
-
-    task_id: str
-    shown: str = ""  # the unfinished words it was shown last
-    held: int = 0  # lines it wrote that must wait until that step has been said to its end
-
-
-@dataclass
 class Trouble(Event):
     """Something is wrong that the person should know or fix, in plain words."""
 

@@ -3,7 +3,7 @@
 Streams with `client.messages.stream(...)`. Images go as base64 image blocks. The system
 prompt carries `cache_control: ephemeral`, and by default the newest user message does too,
 so each turn reuses the cached prefix (system + earlier turns) and time-to-first-token drops.
-Anthropic allows 4 cache breakpoints; this uses at most 2. Prefixes shorter than the model's
+Anthropic allows 4 cache breakpoints; this uses at most 3. Prefixes shorter than the model's
 minimum cacheable length are simply not cached (no error).
 
 The `anthropic` SDK is imported lazily (the `llm` extra).
@@ -43,9 +43,11 @@ def to_anthropic(
     for m in messages:
         if m.role == "system":
             continue
+        # The screen and its picture first: they are read and kept while the user is still speaking, and
+        # what they have said by then follows.
         blocks: list[dict[str, Any]] = []
-        if m.text:
-            blocks.append({"type": "text", "text": m.text})
+        if m.screen:
+            blocks.append({"type": "text", "text": m.screen})
         for img in m.images if m.role == "user" else []:
             blocks.append(
                 {
@@ -53,6 +55,8 @@ def to_anthropic(
                     "source": {"type": "base64", "media_type": image_media_type(img), "data": png_b64(img)},
                 }
             )
+        if m.text:
+            blocks.append({"type": "text", "text": m.text})
         if not blocks:
             blocks.append({"type": "text", "text": "(empty)"})
         if out and out[-1]["role"] == m.role:
@@ -64,10 +68,12 @@ def to_anthropic(
     if cache_last_user:
         for msg in reversed(out):
             if msg["role"] == "user":
-                # On the last TEXT block, before any screenshot: the runner drops a screenshot
-                # once it is old, so a prefix that included it would never be read again.
-                texts = [b for b in msg["content"] if b["type"] == "text"]
-                (texts or msg["content"])[-1]["cache_control"] = dict(_EPHEMERAL)
+                # After the screen, for the words that follow while they are still speaking, and at the
+                # end, for the next turn. (With a picture there is none at the end: the runner drops a
+                # picture once it is old, so what came after it would never be read again.)
+                pictures = [b for b in msg["content"] if b["type"] == "image"]
+                for block in (msg["content"][0], pictures[-1] if pictures else msg["content"][-1]):
+                    block["cache_control"] = dict(_EPHEMERAL)
                 break
     return system, out
 

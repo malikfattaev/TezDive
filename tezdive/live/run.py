@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -105,8 +105,6 @@ class LiveRuntime:
     mode: Any
     conductor: Any
     mic: Any = None  # the microphone helper in use
-    on_usage: Callable[[str, dict[str, int]], object] | None = None  # counts what an answer has cost
-    programs: list[str] = field(default_factory=list)  # that are installed
 
     def expect_sound(self) -> None:
         if self.mic is not None:
@@ -120,22 +118,16 @@ async def build_live(
     *,
     platform: str,
     planner: str,
-    talker: str | None = None,
     latency_log: str | None = None,
     overlay: bool = True,
     mic_factory: Callable[[], Any] | None = None,  # default: the real microphone
     on_line: Callable[[str], None] | None = None,
-    remember: bool = False,  # read and keep the user's memory file, and the names learned from them
+    remember: bool = False,  # read and keep the user's memory file
     spend: str | None = None,  # the file that keeps what the model has cost
 ) -> LiveRuntime:
     from ..agent import build_agent
     from ..core.called import given_name
-    from ..core.names import DEFAULT_PATH as NAMES_PATH
-    from ..core.names import Names
-    from ..core.rules import DEFAULT_PATH as RULES_PATH
-    from ..core.rules import Rules
     from ..core.russian import AppNames
-    from ..decide.planners import make_planner
     from ..hear.audio import MicSource
     from ..hear.models import ready
     from ..hear.stream import SpeechConfig, StreamingSpeech
@@ -148,10 +140,7 @@ async def build_live(
     line = on_line or (lambda text: print(text, file=sys.stderr, flush=True))
     agent = build_agent(platform=platform, planner=planner, latency_log=latency_log, overlay=overlay)
     agent.conversation = True  # every request continues one conversation
-    installed, other_names = await asyncio.to_thread(app_names)
-    if hasattr(agent.router, "apps"):
-        # "атокс" is the Atox on this Mac; what else they call things is learned and kept
-        agent.router.apps = AppNames(installed, Names(NAMES_PATH if remember else None), other_names)
+    agent.apps = AppNames(*await asyncio.to_thread(app_names))  # "атокс" is the Atox on this Mac
     if remember:
         from ..brain import Memory
 
@@ -160,20 +149,13 @@ async def build_live(
         line(DOWNLOADING)
     transcriber, vad = NamedTranscriber(GigaamTranscriber(), given_name()), SileroVad()
     await asyncio.gather(asyncio.to_thread(transcriber.warm), asyncio.to_thread(vad.warm))
-    talk = make_planner(talker) if talker else agent.planner
-    on_usage = None
-    if spend:
+    if spend and agent.planner is not None:
         from ..metrics.spend import Spend
 
         loop, add = asyncio.get_running_loop(), Spend(spend).add
-        on_usage = lambda model, usage: loop.run_in_executor(None, add, model, usage)
-        for p in (agent.planner, talk):
-            p.on_usage = on_usage
-    with contextlib.suppress(Exception):
-        await talk.warm()
-    conductor = Conductor(agent, agent.bus, talker=talk, safety=agent.safety, apps=installed,
-                          own_words=Rules(RULES_PATH if remember else None))
-    rt = LiveRuntime(agent, None, conductor, on_usage=on_usage, programs=installed)
+        agent.planner.on_usage = lambda model, usage: loop.run_in_executor(None, add, model, usage)
+    conductor = Conductor(agent, agent.bus, safety=agent.safety)
+    rt = LiveRuntime(agent, None, conductor)
 
     def default_mic() -> Any:
         helper = os.environ.get("TEZDIVE_MIC_HELPER", "")
@@ -196,7 +178,7 @@ async def build_live(
             mic = WithLevel(mic, bus)
         vad.reset()
         speech = StreamingSpeech(mic, transcriber, bus, vad=vad, latency=agent.latency, config=SpeechConfig(
-            endpoint_ms=650, partial_interval_ms=240, speculative_after_ms=200))
+            endpoint_ms=650, partial_interval_ms=240, speculative_after_ms=120))
         if ear is not None:
             ear.skip = speech.skip
         return speech
@@ -340,15 +322,10 @@ async def run_live(*, start_on: bool = True, control: bool = False, **kwargs: An
         kwargs.setdefault("latency_log", os.environ["TEZDIVE_LATENCY_LOG"])
     kwargs.setdefault("remember", True)
     kwargs.setdefault("spend", os.environ.get("TEZDIVE_SPEND"))
-    from ..decide.quick import Quick, saved_key
     from ..say.speaker import Speaker
     from ..say.voice import Voice
 
     rt = await build_live(on_line=line, **kwargs)
-    if key := await asyncio.to_thread(saved_key):
-        rt.agent.quick = Quick(key)
-        rt.agent.quick.on_usage, rt.agent.quick.programs = rt.on_usage, rt.programs
-        line("quick clicks: on")
     line("double-tap Right Option to turn listening on or off; Ctrl-C to quit")
     stop = asyncio.Event()
     side = [asyncio.create_task(_flower_button(rt.agent.bus))]

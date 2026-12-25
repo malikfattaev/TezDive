@@ -3,11 +3,9 @@
 import pytest
 
 from tezdive.core.called import Called, addressed, given_name, unaddressed
-from tezdive.core.russian import asks_for_something
-from tezdive.decide import intent
 from tezdive.decide.runner import _name_rule, is_stop_phrase
 from tezdive.hear.transcribe import FakeTranscriber, NamedTranscriber
-from tezdive.live.conductor import is_correction, normalise
+from tezdive.live.conductor import normalise
 from tezdive.safety.answer import Question
 
 
@@ -45,15 +43,9 @@ def test_the_call_is_no_part_of_a_stop_or_a_yes():
     question = Question(verbs=("send",))
     assert question.meaning("TezDive, да") == question.meaning("да") != ""
     assert question.meaning("TezDive, нет") == question.meaning("нет, TezDive") == "no"
-    assert is_correction("TezDive, нет, не туда") and normalise("TezDive, дальше") == "дальше"
+    assert normalise("TezDive, дальше") == "дальше"
     assert unaddressed("TezDive?") == "TezDive?" and addressed("TezDive?")
     assert unaddressed("close TezDive") == "close TezDive" and not addressed("close TezDive")
-
-
-def test_what_is_said_to_it_by_name_is_for_it():
-    assert not asks_for_something("Она вчера звонила") and asks_for_something("TezDive, она вчера звонила")
-    assert intent.writes_to_nobody_named(["Слушай, TezDive, напиши, что окей"])
-    assert not intent.writes_to_nobody_named(["TezDive, напиши Мише, что окей"])
 
 
 def test_the_name_comes_from_the_settings(monkeypatch):

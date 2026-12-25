@@ -220,29 +220,3 @@ async def test_the_overlay_is_told_to_draw_the_ring_round_the_send_button_and_po
 
 
 # ------------------------------------------------------------------ 3. an answer said over a held question
-
-async def test_a_go_word_said_over_a_held_question_reaches_the_planner_at_once():
-    """16 Dec: the planner asked "Should I send it?" while the owner was talking; the question
-    was held until they stopped, and their "Now you can send it." must still be acted on."""
-    bus = EventBus()
-    said = bus.subscribe(TaskStatus)
-    planner = FakePlanner(['ask "The email is ready. Should I send it now?"\n', 'click #e57\n', 'done "Sent."\n'])
-    g = RuleSafetyGate(mode="pause", pause_s=0.01)
-    p = platform_with(snap())
-    runner = TaskRunner(p, planner, safety=g, bus=bus, settler=NoSettler(), conversation=True)
-    runner.user_speaking = True
-    task = asyncio.create_task(runner.run("send it to demo@gmail.com", "t1"))
-    for _ in range(600):
-        if len(planner.calls) == 1 and runner._unsaid:
-            break
-        await asyncio.sleep(0.005)
-    assert runner._unsaid  # held: they are talking
-    assert await runner.add("Well, sounds good. Now you can send it.")
-    runner.user_speaking = False
-    out = await asyncio.wait_for(task, 5)
-    assert out.state == "done" and "Now you can send it" in [m for m in planner.calls[1].messages if m.role == "user"][-1].text
-    assert [a.target.element for a in p.performed] == ["e57"]
-    states = []
-    while not said.empty():
-        states.append(said.get_nowait().state)
-    assert "needs_input" not in states  # the held question was never put to them: it was answered

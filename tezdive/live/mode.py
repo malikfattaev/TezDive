@@ -2,7 +2,8 @@
 
     hotkey ──► on / off
     microphone ──► StreamingSpeech ──► SpeechPartial / SpeechFinal
-    SpeechFinal ──► Conductor ──► start / change / stop / queue / answer / continue
+    SpeechPartial ──► the planner is asked ahead; nothing is done yet
+    SpeechFinal ──► Conductor ──► stop / answer a question / everything else to the planner
 
 Off means the microphone is closed and nothing runs, or, when the user has chosen to call it by name, that
 nothing but the name is listened for (see ear.py). The overlay shows which it is.
@@ -14,7 +15,6 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Callable, Coroutine
-from dataclasses import replace
 from functools import partial
 from typing import Any
 
@@ -33,16 +33,12 @@ from ..core.interfaces import SpeechSource
 from ..core.protocol import without_typed
 from ..core.types import ActionKind, now_ms
 from ..decide.runner import is_stop_phrase
-from .clauses import ClauseCutter, is_command, looks_unfinished, strip_fillers
 from .conductor import Conductor, listen_no_more
 from .ear import Ear
 
 log = logging.getLogger("tezdive.live")
 
 MIC_SETTINGS = "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
-
-
-_WORD_MS = 300.0  # about how long a word takes to say, when the recogniser gives only the end
 
 
 class LiveMode:
@@ -63,18 +59,13 @@ class LiveMode:
         self.ear = ear
         if ear is not None:
             ear.called = self._called
-            ear.own = conductor.waits_for_end
         self.on = False
-        self.unfinished_s = 2.5  # how long to wait for the rest of an unfinished sentence
         self.silence_s = 6.0  # no words for this long: nobody is speaking, whatever was heard last
-        self.eager_s = 0.25  # a harmless command heard last runs once its words hold still this long
         self.retry_s, self.retry_most_s = 0.3, 5.0  # speech dropped out: the first wait, the longest
         self.steady_s = 2.0  # a new connection that lasts this long is a good one
         self.trouble_s, self.give_up_s = 3.0, 60.0  # without speech: say so, and stop trying
         self._open_words: SpeechPartial | None = None  # heard, and not finished yet
         self._next_utterance = 0
-        self._cutter = ClauseCutter()  # steps of the utterance being spoken
-        self._utterance = -1  # whose words the steps handed out now are
         self._speech: asyncio.Task[None] | None = None
         self._mic_wait: asyncio.Task[None] | None = None  # for a silent microphone to give sound
         self._tasks: list[asyncio.Task[Any]] = []
@@ -164,7 +155,6 @@ class LiveMode:
         self._wait_no_more()
         await self._stop_speech()
         self._open_words = None
-        self.conductor.queue.clear()
         self.conductor.speaking(False)
         with contextlib.suppress(Exception):
             await self.agent.stop()
@@ -277,178 +267,44 @@ class LiveMode:
                 await asyncio.sleep(0.05)
 
     async def _listen(self, q: asyncio.Queue[Any]) -> None:
-        stopped_utterance = -1
-        # (kept outside: after a failure, the steps already handed out must not run again)
-        cutter, cutter_id = self._cutter, self._utterance
-        held = ""  # "what about the...": waiting for the rest
+        stopped = -1  # the utterance that said "stop"
+        began = (-1, 0.0)  # the utterance, and when its first words came
         speaking = False
-        first_heard: dict[int, float] = {}  # when each utterance was
-        clock = asyncio.get_running_loop().time
-        guess: tuple[str, int, float, str, float] | None = None  # clause, words, due, text, began
         while True:
-            if held or speaking or guess:
-                wait = self.unfinished_s if held else self.silence_s
-                if guess is not None:
-                    wait = min(wait, max(0.0, guess[2] - clock()))
-                try:
-                    ev = await asyncio.wait_for(q.get(), wait)
-                except TimeoutError:
-                    if guess is not None and clock() >= guess[2]:
-                        # its words have held still: do it now, while the rest is still being said
-                        g, guess = guess, None
-                        if cutter.eager_clause(g[3], self.conductor.harmless) == g[:2]:
-                            await self._early(g[0], g[1], g[3], cutter, g[4])
-                        continue
-                    speaking = False
-                    if not held:  # the end never came (another language, a lost connection)
-                        self.conductor.speaking(False)
-                        continue
-                    decision = await self.conductor.hear(held)
-                    self.on_line(f'heard "{held}" -> {decision}')
-                    self.conductor.speaking(False)
-                    held = ""
-                    continue
-            else:
-                ev = await q.get()
-            if not self.on or not ev.text.strip():
-                continue
-            if isinstance(ev, SpeechFinal) and listen_no_more(ev.text):
-                self.on_line(f'heard "{ev.text.strip()}" -> off')
-                held, speaking, guess = "", False, None
-                await self.turn_off()
-                continue
-            if not isinstance(ev, SpeechPartial) or ev.utterance_id != cutter_id:
-                guess = None
-            if ev.utterance_id != cutter_id:
-                cutter_id = self._utterance = ev.utterance_id
-                self._cutter = cutter = ClauseCutter(moved=partial(self.conductor.moved, cutter_id))
-            began = first_heard.setdefault(ev.utterance_id, ev.at_ms)
-            if len(first_heard) > 20:
-                del first_heard[next(iter(first_heard))]
-            self.conductor.overheard(ev.utterance_id, ev.text)
-            if isinstance(ev, SpeechPartial):
-                # "stop" must not wait for the end-of-speech pause: act on the first hearing
-                if is_stop_phrase(ev.text) and self.agent.running_instruction():
-                    stopped_utterance = ev.utterance_id
-                    await self.conductor.hear(ev.text)
-                    self.on_line(f'heard "{ev.text.strip()}" -> stop (while still listening)')
-                elif ev.utterance_id != stopped_utterance:
-                    speaking = True
-                    self.conductor.speaking(True)
-                    if self.conductor.waits_for_end(f"{held} {ev.text}".strip()):
-                        guess = None
-                        continue
-                    # "Open Chrome, start YouTube": opening something is instant and harmless,
-                    # so do it the moment anything follows it, before the words have settled
-                    # (settling costs about a second, which is most of the sentence).
-                    while (early := cutter.open_clause(ev.text, self.conductor.opens_something)) is not None:
-                        cutter.take_words(*early, ev.text)
-                        self._log_early(early[0])
-                        await self._step(early[0], cutter, began)
-                        guess = None
-                    self.conductor.glance(f"{held} {cutter.pending(ev.text)}".strip())
-                    # "open Chrome" with nothing after it yet: do it as soon as its words are the
-                    # same in two versions in a row, or have held still for `eager_s`, not when
-                    # the recogniser finalises them (about a second later). If the final words
-                    # turn out different, the cutter hands them out again and they run as said.
-                    if (now := cutter.eager_clause(ev.text, self.conductor.harmless)) is None:
-                        guess = None
-                    elif guess is not None and guess[:2] == now:
-                        guess = None
-                        await self._early(*now, ev.text, cutter, began)
-                    else:
-                        guess = (*now, clock() + self.eager_s, ev.text, began)
-                    if not ev.stable:
-                        continue
-                    # act on each finished step while the rest is still being said
-                    # (what does not begin as a request may be talk to somebody else: the planner
-                    # sees all of it together, and only harmless lines run before its end)
-                    for step in cutter.feed(ev.stable) if cutter.given or is_command(ev.stable) else ():
-                        await self._step(step, cutter, began)
-                    # A simple command ("open Gmail on Chrome") need not wait for the next step
-                    # to begin: once every word heard has settled, i.e. the speaker has paused
-                    # for a moment, do it. Only commands the router can do: quick and harmless.
-                    paused = ev.stable.split() == ev.text.split()
-                    whole = ev.paused and not looks_unfinished(ev.stable)
-                    if paused:
-                        rest = self._as_open(cutter.pending(ev.stable), cutter.given)
-                        # (or a click the quick look is sure of: 0.3 s after their last word, not 0.7)
-                        if self.conductor.is_move(rest) or self.conductor.quick(rest) \
-                                or whole and await self.conductor.sure(f"{held} {rest}".strip()):
-                            await self._step(cutter.take_pending(ev.stable), cutter, began)
-                    # the rest needs the planner: let it see the words as they come, so that it
-                    # can open what is already clear
-                    part = cutter.unfinished(ev.stable, paused, whole)
-                    if part is not None and await self.conductor.unfinished(
-                            f"{held} {part[0]}".strip(), part[1], whole):
-                        cutter.shown = part[2]
-                        self.conductor.drafted((cutter_id, *cutter.draft_span(ev.stable, part[2])))
-                continue
-            if ev.utterance_id == stopped_utterance:
-                continue  # already acted on its partial
-            if ev.speech_end_ms:  # (what is said reaches us up to a second later)
-                began = min(began, ev.speech_start_ms or ev.speech_end_ms - _WORD_MS * len(ev.text.split()))
-            before = len(cutter.given)
-            if not before:
-                rule = f"{held} {ev.text}".strip()
-                if kept := self.conductor.keeps_rules(rule):
-                    held = rule.rstrip(".?!, ") if kept == "more" else ""  # ("Когда говорю фокус...")
-                    speaking = False
-                    self.conductor.speaking(False)
-                    if not held:
-                        self.on_line(f'heard "{rule}" -> rule')
-                    continue
-                if not held:
-                    ev = replace(ev, text=self.conductor.by_rule(ev.text))
-            rest = cutter.finish(ev.text)
-            said = strip_fillers(ev.text) or ev.text
-            # ("Yes. Go ahead." is one answer, not two steps)
-            if before or len(cutter.given) > 1 and is_command(said) and not self.conductor.is_answer(said):
-                # the first step has been done already (it must not run again here), or there are
-                # several steps: the earlier ones are under way, or this one sentence held a few
-                for i, step in enumerate(rest):
-                    await self._step(step, cutter, began, upto=before + i)
+            try:
+                ev = await asyncio.wait_for(q.get(), self.silence_s if speaking else None)
+            except TimeoutError:  # the end never came (a lost connection)
                 speaking = False
                 self.conductor.speaking(False)
                 continue
-            if held:
-                said, held = f"{held} {said}", ""
-            if looks_unfinished(said) and not self.conductor.is_move(said):
-                held = said.strip().rstrip(".?!,")
+            text = ev.text.strip()
+            if not self.on or not text or ev.utterance_id == stopped:
                 continue
-            words = (ev.utterance_id, cutter.spans[0][0], cutter.spans[-1][1]) if cutter.spans else None
-            decision = await self.conductor.hear(said, words, began_ms=began, utterance=ev.utterance_id)
+            if ev.utterance_id != began[0]:
+                began = ev.utterance_id, ev.at_ms
+            self.conductor.overheard(ev.utterance_id, text)
+            if isinstance(ev, SpeechPartial):
+                # "stop" must not wait for the end-of-speech pause: act on the first hearing
+                if is_stop_phrase(text) and self.agent.running_instruction():
+                    stopped, speaking = ev.utterance_id, False
+                    await self.conductor.hear(text)
+                    self.conductor.speaking(False)
+                    self.on_line(f'heard "{text}" -> stop (while still listening)')
+                else:
+                    speaking = True
+                    self.conductor.speaking(True)
+                    self.agent.hearing(text, ev.utterance_id, paused=ev.paused)
+                continue
             speaking = False
+            if listen_no_more(text):
+                self.on_line(f'heard "{text}" -> off')
+                await self.turn_off()
+                continue
+            decision = await self.conductor.hear(text, began_ms=ev.speech_start_ms or began[1], utterance=ev.utterance_id)
             self.conductor.speaking(False)
-            self.on_line(f'heard "{said.strip()}" -> {decision}')
+            self.on_line(f'heard "{text}" -> {decision}')
             if decision == "ignore":
                 self.bus.publish(LiveState("listening"))  # back from "thinking"
-
-    def _log_early(self, clause: str) -> None:
-        actions = self.conductor._route(clause)
-        log.info('early "%s" -> %s', clause, "; ".join(a.raw or a.kind.value for a in actions) or "?")
-
-    async def _early(self, clause: str, words: int, text: str, cutter: ClauseCutter, began: float) -> None:
-        """Run a harmless step guessed from words that have not been finalised."""
-        cutter.take_words(clause, words, text, loose=True)
-        self._log_early(clause)
-        await self._step(clause, cutter, began)
-
-    def _as_open(self, step: str, earlier: list[str]) -> str:
-        """"Gmail", of "open Chrome and then Gmail", as the command it is."""
-        opens = self.conductor.opens_something
-        return f"open {step}" if earlier and opens(earlier[-1]) and opens(f"open {step}") else step
-
-    async def _step(self, step: str, cutter: ClauseCutter, began: float, upto: int | None = None) -> None:
-        """`upto`: how many steps came before this one (default: all but the newest)."""
-        earlier = cutter.given[:-1] if upto is None else cutter.given[:upto]
-        words = (self._utterance, *cutter.spans[len(earlier)])
-        step = self._as_open(step, earlier)
-        if earlier:
-            decision = await self.conductor.hear_more(step, earlier, words)
-        else:
-            decision = await self.conductor.hear(step, words, began_ms=began, whole=False)
-        self.on_line(f'heard step {len(earlier) + 1} "{step}" -> {decision}')
 
     async def _log(self, q: asyncio.Queue[Any]) -> None:
         last_end: tuple[str, str] | None = None

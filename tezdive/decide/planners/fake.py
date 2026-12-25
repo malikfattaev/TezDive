@@ -59,7 +59,7 @@ class FakePlanner(Planner):
         return out
 
     async def stream(self, messages: list[ChatMessage], *, max_tokens: int = 800) -> AsyncIterator[str]:
-        call = FakeCall([ChatMessage(m.role, m.text, list(m.images)) for m in messages], max_tokens)
+        call = FakeCall([ChatMessage(m.role, m.text, list(m.images), m.screen) for m in messages], max_tokens)
         self.calls.append(call)
         if self.error is not None:
             err, self.error = self.error, None

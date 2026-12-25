@@ -110,13 +110,15 @@ def test_anthropic_conversion_caches_system_and_last_user():
     assert system == [{"type": "text", "text": "SYS", "cache_control": {"type": "ephemeral", "ttl": "1h"}}]
     assert [m["role"] for m in msgs] == ["user", "assistant", "user"]
     last = msgs[-1]["content"]
-    # the cache mark sits before the screenshot, which is dropped from later turns
-    assert last[0] == {"type": "text", "text": "turn 2", "cache_control": {"type": "ephemeral"}}
-    assert last[1]["type"] == "image"
-    assert last[1]["source"] == {"type": "base64", "media_type": "image/png",
+    mark = {"cache_control": {"type": "ephemeral"}}
+    # the screen and its picture come before the words, which change while they are being said
+    assert last[0]["type"] == "image" and last[0]["cache_control"] == mark["cache_control"]
+    assert last[0]["source"] == {"type": "base64", "media_type": "image/png",
                                  "data": base64.b64encode(PNG).decode()}
-    assert "cache_control" not in last[1]
+    assert last[1] == {"type": "text", "text": "turn 2"}
     assert "cache_control" not in msgs[0]["content"][-1]
+    _, [said] = to_anthropic([ChatMessage("user", "open it", screen="Screen: a door")])
+    assert said["content"] == [{"type": "text", "text": "Screen: a door"} | mark, {"type": "text", "text": "open it"} | mark]
 
 
 def test_anthropic_conversion_merges_roles_and_starts_with_user():

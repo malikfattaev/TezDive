@@ -20,6 +20,11 @@ class ChatMessage:
     role: str  # "system" | "user" | "assistant"
     text: str
     images: list[bytes] = field(default_factory=list)  # PNG bytes, attached to this message
+    screen: str = ""  # what is on the screen, read before the images and the text
+
+    @property
+    def whole(self) -> str:
+        return "\n\n".join(t for t in (self.screen, self.text) if t)
 
 
 class Planner(ABC):
@@ -34,22 +39,6 @@ class Planner(ABC):
 
     async def warm(self) -> None:
         """Open connections / prime caches so the first real call is fast."""
-
-
-@dataclass
-class RouteResult:
-    """The intent router's answer for an utterance."""
-
-    actions: list[Action]  # empty = not handled, send to the planner
-    confidence: float = 1.0
-    rule: str = ""  # which rule matched, for logs
-
-
-class IntentRouter(ABC):
-    @abstractmethod
-    def route(self, utterance: str, snapshot: AXSnapshot | None) -> RouteResult:
-        """Map simple commands ("scroll down", "open Slack", "type hello") to actions
-        with no model call. Must run in well under 5 ms."""
 
 
 # ---------------------------------------------------------------- act

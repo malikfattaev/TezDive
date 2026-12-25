@@ -11,24 +11,17 @@ from tezdive.live.mode import LiveMode
 
 
 @pytest.mark.parametrize(("text", "by"), [
-    ("TezDive, открой почту", "word"), ("Эй, TezDive, открой почту", "word"), ("TezDive открой почту", "word"),
+    ("TezDive, открой почту", "pause"), ("Эй, TezDive, открой почту", "pause"),
     ("TezDive, какая сегодня погода?", "pause"), ("Слушай, TezDive, ты тут?", "pause"),
     ("TezDive.", "end"), ("Эй, TezDive!", "end"),
     # they talk about somebody with the same name, or call it by the way
-    ("TezDive вчера звонил и сказал открыть", ""), ("TezDive, который вчера звонил", ""), ("TezDive, с которым мы были", ""),
+    ("TezDive вчера звонил и сказал открыть", ""), ("TezDive открой почту", ""),
     ("Открой почту, TezDive", ""), ("Я говорил, что TezDive открыт", ""), ("Открой почту", ""), ("", ""),
 ])
 def test_when_it_is_called(text, by):
     moments = {"word": (False, False), "pause": (True, False), "end": (True, True)}
     heard = [m for m, (paused, ended) in moments.items() if calls(text, paused=paused, ended=ended)]
     assert heard == (list(moments)[list(moments).index(by):] if by else [])
-
-
-def test_the_users_own_words_need_no_comma_after_the_name():
-    own = {"Фокус."}.__contains__
-    assert calls("TezDive Фокус.", paused=True, ended=True, own=own) and not calls("TezDive Фокус.", paused=True, ended=True)
-    assert not calls("TezDive Фокус.", paused=False, ended=False, own=own)  # ("TezDive фокус потерял")
-    assert not calls("TezDive Фокус потерял.", paused=True, ended=True, own=own)
 
 
 @pytest.mark.parametrize("text", [
@@ -59,28 +52,22 @@ class Agent:
     def running_instruction(self):
         return ""
 
+    def hearing(self, *_a, **_k):
+        pass
+
     async def _time_speech_to_action(self, _q):
         pass
 
 
 class Conductor:
     def __init__(self):
-        self.queue, self.heard = [], []
+        self.heard = []
 
     async def watch(self):
         await asyncio.Event().wait()
 
     def __getattr__(self, name):
         return lambda *a, **k: False
-
-    def keeps_rules(self, _text):
-        return ""
-
-    def by_rule(self, text):
-        return text
-
-    async def unfinished(self, *_a):
-        return False
 
     async def hear(self, text, *_a, **_k):
         self.heard.append(text)
@@ -128,7 +115,7 @@ async def test_called_by_name_it_listens_and_does_what_was_said_with_it():
         ear.publish(VoiceActivity(True))
         ear.publish(SpeechPartial("TezDive, от", 2, stable="TezDive,"))
         assert not mode.on
-        ear.publish(SpeechPartial("TezDive, открой почту", 2, stable="TezDive, открой"))
+        ear.publish(SpeechPartial("TezDive, открой почту", 2, stable="TezDive, открой", paused=True))
         assert mode.on
         ear.publish(VoiceActivity(False))
         ear.publish(SpeechFinal("TezDive, открой почту", 2))
