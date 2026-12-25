@@ -61,6 +61,39 @@ async def test_what_was_only_read_or_done_by_the_system_is_not_looked_at_again()
         assert len(planner.calls) == 1, answer
 
 
+async def test_only_what_needs_the_screen_waits_for_it_to_rest():
+    """26 Dec: a minimised window was waited for 1.2 s before another one was brought to the front."""
+    did = []
+
+    class Mac(FakePlatform):
+        async def perform(self, action, snapshot=None):
+            did.append(action.raw)
+            return await super().perform(action, snapshot)
+
+    class Rests(NoSettler):
+        async def settle(self, *a, **k):
+            did.append("<rest>")
+            return await super().settle(*a, **k)
+
+    _planner, runner = runner_for(Mac(), 'window minimize "Dia"\nopen "Notes"\nclick #e3\ndone\n', "done\n")
+    runner.settler = Rests()
+    assert (await asyncio.wait_for(runner.run("x", "t1"), 10)).state == "done"
+    assert did[:4] == ['window minimize "Dia"', 'open "Notes"', "<rest>", "click #e3"]
+
+
+async def test_a_pause_that_is_not_certain_is_looked_at_and_does_not_stop_the_rest():
+    class Mac(FakePlatform):
+        async def perform(self, action, snapshot=None):
+            r = await super().perform(action, snapshot)
+            r.error = "not seen to stop" if action.kind == ActionKind.PLAYBACK else ""
+            return r
+
+    planner, runner = runner_for(Mac(), 'playback pause\nset_volume 10\ndone\n', "done\n")
+    assert (await asyncio.wait_for(runner.run("pause it", "t1"), 10)).state == "done"
+    assert len(planner.calls) == 2 and "ok: playback pause (not seen to stop)" in newest(planner, 1)
+    assert planner.calls[1].messages[-1].images and "ok: set_volume 10" in newest(planner, 1)
+
+
 @pytest.mark.parametrize("line", ["scroll down 8", 'scroll to "Checks"', 'open "https://example.com/pull/7"', "click #e3"])
 async def test_done_counts_only_once_the_result_was_seen_in_a_picture(line):
     """24 Dec: "scroll down so that I see the checks" ended at the comments above them."""

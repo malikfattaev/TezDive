@@ -212,7 +212,7 @@ class MacPlatform(Platform):
                 f = self.source.frontmost()
                 return f[1] if f else ""
 
-            self._opener = AppOpener(front_name)
+            self._opener = AppOpener(front_name, activate=self.source.activate)
         return self._opener
 
     # ---------------------------------------------------------------- lifecycle
@@ -388,8 +388,7 @@ class MacPlatform(Platform):
                     return result(False, msg)
             elif k in (ActionKind.VOLUME, ActionKind.PLAYBACK):
                 ok, msg = set_volume(action.direction, action.amount) if k == ActionKind.VOLUME else playback(action.text)
-                if not ok:
-                    return result(False, msg)
+                return result(ok, msg)
             else:
                 return result(False, f"unsupported action {k.value}")
             return result(True, point=point)
@@ -477,7 +476,7 @@ class MacPlatform(Platform):
             running = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
             front = self.source.frontmost()
             if running is not None and (front is None or front[0] != pid):
-                running.activateWithOptions_(2)
+                self.source.activate(pid)
                 deadline = time.monotonic() + 0.6
                 while (front := self.source.frontmost()) and front[0] != pid and time.monotonic() < deadline:
                     time.sleep(0.02)

@@ -222,8 +222,11 @@ def _has_window(pid: int) -> bool:
 class AppOpener:
     """OPEN and QUIT: activate/launch an app by name, open a URL or file, end an app (blocking)."""
 
-    def __init__(self, frontmost_name: Callable[[], str], *, poll_ms: float = 20.0) -> None:
-        self.frontmost_name = frontmost_name
+    def __init__(self, frontmost_name: Callable[[], str], *, activate: Callable[[int], None] = lambda pid: None,
+                 poll_ms: float = 20.0) -> None:
+        """`activate`: brings a program to the front with the accessibility permission. Without it macOS refuses
+        a background process and says nothing, and that was waited for."""
+        self.frontmost_name, self.activate = frontmost_name, activate
         self.poll_ms = poll_ms
 
     def _wait_front(self, name: str, timeout_s: float) -> bool:
@@ -290,6 +293,8 @@ class AppOpener:
             name = str(app.localizedName())
             how = [str(app.bundleURL().path())] if app.bundleURL() is not None else ["-a", name]
             # 1 = NSApplicationActivateAllWindows, 2 = ...IgnoringOtherApps (ignored on 14+)
+            if not unseen:
+                self.activate(int(app.processIdentifier()))
             activated = not unseen and bool(app.activateWithOptions_(1 | 2))
         else:
             activated = bool(ws.launchApplication_(name))

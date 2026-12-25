@@ -15,7 +15,7 @@ _MEDIA = "/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote"
 _LEVEL = "output volume of (get volume settings)"
 _TAKES_MS = 600  # how long a device may take to show its new volume
 # Not a switch between the two: "pause" said twice stays a pause.
-_STOPS_MS = 1200  # how long a player may take to fall silent
+_STOPS_MS = 300  # how long a player may take to fall silent
 PLAYBACK = {"play": 0, "pause": 1, "next": 4, "previous": 5}
 
 
@@ -62,13 +62,14 @@ def playing() -> set[int]:
 
 
 def playback(command: str) -> tuple[bool, str]:
-    """The system says yes to it also when no player listens, so a pause is one only when a sound has stopped."""
+    """The system says yes to it also when no player listens, so a pause is certain only when a sound has stopped.
+    It proves nothing when it has not: a browser goes on playing silence for a while (26 Dec). Then it is said."""
     before = playing() if command == "pause" else set()
     ok, why = _send(command)
     until = now_ms() + _STOPS_MS
     while ok and before and before <= playing():
         if now_ms() > until:
-            return False, "it goes on: look, and if it still plays, press pause in the player itself"
+            return True, "not seen to stop: only if it still plays, press pause in the player itself"
         time.sleep(0.04)
     return ok, why
 

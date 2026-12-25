@@ -178,6 +178,9 @@ _TEXT_SHOWS_MS = 600  # how long typed text may take to show in the tree
 _SENDS = {"send", "submit", "post"}  # kinds of actions that cannot be taken back once their words are out
 _HOLD_SEND_MS = 30_000  # the longest a message waits for somebody who goes on speaking
 # What is done by hand may miss, or bring up a question ("Empty the Trash?"): it is looked at before done counts.
+# These find what they are about by themselves, or are about nothing on the screen: they need not wait for it to rest.
+_ANY_SCREEN = SOUND | {ActionKind.WINDOW, ActionKind.OPEN, ActionKind.QUIT, ActionKind.SAY, ActionKind.ASK, ActionKind.DONE,
+                       ActionKind.IGNORE, ActionKind.REMEMBER, ActionKind.FORGET}
 _BY_HAND = {ActionKind.CLICK, ActionKind.DOUBLE_CLICK, ActionKind.RIGHT_CLICK, ActionKind.DRAG, ActionKind.TYPE,
             ActionKind.KEY, ActionKind.SCROLL}  # (and the opening of a web page)
 _TAKES_TEXT = {"textfield", "securetextfield"}
@@ -726,6 +729,7 @@ class TaskRunner:
         self._had_failure = False
         self._restate_task = False
         self._latest: AXSnapshot | None = None
+        self._moved: tuple[AXSnapshot | None, float] | None = None  # windows may still be moving: before it, and when
         self._last_frame: Frame | None = None
         self._prev_frame: Frame | None = None
         self._planner_failures = 0
@@ -872,6 +876,7 @@ class TaskRunner:
         Trash" ended at the question whether to empty it (23 Dec)."""
         if not self._unchecked or self._looks >= _MOST_LOOKS or self._teaching or self.armed:
             return False
+        await self._come_to_rest()
         await self._wait_for_change(_COMES_UP_MS)
         if self._called():
             return True
@@ -1112,6 +1117,8 @@ class TaskRunner:
         aid = action.id
         line = action.raw or format_action(action)
         k = action.kind
+        if k not in _ANY_SCREEN:
+            await self._come_to_rest()
         if k in _META:
             return await self._execute_meta(action, line)
 
@@ -1207,10 +1214,16 @@ class TaskRunner:
         self._publish(ActionFinished(action, result))
         self.steps += 1
         if result.ok and k in SOUND:
-            return _Exec(True, f"ok: {line}")  # nothing on the screen to wait for
+            self._unchecked = self._unchecked or bool(result.error)
+            return _Exec(True, f"ok: {line}" + (f" ({result.error})" if result.error else ""))
         if k in _BY_HAND or k == ActionKind.OPEN and "://" in action.text:
             self._unchecked = True
             self._by_hand.append(original)
+        if result.ok and k in (ActionKind.WINDOW, ActionKind.OPEN):
+            # What comes next may not need the screen: a minimised window was waited for 1.2 s before another one
+            # was brought to the front (26 Dec).
+            self._moved, self._latest = (self._moved[0] if self._moved else snap, now_ms()), None
+            return _Exec(True, f"ok: {line}")
         # 5. settle: the next line is checked against the tree as it is now
         t1 = now_ms()
         with self._spans.span(aid, "feedback"):
@@ -1813,6 +1826,12 @@ class TaskRunner:
 
     # ------------------------------------------------------------ observation
 
+    async def _come_to_rest(self) -> None:
+        moved, self._moved = self._moved, None
+        if moved is not None and now_ms() - moved[1] < self.settler.timeout_ms:
+            with self._spans.span(self._pending_id(), "feedback"), contextlib.suppress(Exception):
+                self._latest = freeze((await self.settler.settle(self.platform, moved[0])).snapshot)
+
     async def _read(self) -> AXSnapshot:
         snap = freeze(await self.platform.read_tree(self.max_elements))
         self._latest = snap
@@ -1839,6 +1858,7 @@ class TaskRunner:
     async def _observe(self, taken: Frame | None = None) -> tuple[str, list[bytes]]:
         """What is on the screen, in words, and its picture. `taken`: one taken earlier, when a canvas
         signalled; it is the one shown."""
+        await self._come_to_rest()
         aid = self._pending_id()
         t0 = now_ms()
         with self._spans.span(aid, "observation"):
