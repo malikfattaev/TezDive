@@ -29,18 +29,10 @@ struct PanelView: View {
                     AmountRow(title: "Anthropic", dollars: model.spend.anthropic)
                 }
                 .padding(.horizontal, Style.inset).padding(.vertical, 12)
-                if model.showsSettings {
-                    VStack(spacing: 0) {
-                        Line()
-                        answersPart
-                        namePart
-                    }
-                    .transition(.opacity)
-                }
                 if model.showsKey {
                     VStack(spacing: 0) {
-                        if !model.showsSettings { Line() }  // the settings are one part
-                        keyPart
+                        Line()
+                        settings
                     }
                     .transition(.opacity)
                 }
@@ -94,54 +86,44 @@ struct PanelView: View {
         .padding(.vertical, Style.inset).padding(.horizontal, 13)
     }
 
-    private var answersPart: some View {
-        VStack(spacing: 8) {
-            Caption(text: "Answers")
-            Choice(options: Answers.allCases, title: \.title, chosen: model.answers)
+    /// One thing to a row, its control on the right.
+    private var settings: some View {
+        VStack(spacing: 0) {
+            if model.showsSettings {
+                Row(title: "Answers") { Choice(options: Answers.allCases, title: \.title, chosen: model.answers) }
+                nameRows
+            }
+            Row(title: "API key") {
+                SecureField(model.keyState == .good ? "Saved" : "Paste a key", text: $model.key)
+                    .field().onSubmit(model.saveKey).disabled(model.keyState == .checking)
+                    .help("Paste another key to change it")
+            }
+            if case .bad(let problem) = model.keyState { note(problem).padding(.bottom, 6) }
+            if model.showsSettings {
+                Row(title: "Log") { Button("Open", action: model.onOpenLog).buttonStyle(QuietButton()) }
+            }
         }
-        .padding(Style.inset)
+        .padding(.horizontal, Style.inset).padding(.vertical, 12)
     }
 
-    private var namePart: some View {
-        VStack(spacing: 8) {
-            Caption(text: "Name")
-            HStack(spacing: 8) {
-                Image(systemName: "person.wave.2").foregroundStyle(.white.opacity(0.7))
-                TextField("TezDive", text: $model.name)
-                    .textFieldStyle(.plain).focused($isNaming).onSubmit { isNaming = false }
-                    .accessibilityLabel("Name")
-            }
-            .padding(.horizontal, 10).frame(height: 26)
-            .background(Capsule().fill(.white.opacity(0.1)))
-            note("Write it the way you say it")
-            SwitchRow(title: "Start when I say it", isOn: model.callsByName)
-            if model.callsByName.wrappedValue { note("The microphone stays on while paused. What it hears stays on this Mac.") }
+    @ViewBuilder private var nameRows: some View {
+        Row(title: "Name") {
+            TextField("TezDive", text: $model.name)
+                .field().focused($isNaming).onSubmit { isNaming = false }
+                .accessibilityLabel("Name").help("Write it the way you say it")
         }
-        .padding([.horizontal, .bottom], Style.inset)
         .onChange(of: isNaming) { _, naming in if !naming { model.saveName() } }
         .onChange(of: model.isOpen) { _, open in if !open { model.saveName() } }
         .onDisappear(perform: model.saveName)
-    }
-
-    private var keyPart: some View {
-        VStack(spacing: 8) {
-            Caption(text: "API key")
-            HStack(spacing: 8) {
-                Image(systemName: "key").foregroundStyle(.white.opacity(0.7))
-                SecureField(model.keyState == .good ? "Saved. Paste another" : "Paste a key", text: $model.key)
-                    .textFieldStyle(.plain).onSubmit(model.saveKey).disabled(model.keyState == .checking)
-            }
-            .padding(.horizontal, 10).frame(height: 26)
-            .background(Capsule().fill(.white.opacity(0.1)))
-            if case .bad(let problem) = model.keyState { note(problem) }
-            if model.showsSettings { Button("Open log", action: model.onOpenLog).buttonStyle(WordButton()).padding(.top, 4) }
+        SwitchRow(title: "Start by name", isOn: model.callsByName)
+        if model.callsByName.wrappedValue {
+            note("The microphone stays on while paused. What it hears stays on this Mac.").padding(.bottom, 6)
         }
-        .padding([.horizontal, .bottom], Style.inset).padding(.top, model.showsSettings ? 0 : Style.inset)
     }
 
     private func note(_ text: String) -> some View {
         Text(text).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
-            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
+            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private struct Next {

@@ -5,6 +5,7 @@ enum Style {
     static let width: CGFloat = 240
     static let height: CGFloat = 960  // of the window: room for all there can be in the panel
     static let inset: CGFloat = 16
+    static let control: CGFloat = 124  // the width of what stands on the right of a row
     static let gap: CGFloat = 8  // under the menu bar, and between the two pieces of glass
     /// Clear room around the glass for its soft shadow, which the window's edge would cut off square.
     static let room = EdgeInsets(top: gap, leading: 28, bottom: 36, trailing: 28)
@@ -76,6 +77,35 @@ struct Caption: View {
     }
 }
 
+/// A name on the left, what it sets on the right.
+struct Row<Control: View>: View {
+    let title: String
+    @ViewBuilder let control: Control
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer()
+            control.frame(width: Style.control)
+        }
+        .frame(height: 36)
+    }
+}
+
+extension TextField {
+    func field() -> some View { textFieldStyle(.plain).modifier(Field()) }
+}
+
+extension SecureField {
+    func field() -> some View { textFieldStyle(.plain).modifier(Field()) }
+}
+
+private struct Field: ViewModifier {
+    func body(content: Content) -> some View {
+        content.padding(.horizontal, 12).frame(height: 28).background(Capsule().fill(.white.opacity(0.1)))
+    }
+}
+
 /// A name on the left, a switch on the right.
 struct SwitchRow: View {
     let title: String
@@ -87,7 +117,7 @@ struct SwitchRow: View {
             Spacer()
             Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.switch).controlSize(.regular).tint(Style.blue)
         }
-        .frame(height: 32)
+        .frame(height: 36)
     }
 }
 
@@ -130,7 +160,7 @@ struct AmountRow: View {
             // (to a tenth of a cent while it is small: cents hide what one choice costs)
             Text(String(format: dollars > 0 && dollars < 0.1 ? "$%.3f" : "$%.2f", dollars)).monospacedDigit().foregroundStyle(.white.opacity(0.7))
         }
-        .frame(height: 26)
+        .frame(height: 36)
         .accessibilityElement(children: .combine)
     }
 }
@@ -146,6 +176,16 @@ struct WideButton: ButtonStyle {
             .background(Capsule().fill(Style.blue))
             .brightness(configuration.isPressed ? -0.12 : 0)
             .opacity(isEnabled ? 1 : 0.5)
+            .contentShape(Capsule())
+    }
+}
+
+/// A grey one, as wide as the fields above it.
+struct QuietButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(maxWidth: .infinity).frame(height: 28)
+            .background(Capsule().fill(.white.opacity(configuration.isPressed ? 0.2 : 0.1)))
             .contentShape(Capsule())
     }
 }
