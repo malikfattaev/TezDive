@@ -35,7 +35,7 @@ class Jev:
 
         class Reply:
             raise_for_status = staticmethod(lambda: None)
-            json = staticmethod(lambda: {"answers": answers})
+            json = staticmethod(lambda: {"answers": answers, "usage": {"input_tokens": 1700}})
         return Reply
 
     async def aclose(self):
@@ -58,6 +58,13 @@ async def test_it_clicks_only_when_it_is_sure_of_all_of_it(p, yes, clicks):
     assert (action is not None) == clicks
     if clicks:
         assert action.kind == ActionKind.CLICK and action.target.element == "x1"
+
+
+async def test_what_it_costs_is_counted():
+    q, told = Quick("k", Jev(lambda _t: ("Save", 1.0, {}))), []
+    q.on_usage = lambda model, usage: told.append((model, usage))
+    await q.click("сохрани", screen(("button", "Save")))
+    assert told == [("jev-1.16.0", {"input": 1700})]
 
 
 async def test_a_file_is_opened_with_two_clicks():

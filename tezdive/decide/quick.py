@@ -12,6 +12,7 @@ import logging
 import re
 import subprocess
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -131,6 +132,7 @@ class Quick:
             # (kept open: a new connection costs as much as the answer)
             client = httpx.AsyncClient(timeout=3.0, limits=httpx.Limits(keepalive_expiry=300.0))
         self._client, self._auth = client, {"Authorization": f"Bearer {key}"}
+        self.on_usage: Callable[[str, dict[str, int]], object] | None = None
         self._asked = ("", "", "")  # the words and the window of the last question
         self._answer: asyncio.Task[Answer | None] | None = None
         self._next: tuple[str, AXSnapshot] | None = None  # words that came in meanwhile
@@ -149,7 +151,10 @@ class Quick:
         try:
             r = await self._client.post(URL, json=request(text, snap, els), headers=self._auth)
             r.raise_for_status()
-            answer = read(r.json()["answers"], els)
+            reply = r.json()
+            if self.on_usage is not None:
+                self.on_usage(MODEL, {"input": reply.get("usage", {}).get("input_tokens", 0)})
+            answer = read(reply["answers"], els)
         except Exception as e:  # noqa: BLE001 - the planner is asked instead
             code = getattr(getattr(e, "response", None), "status_code", 0)
             rest = _LONG_REST_S if code in (401, 402, 403) else min(_REST_S * 2**self._failures, _LONG_REST_S)

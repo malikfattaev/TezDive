@@ -1,4 +1,4 @@
-"""What the model has cost, in dollars per day: {"2026-12-23": 0.42}. The app's panel reads the file.
+"""What the models have cost in all, in dollars: {"anthropic": 13.69, "jev": 0.04}. The app's panel reads the file.
 
 Counted from the tokens of each answer at list prices, so the provider's own bill is the exact one.
 """
@@ -9,7 +9,6 @@ import json
 import logging
 import os
 import threading
-from datetime import date
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -17,6 +16,7 @@ log = logging.getLogger(__name__)
 # Dollars per million tokens.
 PRICES = {
     "claude-sonnet-5-5": {"input": 2.0, "cache_read": 0.10, "cache_write": 2.50, "cache_write_1h": 4.0, "output": 10.0},
+    "jev-1.16.0": {"input": 0.042},
 }
 
 
@@ -39,22 +39,23 @@ class Spend:
             return
         with self._lock:
             try:
-                days = self._read()
-                today = date.today().isoformat()
-                days[today] = round(days.get(today, 0.0) + dollars, 6)
+                spent, whose = self._read(), "jev" if model.startswith("jev") else "anthropic"
+                spent[whose] = round(spent[whose] + dollars, 6)
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 new = self.path.with_suffix(".new")
-                new.write_text(json.dumps(days, indent=1))
+                new.write_text(json.dumps(spent, indent=1))
                 os.replace(new, self.path)
             except OSError as e:
                 log.warning("could not write what was spent: %s", e)
 
     def _read(self) -> dict[str, float]:
+        spent = {"anthropic": 0.0, "jev": 0.0}
         try:
-            days = json.loads(self.path.read_text())
-            return {str(day): float(dollars) for day, dollars in days.items()}
+            for name, dollars in json.loads(self.path.read_text()).items():
+                spent["jev" if name == "jev" else "anthropic"] += float(dollars)  # (it was kept by day before)
+            return spent
         except FileNotFoundError:
-            return {}
+            return spent
         except (ValueError, TypeError, AttributeError):
             log.warning("%s could not be read: counting from nothing", self.path)
-            return {}
+            return {"anthropic": 0.0, "jev": 0.0}

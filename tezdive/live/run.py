@@ -105,6 +105,7 @@ class LiveRuntime:
     mode: Any
     conductor: Any
     mic: Any = None  # the microphone helper in use
+    on_usage: Callable[[str, dict[str, int]], object] | None = None  # counts what an answer has cost
 
     def expect_sound(self) -> None:
         if self.mic is not None:
@@ -159,17 +160,19 @@ async def build_live(
     transcriber, vad = NamedTranscriber(GigaamTranscriber(), given_name()), SileroVad()
     await asyncio.gather(asyncio.to_thread(transcriber.warm), asyncio.to_thread(vad.warm))
     talk = make_planner(talker) if talker else agent.planner
+    on_usage = None
     if spend:
         from ..metrics.spend import Spend
 
         loop, add = asyncio.get_running_loop(), Spend(spend).add
+        on_usage = lambda model, usage: loop.run_in_executor(None, add, model, usage)
         for p in (agent.planner, talk):
-            p.on_usage = lambda model, usage: loop.run_in_executor(None, add, model, usage)
+            p.on_usage = on_usage
     with contextlib.suppress(Exception):
         await talk.warm()
     conductor = Conductor(agent, agent.bus, talker=talk, safety=agent.safety, apps=installed,
                           own_words=Rules(RULES_PATH if remember else None))
-    rt = LiveRuntime(agent, None, conductor)
+    rt = LiveRuntime(agent, None, conductor, on_usage=on_usage)
 
     def default_mic() -> Any:
         helper = os.environ.get("TEZDIVE_MIC_HELPER", "")
@@ -343,6 +346,7 @@ async def run_live(*, start_on: bool = True, control: bool = False, **kwargs: An
     rt = await build_live(on_line=line, **kwargs)
     if key := await asyncio.to_thread(saved_key):
         rt.agent.quick = Quick(key)
+        rt.agent.quick.on_usage = rt.on_usage
         line("quick clicks: on")
     line("double-tap Right Option to turn listening on or off; Ctrl-C to quit")
     stop = asyncio.Event()
