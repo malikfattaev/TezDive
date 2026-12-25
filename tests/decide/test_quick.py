@@ -42,14 +42,16 @@ class Jev:
     def __init__(self, says, delay=0.0, fails=False, steps=None):
         self.says, self.delay, self.fails, self.asked, self.sent = says, delay, fails, [], []
         self.steps, self.stepped = steps or self._the_same, []
+        self.over = lambda _done: True  # whether the check finds that these steps were all of it
 
     def _the_same(self, task, _done):
         name, p, yes = self.says(task)
         return "click", name, yes, p
 
     async def post(self, _url, json, headers):
-        if "waits" in json["questions"]:  # (it is not sure that the planner's work is finished)
+        if "waits" in json["questions"]:
             answers = {k: {"noul": 0.0} for k in json["questions"]}
+            answers["left"] = {"noul": float(not self.over(json["state"]["already_done"]))}
             return type("Reply", (), {"raise_for_status": staticmethod(lambda: None), "json": staticmethod(lambda: {"answers": answers})})
         task, done = json["state"]["task"], [d for d in json["state"]["already_done"] if d != "nothing yet"]
         self.stepped.append((task, done))
@@ -349,6 +351,29 @@ async def test_a_task_of_one_click_never_reaches_the_planner():
     platform.perform = press
     platform, out = await run(lambda _t: ("Save", 1.0, {}), "сохрани это дело", planner, platform)
     assert out.state == "done" and [a.target.element for a in platform.performed] == ["e3"] and not planner.calls
+
+
+@pytest.mark.parametrize("sure_of_the_chat", [True, False])
+async def test_a_project_that_was_pressed_is_not_the_chat_in_it(sure_of_the_chat):
+    """"Open the chat Plans in the project Garden" pressed the project, and that was called done (26 Dec)."""
+    planner, platform = FakePlanner(["click #e9\ndone", "done"]), FakePlatform()
+    platform.elements["e8"] = UIElement("e8", "button", "Garden", bounds=Rect(20, 500, 50, 10), parent="e1")
+    perform = platform.perform
+
+    async def press(action, snapshot=None):
+        n = "e9" if action.target.element == "e8" else "e10"
+        platform.elements[n] = UIElement(n, "button", "Plans" if n == "e9" else "Hello", bounds=Rect(20, 520 + len(n), 50, 10), parent="e1")
+        return await perform(action, snapshot)
+    platform.perform = press
+    steps = lambda _t, done: ("click", "Garden") if not done else ("click", "Plans") if sure_of_the_chat else None
+    jev = Jev(lambda _t: ("Garden", 1.0, {}), steps=steps)
+    jev.over = lambda done: "Plans" in done[-1]
+    runner = TaskRunner(platform, planner, settler=NoSettler(), router=RuleRouter("macos"), quick=Quick("k", jev))
+    runner.conversation = True
+    out = await asyncio.wait_for(runner.run("открой чат планы в проекте гарден", "t"), 5)
+    assert out.state == "done" and [a.target.element for a in platform.performed][:2] == ["e8", "e9"]
+    if not sure_of_the_chat:
+        assert 'click "Garden"' in planner.calls[0].messages[-1].text
 
 
 async def test_a_click_that_changed_nothing_goes_to_the_planner():

@@ -14,7 +14,6 @@ import logging
 import re
 import subprocess
 import time
-from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -153,13 +152,10 @@ def _line(el: UIElement) -> str:
 
 
 def _lines(snap: AXSnapshot, els: list[UIElement]) -> list[str]:
-    """One line for each. Those that read the same are told apart by what they are in (two chats called
-    "General", each in its project)."""
+    """One line for each, with what it is in: two chats may be called "General", each in its project, and "the
+    chat Plans in Garden" is the chat, not the project."""
     lines = [_line(e) for e in els]
-    often = Counter(lines)
     for i, el in enumerate(els):
-        if often[lines[i]] < 2:
-            continue
         up = snap.elements.get(el.parent or "")
         while up is not None and (up.role == "window" or not up.name.strip()):
             up = snap.elements.get(up.parent or "")

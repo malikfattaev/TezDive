@@ -112,7 +112,7 @@ from .prompt import (
     render_snapshot,
     worth_listing,
 )
-from .quick import Quick, told, told_step
+from .quick import Quick, choices, told, told_step
 from .settle import Settler, same_tree
 
 log = logging.getLogger(__name__)
@@ -1080,7 +1080,7 @@ class TaskRunner:
         added, before, self._later_notes = self._later_notes, (self._asked, self._task_text), []
         self._asked, self._task_text, self._quick_did, self._ended = [note], note, [], None
         out = await self._try_router(note, record=True) if self.router is not None else None
-        if out is None and self.quick is not None and not self._feedback:
+        if out is None and self.quick is not None and (self._quick_did or not self._feedback):
             while (how := await self._quick_step()) == "did" and self._quick_may():
                 pass
             if how == "finished":
@@ -1177,6 +1177,7 @@ class TaskRunner:
         rr = self.router.route(instruction, snap)
         if not rr.actions and self.quick is not None and (click := await self.quick.click(instruction, snap)) is not None:
             rr = RouteResult([click], 1.0, _QUICK)
+            self._trace(said=instruction, quick=told_step(click, snap), of=[f"{e.role} {e.name}" for e in choices(snap)])
         self._mark("router", now_ms() - t0, rule=rr.rule, handled=bool(rr.actions))
         if not rr.actions:
             return None
@@ -1193,6 +1194,11 @@ class TaskRunner:
             if rr.rule in ("go_to_name", _QUICK) and (self._latest is None or same_tree(snap, self._latest)):
                 self._feedback.append(f"{action.raw}: done, but nothing changed on the screen")
                 return None
+        if rr.rule == _QUICK:  # ("open the chat X in the project Y" pressed the project, and that was called done: 26 Dec)
+            assert self.quick is not None and self._latest is not None
+            self._quick_did = [told_step(rr.actions[0], snap)]
+            if await self.quick.finished(instruction, self._quick_did, self._latest) != "yes":
+                return None  # it goes on from there
         if self._steer_notes or self._later_notes:
             return None  # the user added something meanwhile: the planner carries on from here
         if record:
