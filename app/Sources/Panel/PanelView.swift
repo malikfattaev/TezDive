@@ -34,14 +34,13 @@ struct PanelView: View {
                     VStack(spacing: 0) {
                         Line()
                         answersPart
-                        Line()
                         namePart
                     }
                     .transition(.opacity)
                 }
                 if model.showsKey {
                     VStack(spacing: 0) {
-                        Line()
+                        if !model.showsSettings { Line() }  // the settings are one part
                         keyPart
                     }
                     .transition(.opacity)
@@ -117,7 +116,7 @@ struct PanelView: View {
             .background(Capsule().fill(.white.opacity(0.1)))
             note("Write it the way you say it")
         }
-        .padding(Style.inset)
+        .padding([.horizontal, .bottom], Style.inset)
         .onChange(of: isNaming) { _, naming in if !naming { model.saveName() } }
         .onChange(of: model.isOpen) { _, open in if !open { model.saveName() } }
         .onDisappear(perform: model.saveName)
@@ -136,7 +135,7 @@ struct PanelView: View {
             if case .bad(let problem) = model.keyState { note(problem) }
             if model.showsSettings { Button("Open log", action: model.onOpenLog).buttonStyle(WordButton()).padding(.top, 4) }
         }
-        .padding(Style.inset)
+        .padding([.horizontal, .bottom], Style.inset).padding(.top, model.showsSettings ? 0 : Style.inset)
     }
 
     private func note(_ text: String) -> some View {
