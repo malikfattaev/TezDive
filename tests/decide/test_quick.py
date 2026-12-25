@@ -204,6 +204,22 @@ def test_a_step_counts_only_when_it_is_sure_of_all_of_it(kind, yes, p, sure):
         assert (step.kind, step.element, step.line) == (kind, "x1" if kind == "click" else "", 'open "Mail"' if kind == "open" else "")
 
 
+def test_what_reads_the_same_is_told_apart_by_what_it_is_in():
+    snap = screen(("group", "Garden"), ("group", "Kitchen"), ("button", "Plans"), ("button", "Plans"), ("button", "Save"))
+    snap.elements["x2"].parent, snap.elements["x3"].parent = "x0", "x1"
+    body = request("открой планы на кухне", snap, choices(snap))
+    assert body["state"]["elements"] == ['button "Plans" in "Garden"', 'button "Plans" in "Kitchen"', 'button "Save"']
+
+
+async def test_an_answer_about_a_page_that_was_loading_is_not_kept():
+    answers = [None, ("click", "Save")]
+    q = Quick("k", jev := Jev(lambda _t: ("Save", 0.1, {}), steps=lambda _t, _d: answers[min(len(jev.stepped), 2) - 1]))
+    assert (await q.look("сохрани", screen(("button", "Open")))).step is None
+    later = screen(("button", "Open"), ("button", "Save"))
+    assert (await q.look("сохрани", later)).step.element == "x1"
+    assert (await q.look("сохрани", later)).step.element == "x1" and len(jev.stepped) == 2
+
+
 def test_what_is_in_front_is_not_opened_again():
     snap = screen(("button", "Save"))
     snap.windows = [WindowInfo("w1", "Notes", "Notes"), WindowInfo("w2", "Mail", "Inbox 3")]

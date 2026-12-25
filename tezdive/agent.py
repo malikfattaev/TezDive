@@ -369,6 +369,11 @@ class Agent(AgentControl):
         runner = await self._runner_of(running) if running is not None else None
         return runner is not None and hasattr(runner, "close_draft") and runner.close_draft(text)
 
+    def idle(self) -> bool:
+        """The running task has done all that was asked, and only waits for what is being said."""
+        t = self._running()
+        return t is not None and bool(getattr(t.runner, "idle", False))
+
     def at_rest(self) -> bool:
         """The running task is an "until I stop" session waiting for a canvas or for words:
         what the user says now is simply the next thing for it, not something to queue."""

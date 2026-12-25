@@ -112,7 +112,7 @@ from .prompt import (
     render_snapshot,
     worth_listing,
 )
-from .quick import Quick, told
+from .quick import Quick, told, told_step
 from .settle import Settler, same_tree
 
 log = logging.getLogger(__name__)
@@ -326,6 +326,7 @@ class _Failed:
 _END = object()
 _WAKE = object()
 _QUICK = "quick look"  # who chose the click, for logs
+ALSO = "After that, also: "  # before what they add in the same breath
 
 
 @dataclass
@@ -709,6 +710,8 @@ class TaskRunner:
         self._later_notes: list[str] = []  # additions that wait for the current answer to finish
         self._asked: list[str] = []  # everything the user has said during this task, in order
         self._did: list[Action] = []  # what was done in it, with success
+        self._did_told: list[str] = []  # the same, in words, for the quick look
+        self._idle = False  # all that was asked is done: it only waits for what they are saying
         self._said_in = ""  # the program in front when they last said something
         self._kept_here = False  # it was told once to write in the window they are looking at
         self._click_refused: set[str] = set()  # clicks it was told lead away from the field
@@ -860,7 +863,9 @@ class TaskRunner:
                     self._draft = self._draft or self._shown
                     break
                 self._words.clear()
+                self._idle = ending is not None and ending[0] == "done" and not (self._draft or self._shown or self._held)
                 await self._words.wait()
+                self._idle = False
             gated = bool(self._draft) and (self._cut_short or not (
                 working or notes or self._later_notes or self._steer_notes))
             if self._quick_goes:
@@ -871,6 +876,8 @@ class TaskRunner:
                 if how == "finished":
                     return self._finish("done", f"done ({_QUICK})")
                 self._quick_goes = False  # from here on it is the planner's
+            if not gated and not notes and (note := self._quick_note()) and (out := await self._do_quickly(note)) is not None:
+                return out
             ending, self._unsaid, self._cut_short = None, "", False
             ran_before = self.steps
             if self._held:
@@ -968,6 +975,9 @@ class TaskRunner:
                     # It is finished, or has a question, but the user has said more meanwhile.
                     # (Ending on the question lost "open up the channel", said 2 s before it.)
                     continue
+                if self.user_speaking and tr.final[0] == "done" and not self.armed and await self._seen_done() \
+                        and not (self._later_notes or self._steer_notes or self._draft):
+                    return self._finish(tr.final[0], tr.final[1] or self._answer_kept)  # (what they say now is a new request)
                 if self.user_speaking or self.armed and tr.final[0] in ("done", "needs_input"):
                     ending, working = tr.final, False  # (armed: it waits for the canvas or for words)
                     continue
@@ -1002,12 +1012,61 @@ class TaskRunner:
         Trash" ended at the question whether to empty it (23 Dec)."""
         if not self._unchecked or self._looks >= _MOST_LOOKS or self._teaching or self._open_ended():
             return False
+        before = self._latest
+        settled = asyncio.create_task(self._wait_for_change(_COMES_UP_MS))
+        try:
+            if await self._seen_done():
+                return False
+            await settled
+        finally:
+            settled.cancel()
+        if before is not None and self._latest is not None and self._differs(before, self._latest) and await self._seen_done():
+            return False
         self._looks += 1
         self._answer_kept = ending[1] if ending is not None and ending[1] else self._answer_kept
         self._feedback.append(_LOOK.format(asked=" | ".join(f'"{s}"' for s in (self._asked or [self._task_text])[-_ASKED_LAST:])))
         self._want_frame = True
-        await self._wait_for_change(_COMES_UP_MS)
         return True
+
+    async def _seen_done(self) -> bool:
+        """Nothing is left to look at: what was done was seen on a picture, or the quick look is sure of it."""
+        if not self._unchecked:
+            return True
+        if self.quick is None or self._teaching or self._open_ended():
+            return False
+        if self._latest is None:
+            await self._read()
+        assert self._latest is not None
+        if not await self.quick.finished(" ".join(self._asked) or self._task_text, self._did_told, self._latest):
+            return False
+        self._unchecked, self._by_hand = False, []
+        return True
+
+    @property
+    def idle(self) -> bool:
+        """All that was asked is done, and it only waits for what is being said."""
+        return self.running and self._idle
+
+    def _quick_note(self) -> str:
+        """The one thing they have added when all before it was done: no planner is needed yet."""
+        if self._ended is None or self._ended[0] != "done" or len(self._later_notes) != 1 or self._feedback \
+                or self._steer_notes or self._signals or self._shown or self._held or self._teaching or self._open_ended():
+            return ""
+        return self._later_notes[0].removeprefix(ALSO)
+
+    async def _do_quickly(self, note: str) -> TaskOutcome | None:
+        """What they added, by the rules or the quick look. None: it is for the planner, with what was done."""
+        added, before, self._later_notes = self._later_notes, (self._asked, self._task_text), []
+        self._asked, self._task_text, self._quick_did, self._ended = [note], note, [], None
+        out = await self._try_router(note, record=True) if self.router is not None else None
+        if out is None and self.quick is not None and not self._feedback:
+            while (how := await self._quick_step()) == "did" and self._quick_may():
+                pass
+            if how == "finished":
+                out = self._finish("done", f"done ({_QUICK})")
+        if out is None:
+            (self._asked, self._task_text), self._later_notes = before, added + self._later_notes
+        return out
 
     def _strays(self, action: Action, snap: AXSnapshot) -> str:
         """Why this step leaves the place they want something written in, or "". (24 Dec: "напиши, что
@@ -1145,7 +1204,7 @@ class TaskRunner:
             if not self._quick_did:
                 return ""  # nothing was done for it: whether it is as they want is for the planner to see
             self.messages.append(ChatMessage("user", f"User: {said}\n(done directly, without asking you)"))
-            self.messages.append(ChatMessage("assistant", "\n".join(a.raw for a in self._did)))
+            self.messages.append(ChatMessage("assistant", "\n".join(a.raw for a in self._did[-len(self._quick_did):])))
             self._feedback = []
             return "finished"
         if step.kind == "click":
@@ -1595,6 +1654,7 @@ class TaskRunner:
         self.steps += 1
         if result.ok:
             self._did.append(action)
+            self._did_told.append(told_step(original, snap))
         if result.ok and k in SOUND:
             return _Exec(True, f"ok: {line}")  # nothing on the screen to wait for
         if k in _BY_HAND or k == ActionKind.OPEN and "://" in action.text:

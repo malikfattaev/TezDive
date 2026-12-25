@@ -42,7 +42,7 @@ from ..core.events import (
 from ..core.interfaces import ChatMessage, Planner
 from ..core.types import SOUND, Action, ActionKind, now_ms
 from ..decide.router import moves_in
-from ..decide.runner import is_stop_phrase
+from ..decide.runner import ALSO, is_stop_phrase
 from ..overlay.bridge import describe
 from ..overlay.wording import choices_in
 from ..safety.answer import Question
@@ -572,7 +572,7 @@ class Conductor:
                     len(text.split()) < 3 or self._guessed and (doing or not whole or self._needs_no_planner(text))
                     or (_DICTATED.search if self._guessed else _DICTATED.match)(text) or self._surely_routable(text)):
                 return False  # nothing in it that could be done early: not worth a call
-            if not doing and hasattr(self.agent, "one_click") and await self.agent.one_click(text, whole):
+            if not (doing and correction) and hasattr(self.agent, "one_click") and await self.agent.one_click(text, whole):
                 return False
         self._wholes += whole
         self.drafting, self._drafted = await self.agent.draft(text, correction=correction, whole=whole), text.strip()
@@ -581,14 +581,15 @@ class Conductor:
     def glance(self, text: str) -> None:
         """The words so far, for the quick look: only what is said to TezDive, and is not done by the rules."""
         if text and getattr(self.agent, "quick", None) is not None and not (
-                self.drafting or self._confirming or self._asked or self.queue or self._busy()
+                self.drafting or self._confirming or self._asked or self.queue
                 or talks_about_it(text) or self._needs_no_planner(text) or self._surely_routable(text)) and self._for_us(text):
             self.agent.glance(text)
 
     async def sure(self, text: str) -> bool:
         """These words, said to TezDive and followed by a pause, can be done now: see Agent.sure_at_a_pause."""
         return bool(text) and hasattr(self.agent, "sure_at_a_pause") and not (
-            self.drafting or self._confirming or self._asked or self.queue or self._busy() or talks_about_it(text)
+            self.drafting or self._confirming or self._asked or self.queue
+            or self._busy() and not getattr(self.agent, "idle", lambda: False)() or talks_about_it(text)
             or self._needs_no_planner(text)) and self._for_us(text) and await self.agent.sure_at_a_pause(text)
 
     def _needs_no_planner(self, text: str) -> bool:
@@ -673,7 +674,7 @@ class Conductor:
             if self._busy() and not self.queue and getattr(self.agent, "conversation", False) \
                     and not self._routable(clause):
                 # the planner is mid-task and this needs it too: add it to what it is doing
-                await self._add(f"After that, also: {clause}")
+                await self._add(f"{ALSO}{clause}")
                 decision, arg = "added", clause
             elif self._busy() or self.queue:
                 self._enqueue(text)  # in order, after the step that is running

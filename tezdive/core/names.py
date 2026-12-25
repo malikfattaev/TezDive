@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 from . import private_file
@@ -42,6 +43,11 @@ class Names:
     def find(self, said: str) -> str | None:
         """The program or address they mean by this name, when it has been learned."""
         return self._known.get(_key(said))
+
+    def sounding(self, heard: set[str], sound: Callable[[str], str]) -> str | None:
+        """What was learned under a name that sounds just so, in whichever alphabet it was written."""
+        meant = {target for said, target in self._known.items() if len(own := sound(said)) > 3 and own in heard}
+        return meant.pop() if len(meant) == 1 else None
 
     def learn(self, said: str, target: str) -> None:
         key = _key(said)

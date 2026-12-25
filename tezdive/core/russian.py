@@ -252,6 +252,8 @@ class AppNames:
             return self._exact.get(words)
         stem = _CASES.sub("", words)
         heard = {sound(words), sound(stem)} - {""}
+        if (name := self.learned.sounding(heard, sound)) is not None:  # ("ютуб", learned as "youtube")
+            return name
         best: tuple[float, str] = (0.0, "")
         second = 0.0
         for name, own in self._sounds:
@@ -516,7 +518,7 @@ def to_english(text: str, apps: AppNames | None = None) -> str | None:
 
 
 def _open_name(low: str) -> str | None:
-    m = _OPEN.match(low)
+    m = _OPEN.match(_PLEASE.sub(" ", low))
     return m.group("name").strip(" \"«»“”") if m else None
 
 

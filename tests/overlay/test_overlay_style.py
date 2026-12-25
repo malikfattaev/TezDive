@@ -102,4 +102,4 @@ def test_voiceover_hears_the_countdown_once_and_never_the_steps():
 
 
 def test_the_pointer_takes_longer_for_a_longer_way_but_never_long():
-    assert 0.3 < travel_s(20) < travel_s(900) < 0.6 and travel_s(5000) < 0.6
+    assert 0.15 < travel_s(20) < travel_s(900) < 0.3 and travel_s(5000) < 0.3

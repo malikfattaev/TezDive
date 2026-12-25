@@ -667,20 +667,24 @@ async def test_one_click_on_a_name_costs_no_call():
 
 
 class Chooser:
-    """In place of the service that chooses: it says `steps[n]` after n of them are done."""
+    """In place of the service that chooses: it says `steps[n]` after n of them are done, for a task with `about`
+    in it. `sees`: what it says to whether the planner's work is finished."""
 
-    def __init__(self, steps):
-        self.steps, self.asked = steps, 0
+    def __init__(self, steps, about="", sees=False):
+        self.steps, self.about, self.sees, self.asked, self.checked = steps, about, sees, 0, []
 
     async def post(self, _url, json, headers):
         self.asked += 1
         questions, yes = json["questions"], {"noul": 1.0}
-        if "next" not in questions:  # (the question about one click: it takes more than one)
+        if "shows" in questions:
+            self.checked.append(json["state"]["already_done"])
+            answers = {"left": {"noul": float(not self.sees)}, "waits": {"noul": 0.0}, "asks": {"noul": 0.0}, "shows": yes}
+        elif "next" not in questions:  # (the question about one click: it takes more than one)
             answers = {"target": {"choice": "e0", "probabilities": {"e0": 1.0}}, **{k: {"noul": 0.0} for k in questions if k != "target"},
                        "more": yes, "fits": yes}
         else:
             done = [d for d in json["state"]["already_done"] if d != "nothing yet"]
-            kind, name = self.steps[len(done)]
+            kind, name = self.steps[len(done)] if self.about in json["state"]["task"].lower() else ("other", "")
             chosen = next((k for k, v in questions["target"]["criteria"].items() if f'"{name}"' in v), "e0")
             answers = {"next": {"choice": kind, "probabilities": {kind: 1.0}}, "target": {"choice": chosen, "probabilities": {chosen: 1.0}},
                        **{k: {"noul": 0.0} for k in ("writes", "asks", "twice")}, "right": yes, "there": yes, "goes": yes,
@@ -732,6 +736,42 @@ async def test_a_sure_click_is_done_at_the_first_pause():
         s.bus.publish(SpeechFinal("Сохрани эту заметку", 1))
         await asyncio.sleep(0.2)
         assert s.lines == ["click #e3"] and not s.planner.seen  # and it is not done again at the end
+
+
+async def test_what_the_planner_did_is_checked_without_it():
+    from tezdive.decide.quick import Quick
+
+    for sees, calls in ((True, 1), (False, 2)):
+        chooser = Chooser([], "сохран", sees)
+        async with Session(planner := Planner([(LOOK, False, "done"), ("", False, 'type "привет" into #e2\nkey enter\ndone')])) as s:
+            s.agent.quick = Quick("k", chooser)
+            await s.say("Напиши в заголовке привет")
+            assert s.lines == ['type "привет" into #e2', "key enter"] and len(planner.seen) == calls
+            assert chooser.checked[0] == ['type 6 characters into textfield "Title"', "key enter"]  # (not the words themselves)
+
+
+@pytest.mark.parametrize("wait", [0.0, 0.3, 0.9])
+async def test_what_is_said_while_the_planner_works_is_still_done_without_it(wait):
+    """It was all given to the planner for as long as one of its tasks was open: nine requests in a row (26 Dec)."""
+    from tezdive.decide.quick import Quick
+
+    async with Session(planner := Planner([("", False, 'type "привет" into #e2\ndone'), ("", True, "wait 0")])) as s:
+        s.agent.quick = Quick("k", Chooser([("click", "Save"), ("finished", "")], "сохран", sees=True))
+        pressed = s.platform.perform
+
+        async def perform(action, snapshot=None):
+            if action.kind.value == "click":
+                s.platform.elements["n0"] = UIElement("n0", "text", "Saved", bounds=Rect(200, 20, 90, 20))
+            return await pressed(action, snapshot)
+        s.platform.perform = perform
+        first = asyncio.create_task(s.say("Напиши в заголовке привет"))
+        while not planner.seen:
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(wait * PACE)
+        await s.say("Сохрани эту заметку", 2)
+        await first
+        assert s.lines == ['type "привет" into #e2', "click #e3"]
+        assert len(planner.seen) == 1
 
 
 async def test_what_deletes_waits_for_the_end_of_it():

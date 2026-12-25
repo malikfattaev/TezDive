@@ -14,10 +14,12 @@ import logging
 import re
 import subprocess
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from ..core.protocol import format_action
 from ..core.types import Action, ActionKind, AXSnapshot, Target, UIElement
 from .prompt import element_score, worth_listing
 
@@ -31,7 +33,7 @@ _STEP_WAIT_S = 0.7  # for a later step, which is not asked for ahead
 _WINDOWS = 12  # open windows it may choose from
 _REST_S = 3.0  # after a failure, twice as long after each one more...
 _LONG_REST_S = 60.0  # ...up to this; at once when the key or the credit is no good
-_NAME, _VALUE = 90, 40  # characters of each
+_NAME, _VALUE, _PLACE = 90, 40, 60  # characters of each
 
 # (measured on 145 Russian requests on made-up screens: 79 clicked, none of them wrong; a name that only sounds
 # like something on the screen was clicked twice later on, which is why _post asks for a second opinion)
@@ -43,6 +45,9 @@ _SAME_SPEECH_S = 10.0
 # (measured on 204 steps of Russian requests on made-up screens: 130 taken, none of them wrong where it was not
 # told of a click that had done nothing; "finished" 32 times, all of them right)
 _NEXT_SURE, _ELEMENT_SURE = 0.9, 0.85
+
+
+_SEEN = 0.6
 
 
 def _ask(question: str, yes: str, no: str) -> dict[str, Any]:
@@ -169,8 +174,24 @@ def _line(el: UIElement) -> str:
     return f'{el.role} "{" ".join(el.name.split())[:_NAME]}"' + (f" {value}" if value and value != el.name else "")
 
 
-def request(text: str, snap: AXSnapshot, els: list[UIElement]) -> dict[str, Any]:
+def _lines(snap: AXSnapshot, els: list[UIElement]) -> list[str]:
+    """One line for each. Those that read the same are told apart by what they are in (two chats called
+    "General", each in its project)."""
     lines = [_line(e) for e in els]
+    often = Counter(lines)
+    for i, el in enumerate(els):
+        if often[lines[i]] < 2:
+            continue
+        up = snap.elements.get(el.parent or "")
+        while up is not None and (up.role == "window" or not up.name.strip()):
+            up = snap.elements.get(up.parent or "")
+        if up is not None:
+            lines[i] += f' in "{" ".join(up.name.split())[-_PLACE:]}"'
+    return lines
+
+
+def request(text: str, snap: AXSnapshot, els: list[UIElement]) -> dict[str, Any]:
+    lines = _lines(snap, els)
     target = {"type": "choice", "instructions": _TARGET, "criteria": {f"e{i}": ln for i, ln in enumerate(lines)}}
     return {"model": MODEL, "questions": {"target": target, **_QUESTIONS},
             "state": {"front_app": snap.app, "window": snap.window[:_NAME], "user_said": text, "elements": lines}}
@@ -189,6 +210,45 @@ def told(el: UIElement, snap: AXSnapshot, twice: bool = False) -> str:
     return f'{"double_click" if twice else "click"} "{" ".join(el.name.split())[:_NAME]}"{place}'
 
 
+def told_step(action: Action, snap: AXSnapshot | None) -> str:
+    """Any step, as the questions are told of it. Not the words that were typed: only how many."""
+    el = snap.elements.get(action.target.element or "") if snap is not None and action.target is not None else None
+    if snap is not None and el is not None and action.kind in (ActionKind.CLICK, ActionKind.DOUBLE_CLICK):
+        return told(el, snap, action.kind == ActionKind.DOUBLE_CLICK)
+    if action.kind == ActionKind.TYPE:
+        return f"type {len(action.text)} characters" + (f' into {el.role} "{el.name[:_NAME]}"' if el is not None else "")
+    return format_action(action)
+
+
+# (measured on 38 steps, four of them on real screens: 16 to 18 of the 18 finished ones seen, none of the 20 others
+# taken for finished)
+_CHECK_QUESTIONS = {
+    "left": _ask("After the steps in `already_done`, is something that `task` asks for still left to do?",
+                 "yes: a part of it is not done yet, what was typed is not sent or saved, or another step is needed",
+                 "no: all that it asks for has been done by those steps"),
+    "waits": _ask("Does the window now want something from the user before what `task` asks for is really done?",
+                  "yes: a question to answer, a confirmation, a form to fill in or to save, a sign-in, an error, or it is "
+                  "still loading",
+                  "no: nothing in it holds up what was asked for"),
+    "shows": _ask("Does the window now look the way it does when what `task` asks for has been done?",
+                  "yes: what was opened, sent, switched, found or changed can be seen there, or what was closed or deleted "
+                  "is gone",
+                  "no: it looks as before, or shows something else, or it cannot be told"),
+    "asks": _STEP_QUESTIONS["asks"],
+}
+
+
+def check_request(task: str, done: list[str], snap: AXSnapshot) -> dict[str, Any]:
+    return {"model": MODEL, "questions": _CHECK_QUESTIONS,
+            "state": {"task": task, "already_done": done, "front_app": snap.app, "window": snap.window[:_NAME],
+                      "elements": _lines(snap, choices(snap))}}
+
+
+def read_check(answers: dict[str, Any]) -> bool:
+    yes = {k: float(answers[k]["noul"]) for k in _CHECK_QUESTIONS}
+    return max(yes["left"], yes["waits"], yes["asks"]) <= _NOT and yes["shows"] >= _SEEN
+
+
 def places(snap: AXSnapshot, programs: list[str]) -> list[tuple[str, str]]:
     """The windows and programs that can be brought to the front: what each is called, and the command that does it."""
     out = [(f'window "{w.app}: {" ".join(w.title.split())[:_NAME]}"', f"window front #{w.id}") for w in snap.windows[:_WINDOWS]]
@@ -204,7 +264,7 @@ def _in_front(snap: AXSnapshot) -> set[str]:
 
 
 def step_request(task: str, done: list[str], snap: AXSnapshot, els: list[UIElement], where: list[tuple[str, str]]) -> dict[str, Any]:
-    lines, called = [_line(e) for e in els], [name for name, _line_ in where]
+    lines, called = _lines(snap, els), [name for name, _line_ in where]
     questions: dict[str, Any] = {"next": _NEXT_STEP, **_STEP_QUESTIONS}
     if lines:
         questions["target"] = {"type": "choice", "instructions": _STEP_TARGET, "criteria": {f"e{i}": ln for i, ln in enumerate(lines)}}
@@ -252,6 +312,19 @@ def read(answers: dict[str, Any], els: list[UIElement]) -> Answer:
     return Answer(el.id, el.name, yes["twice"] >= _HALF)
 
 
+def _things(snap: AXSnapshot) -> frozenset[str]:
+    return frozenset(e.id for e in choices(snap))
+
+
+def _still(answer: Answer, things: frozenset[str], snap: AXSnapshot) -> bool:
+    """An answer about an earlier look at this window holds: what it chose is there, or nothing has come or gone."""
+    chosen = answer.step.element if answer.step is not None else answer.element
+    if chosen:
+        el = snap.elements.get(chosen)
+        return el is not None and el.enabled and el.name == (answer.step.name if answer.step is not None else answer.name)
+    return things == _things(snap)
+
+
 class Quick:
     def __init__(self, key: str, client: Any = None) -> None:
         if client is None:
@@ -267,7 +340,8 @@ class Quick:
         self._answer: asyncio.Task[Answer | None] | None = None
         self._next: tuple[str, AXSnapshot] | None = None  # words that came in meanwhile
         self._last: tuple[str, Answer, float] | None = None
-        self._known: dict[tuple[str, str, str], tuple[Answer, float]] = {}  # answers of this speech, by their question
+        # answers of this speech, by their question, with the screen they were about
+        self._known: dict[tuple[str, str, str], tuple[Answer, float, frozenset[str]]] = {}
         self._off_until, self._failures = 0.0, 0
 
     @property
@@ -315,7 +389,7 @@ class Quick:
         self._last = (_key(text), answer, time.monotonic())
         # (a step is done as soon as it has been said, while they go on speaking: its words were asked about earlier)
         self._known = {k: v for k, v in self._known.items() if time.monotonic() - v[1] < _SAME_SPEECH_S}
-        self._known[(_key(text), snap.app, snap.window)] = (answer, time.monotonic())
+        self._known[(_key(text), snap.app, snap.window)] = (answer, time.monotonic(), _things(snap))
         return answer
 
     def _begin(self, text: str, snap: AXSnapshot) -> None:
@@ -350,7 +424,10 @@ class Quick:
             return None
         wanted = (_key(text), snap.app, snap.window)
         if (known := self._known.get(wanted)) is not None and time.monotonic() - known[1] < _SAME_SPEECH_S:
-            return known[0]
+            if _still(known[0], known[2], snap):
+                return known[0]
+            if self._answer is None or self._answer.done():  # (the page was still loading then)
+                self._asked = ("", "", "")
         self.hear(text, snap)
         if self._waited == wanted and self._asked == wanted and self._answer is not None and not self._answer.done():
             return None  # (it was waited for once)
@@ -381,6 +458,17 @@ class Quick:
         log.info("quick look: %.0f ms, %d things, step %d: %s", (time.monotonic() - t0) * 1000, len(els), len(done) + 1,
                  step.kind if step is not None else "not sure")
         return step
+
+    async def finished(self, task: str, done: list[str], snap: AXSnapshot) -> bool:
+        """It is sure that these steps were all of it and that the window shows it: the planner need not look."""
+        if not self.on or not done:
+            return False
+        t0, sure = time.monotonic(), None
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(_STEP_WAIT_S):
+                sure = await self._ask(check_request(task, done, snap), read_check)
+        log.info("quick look: %.0f ms, %s", (time.monotonic() - t0) * 1000, "all done" if sure else "not surely done")
+        return bool(sure)
 
     async def click(self, text: str, snap: AXSnapshot) -> Action | None:
         answer = await self.look(text, snap)

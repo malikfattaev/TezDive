@@ -87,8 +87,8 @@ ANSWER_LINES = 4
 
 
 def travel_s(far: float) -> float:
-    """How long the pointer takes for `far` points: unhurried, but never far behind the click."""
-    return min(0.56, 0.34 + far / 6000)
+    """How long the pointer takes for `far` points: seen on its way, but not behind the click."""
+    return min(0.28, 0.16 + far / 10_000)
 
 
 def clip(text: str, most: int) -> str:

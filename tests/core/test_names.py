@@ -56,3 +56,17 @@ def test_a_program_answers_to_what_the_system_calls_it():
     assert apps.find("заметки") == "Notes" and apps.find("почту") == "Mail"  # its name in their language
     assert apps.find("settings") == "System Settings" and apps.find("Notes") == "Notes"
     assert apps.find("погоду") is None
+
+
+def test_a_learned_name_is_known_in_the_other_alphabet_and_with_a_please():
+    from tezdive.core.names import Names
+    from tezdive.core.russian import AppNames
+    from tezdive.decide.router import RuleRouter
+
+    router = RuleRouter("macos")
+    router.apps = AppNames((), Names())
+    router.apps.learned.learn("youtube", "https://www.youtube.com")
+    for said in ("Открой Ютуб, пожалуйста.", "Открой, пожалуйста, ютуб", "Открой пожалуйста YouTube", "Зайди на Ютуб"):
+        assert [a.text for a in router.route(said, None).actions] == ["https://www.youtube.com"], said
+    assert not router.route("Открой Рутуб", None).actions
+    assert router.open_name("Открой, пожалуйста, ютуб") == "ютуб"  # (it was learned with the please in it)
