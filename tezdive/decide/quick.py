@@ -28,15 +28,13 @@ log = logging.getLogger(__name__)
 URL = "https://api.typesafe.ai/v1/systemone"
 MODEL = "jev-1.16.0"
 _MOST = 250  # it chooses out of 255 at most
-_WAIT_S = 0.5  # then the planner is asked
+_WAIT_S = 0.6  # then the planner is asked
 _STEP_WAIT_S = 0.7  # for a later step, which is not asked for ahead
 _WINDOWS = 12  # open windows it may choose from
 _REST_S = 3.0  # after a failure, twice as long after each one more...
 _LONG_REST_S = 60.0  # ...up to this; at once when the key or the credit is no good
 _NAME, _VALUE, _PLACE = 90, 40, 60  # characters of each
 
-# (measured on 145 Russian requests on made-up screens: 79 clicked, none of them wrong; a name that only sounds
-# like something on the screen was clicked twice later on, which is why _post asks for a second opinion)
 _SURE, _FITS, _NOT = 0.8, 0.6, 0.35
 _HALF = 0.5
 _PLAINLY = 0.95  # said so far, it is plainly nothing for one click ("открой чат про" is not yet: 0.87)...
@@ -52,32 +50,6 @@ _SEEN = 0.6
 
 def _ask(question: str, yes: str, no: str) -> dict[str, Any]:
     return {"type": "noul", "instructions": question, "criteria": {"true": yes, "false": no}}
-
-
-_QUESTIONS = {
-    "writes": _ask("To do what `user_said` asks, must some words, a number or a search be typed?",
-                   "yes: write, answer, tell somebody something, search for something, set a value, create an event with details",
-                   "no: pressing, opening, choosing or switching something that is already in `elements` is enough"),
-    "asks": _ask("Does `user_said` ask to be told something in words?",
-                 "yes: a question to answer, such as what is in it, when, what he said",
-                 "no: it asks to open, press, choose, show, turn on or off something, even when it is said as a question"),
-    "fits": _ask("Is there one element in `elements` whose click does what `user_said` asks?",
-                 "yes: such an element is there",
-                 "no: the person, thing or button they name is not in `elements`, or the words are talk with another person"),
-    "more": _ask("After one single click on an element of `elements`, is something that `user_said` asks for still left to do?",
-                 "yes: it asks for two things, for something to be done to several things, or for something that takes a menu, "
-                 "a dialog or a choice after the click",
-                 "no: that one click is all of it, or it asks for one thing to be opened, chosen, pressed or switched"),
-    "ready": _ask("Is it already as `user_said` asks, so that a click would undo it?",
-                  "yes: they ask to turn on what is on, to turn off what is off, or to pause what is not playing",
-                  "no: it is not so yet, or it cannot be told"),
-    "twice": _ask("Do they ask to open a file, a folder, a disk or a song of a list in a program where one click only selects it "
-                  "and a double click opens it?",
-                  "yes: a file manager, the desktop, a list of songs or of documents to open",
-                  "no: a web page, a chat, a letter, a setting, a tab, a menu, a button, or they do not ask to open it"),
-}
-_TARGET = ("`user_said` is Russian speech to a voice assistant that operates this Mac window. Which one element should be "
-           "clicked to do it? Names may be in English or shortened.")
 
 
 _NEXT_STEP = {
@@ -115,6 +87,10 @@ _STEP_QUESTIONS = {
     "goes": _ask("Does `task` ask to open, show, start or go to a window or a program, or to do something in it?",
                  "yes: open it, start it, go to it, go back to it, show it, do something in it",
                  "no: it asks to close, quit, hide, minimise, move, resize or delete it, or it names none"),
+    "more": _ask("After one single click on an element of `elements`, is something that `task` asks for still left to do?",
+                 "yes: it asks for two things, for something to be done to several things, or for something that takes a "
+                 "menu, a dialog or a choice after the click",
+                 "no: that one click is all of it, or it asks for one thing to be opened, chosen, pressed or switched"),
     "twice": _ask("Is the next step to open a file, a folder, a disk or a song of a list in a program where one click only "
                   "selects it and a double click opens it?",
                   "yes: a file manager, the desktop, a list of songs or of documents to open",
@@ -135,16 +111,21 @@ class Step:
 
 @dataclass
 class Answer:
-    element: str = ""  # its id, "" when it is nothing for one click
-    name: str = ""
-    twice: bool = False
-    plainly_not: bool = False  # and more words will not change that
-    several: bool = False  # it plainly takes more than one click
-    step: Step | None = None  # the first of those, when it is sure of it
+    step: Step | None = None  # what to do first, when it is sure of it
+    alone: bool = False  # that is a click, and all they ask for
+    plainly_not: bool = False  # it is not for clicking, and more words will not change that
+    several: bool = False  # it takes several steps, and on this screen it is not sure of the first
 
 
 def _key(text: str) -> str:
     return " ".join(re.findall(r"\w+", text.lower()))
+
+
+_Asked = tuple[str, str, str]  # the words, and the window they are about
+
+
+def _question(text: str, snap: AXSnapshot) -> _Asked:
+    return _key(text), snap.app, snap.window
 
 
 def _within(a: UIElement, b: UIElement) -> bool:
@@ -188,13 +169,6 @@ def _lines(snap: AXSnapshot, els: list[UIElement]) -> list[str]:
         if up is not None:
             lines[i] += f' in "{" ".join(up.name.split())[-_PLACE:]}"'
     return lines
-
-
-def request(text: str, snap: AXSnapshot, els: list[UIElement]) -> dict[str, Any]:
-    lines = _lines(snap, els)
-    target = {"type": "choice", "instructions": _TARGET, "criteria": {f"e{i}": ln for i, ln in enumerate(lines)}}
-    return {"model": MODEL, "questions": {"target": target, **_QUESTIONS},
-            "state": {"front_app": snap.app, "window": snap.window[:_NAME], "user_said": text, "elements": lines}}
 
 
 def _nth(n: int) -> str:
@@ -244,9 +218,11 @@ def check_request(task: str, done: list[str], snap: AXSnapshot) -> dict[str, Any
                       "elements": _lines(snap, choices(snap))}}
 
 
-def read_check(answers: dict[str, Any]) -> bool:
+def read_check(answers: dict[str, Any]) -> str:
     yes = {k: float(answers[k]["noul"]) for k in _CHECK_QUESTIONS}
-    return max(yes["left"], yes["waits"], yes["asks"]) <= _NOT and yes["shows"] >= _SEEN
+    if yes["waits"] > _NOT:
+        return "held up"
+    return "yes" if max(yes["left"], yes["asks"]) <= _NOT and yes["shows"] >= _SEEN else ""
 
 
 def places(snap: AXSnapshot, programs: list[str]) -> list[tuple[str, str]]:
@@ -299,30 +275,27 @@ def read_step(answers: dict[str, Any], els: list[UIElement], where: list[tuple[s
     return None
 
 
-def read(answers: dict[str, Any], els: list[UIElement]) -> Answer:
-    yes = {k: float(answers[k]["noul"]) for k in _QUESTIONS}
-    if max(yes["writes"], yes["asks"]) >= _PLAINLY:
-        return Answer(plainly_not=True)
-    if yes["more"] >= _PLAINLY:
-        return Answer(several=True)
-    sure = max(answers["target"]["probabilities"].values())
-    if sure < _SURE or yes["fits"] < _FITS or max(yes["writes"], yes["asks"]) > _NOT or max(yes["more"], yes["ready"]) > _HALF:
-        return Answer()
-    el = els[int(answers["target"]["choice"][1:])]
-    return Answer(el.id, el.name, yes["twice"] >= _HALF)
-
-
 def _things(snap: AXSnapshot) -> frozenset[str]:
     return frozenset(e.id for e in choices(snap))
 
 
 def _still(answer: Answer, things: frozenset[str], snap: AXSnapshot) -> bool:
     """An answer about an earlier look at this window holds: what it chose is there, or nothing has come or gone."""
-    chosen = answer.step.element if answer.step is not None else answer.element
-    if chosen:
-        el = snap.elements.get(chosen)
-        return el is not None and el.enabled and el.name == (answer.step.name if answer.step is not None else answer.name)
+    step = answer.step
+    if step is not None and step.kind == "click":
+        el = snap.elements.get(step.element)
+        return el is not None and el.enabled and el.name == step.name
+    if step is not None and step.kind == "open":  # (a playing video changes its page all the time)
+        return not step.line.startswith("window front #") or step.line.rpartition("#")[2] in {w.id for w in snap.windows}
     return things == _things(snap)
+
+
+def read(answers: dict[str, Any], els: list[UIElement], where: list[tuple[str, str]], snap: AXSnapshot) -> Answer:
+    """The answer about the first step."""
+    yes = {k: float(answers[k]["noul"]) for k in _STEP_QUESTIONS}
+    step = read_step(answers, els, where, snap)
+    return Answer(step, step is not None and step.kind == "click" and yes["more"] <= _HALF,
+                  step is None and max(yes["writes"], yes["asks"]) >= _PLAINLY, step is None and yes["more"] >= _PLAINLY)
 
 
 class Quick:
@@ -335,13 +308,12 @@ class Quick:
         self._client, self._auth = client, {"Authorization": f"Bearer {key}"}
         self.on_usage: Callable[[str, dict[str, int]], object] | None = None
         self.programs: list[str] = []  # that are installed: it may open them
-        self._waited: tuple[str, str, str] | None = None  # the question whose answer did not come in time
-        self._asked = ("", "", "")  # the words and the window of the last question
-        self._answer: asyncio.Task[Answer | None] | None = None
+        self._asking: dict[_Asked, asyncio.Task[Answer | None]] = {}  # the questions under way
         self._next: tuple[str, AXSnapshot] | None = None  # words that came in meanwhile
+        self._waited: _Asked | None = None  # the question whose answer did not come in time
         self._last: tuple[str, Answer, float] | None = None
         # answers of this speech, by their question, with the screen they were about
-        self._known: dict[tuple[str, str, str], tuple[Answer, float, frozenset[str]]] = {}
+        self._known: dict[_Asked, tuple[Answer, float, frozenset[str]]] = {}
         self._off_until, self._failures = 0.0, 0
 
     @property
@@ -368,79 +340,73 @@ class Quick:
         self._failures = 0
         return made
 
-    async def _post(self, text: str, snap: AXSnapshot) -> Answer | None:
-        """Both are asked at once: for the one click that is all of it, and for the first step of several."""
-        els, where = choices(snap), places(snap, self.programs)
-        t0 = time.monotonic()
-        one, step = await asyncio.gather(
-            self._ask(request(text, snap, els), lambda a: read(a, els)) if els else asyncio.sleep(0),
-            self._ask(step_request(text, [], snap, els, where), lambda a: read_step(a, els, where, snap)))
-        if els and one is None:
+    async def _first(self, text: str, snap: AXSnapshot) -> Answer | None:
+        els, where, t0 = choices(snap), places(snap, self.programs), time.monotonic()
+        answer: Answer | None = await self._ask(step_request(text, [], snap, els, where), lambda a: read(a, els, where, snap))
+        if answer is None:
             return None
-        answer = one or Answer()
-        answer.step = step
-        if answer.element and not (step is not None and step.kind == "click" and step.element == answer.element):
-            # Both must name it. (37 single clicks: none lost by that; "открой ноушен" no longer clicks "Notifications".)
-            answer.element = answer.name = ""
-        # (the question about one click knows of the front window only: to it, "открой калькулятор" takes more)
-        answer.plainly_not = (answer.plainly_not or answer.several) and step is None
         log.info("quick look: %.0f ms, %d things, %s", (time.monotonic() - t0) * 1000, len(els),
-                 "a click" if answer.element else f"first {step.kind}" if step is not None else "not a click")
+                 f"first {answer.step.kind}" if answer.step is not None else "not sure")
         self._last = (_key(text), answer, time.monotonic())
         # (a step is done as soon as it has been said, while they go on speaking: its words were asked about earlier)
         self._known = {k: v for k, v in self._known.items() if time.monotonic() - v[1] < _SAME_SPEECH_S}
-        self._known[(_key(text), snap.app, snap.window)] = (answer, time.monotonic(), _things(snap))
+        self._known[_question(text, snap)] = (answer, time.monotonic(), _things(snap))
         return answer
 
-    def _begin(self, text: str, snap: AXSnapshot) -> None:
-        self._asked, self._next = (_key(text), snap.app, snap.window), None
-        self._answer = asyncio.create_task(self._post(text, snap))
-        self._answer.add_done_callback(self._go_on)
+    def _begin(self, text: str, snap: AXSnapshot) -> asyncio.Task[Answer | None]:
+        asked, self._next = _question(text, snap), None
+        task = self._asking[asked] = asyncio.create_task(self._first(text, snap))
 
-    def _go_on(self, done: asyncio.Task[Answer | None]) -> None:
-        if done is self._answer and self._next is not None:
-            self._begin(*self._next)
+        def over(_task: asyncio.Task[Answer | None]) -> None:
+            if self._asking.get(asked) is _task:
+                del self._asking[asked]
+            if not self._asking and self._next is not None:
+                self.hear(*self._next)
+        task.add_done_callback(over)
+        return task
+
+    def _answered(self, text: str, snap: AXSnapshot) -> Answer | None:
+        known = self._known.get(_question(text, snap))
+        return known[0] if known is not None and time.monotonic() - known[1] < _SAME_SPEECH_S \
+            and _still(known[0], known[2], snap) else None
 
     def hear(self, text: str, snap: AXSnapshot) -> None:
         """The words so far. One question at a time: of what comes in meanwhile only the newest is asked."""
-        if not self.on or self._asked == (_key(text), snap.app, snap.window):
-            return
-        if self._answer is not None and not self._answer.done():
+        if not self.on or _question(text, snap) in self._asking or self._answered(text, snap) is not None:
+            self._next = None
+        elif self._asking:
             self._next = (text, snap)
         else:
             self._begin(text, snap)
 
-    def plainly_not(self, text: str) -> bool:
-        """What was heard of these words before is enough to know that the planner is needed."""
+    def plainly_not(self, text: str, here: bool = False) -> bool:
+        """What was heard of these words before is enough to know that the planner is needed. `here`: on the
+        screen as it is; another one may show what to begin with."""
         if self._last is None:
             return False
         said, answer, at = self._last
-        return answer.plainly_not and time.monotonic() - at < _SAME_SPEECH_S and (
+        return (answer.plainly_not or here and answer.several) and time.monotonic() - at < _SAME_SPEECH_S and (
             _key(text) == said or len(said.split()) >= _ENOUGH and _key(text).startswith(said))
 
     async def look(self, text: str, snap: AXSnapshot) -> Answer | None:
-        """The answer for these words in this window; None when there is none in time."""
+        """The answer for these words in this window; None when there is none in time. It is asked at once,
+        whatever is still being asked about fewer words."""
         if self.plainly_not(text):
             return None
-        wanted = (_key(text), snap.app, snap.window)
-        if (known := self._known.get(wanted)) is not None and time.monotonic() - known[1] < _SAME_SPEECH_S:
-            if _still(known[0], known[2], snap):
-                return known[0]
-            if self._answer is None or self._answer.done():  # (the page was still loading then)
-                self._asked = ("", "", "")
-        self.hear(text, snap)
-        if self._waited == wanted and self._asked == wanted and self._answer is not None and not self._answer.done():
+        if (known := self._answered(text, snap)) is not None:
+            return known
+        if not self.on:
+            return None
+        wanted = _question(text, snap)
+        task = self._asking.get(wanted)
+        if task is not None and self._waited == wanted:
             return None  # (it was waited for once)
         try:
             async with asyncio.timeout(_WAIT_S):
-                while self._answer is not None and (self._asked == wanted or self._next is not None):
-                    asked, answer = self._asked, await asyncio.shield(self._answer)
-                    if asked == wanted:
-                        return answer
-                    await asyncio.sleep(0)  # (the next question begins)
+                return await asyncio.shield(task or self._begin(text, snap))
         except TimeoutError:
             self._waited = wanted
-        return None
+            return None
 
     async def step(self, task: str, done: list[str], snap: AXSnapshot) -> Step | None:
         """The next step of a request that takes only clicking and opening, after those in `done`. None: the
@@ -459,29 +425,31 @@ class Quick:
                  step.kind if step is not None else "not sure")
         return step
 
-    async def finished(self, task: str, done: list[str], snap: AXSnapshot) -> bool:
-        """It is sure that these steps were all of it and that the window shows it: the planner need not look."""
+    async def finished(self, task: str, done: list[str], snap: AXSnapshot) -> str:
+        """"yes": it is sure that these steps were all of it and that the window shows it, so the planner need not
+        look. "held up": the window wants something first. "" otherwise."""
         if not self.on or not done:
-            return False
-        t0, sure = time.monotonic(), None
+            return ""
+        t0, how = time.monotonic(), None
         with contextlib.suppress(TimeoutError):
             async with asyncio.timeout(_STEP_WAIT_S):
-                sure = await self._ask(check_request(task, done, snap), read_check)
-        log.info("quick look: %.0f ms, %s", (time.monotonic() - t0) * 1000, "all done" if sure else "not surely done")
-        return bool(sure)
+                how = await self._ask(check_request(task, done, snap), read_check)
+        log.info("quick look: %.0f ms, finished: %s", (time.monotonic() - t0) * 1000, how or "not sure")
+        return how or ""
 
     async def click(self, text: str, snap: AXSnapshot) -> Action | None:
+        """The one click that is all they ask for."""
         answer = await self.look(text, snap)
-        if answer is None or not answer.element:
+        if answer is None or answer.step is None or not answer.alone:
             return None
-        el = snap.elements.get(answer.element)
-        if el is None or el.name != answer.name or not el.enabled:
+        el = snap.elements.get(answer.step.element)
+        if el is None or el.name != answer.step.name or not el.enabled:
             return None  # the screen has changed since
-        return Action(ActionKind.DOUBLE_CLICK if answer.twice else ActionKind.CLICK, target=Target(element=el.id))
+        return Action(ActionKind.DOUBLE_CLICK if answer.step.twice else ActionKind.CLICK, target=Target(element=el.id))
 
     async def close(self) -> None:
-        if self._answer is not None:
-            self._answer.cancel()
+        for task in list(self._asking.values()):
+            task.cancel()
         await self._client.aclose()
 
 

@@ -679,15 +679,13 @@ class Chooser:
         if "shows" in questions:
             self.checked.append(json["state"]["already_done"])
             answers = {"left": {"noul": float(not self.sees)}, "waits": {"noul": 0.0}, "asks": {"noul": 0.0}, "shows": yes}
-        elif "next" not in questions:  # (the question about one click: it takes more than one)
-            answers = {"target": {"choice": "e0", "probabilities": {"e0": 1.0}}, **{k: {"noul": 0.0} for k in questions if k != "target"},
-                       "more": yes, "fits": yes}
         else:
             done = [d for d in json["state"]["already_done"] if d != "nothing yet"]
             kind, name = self.steps[len(done)] if self.about in json["state"]["task"].lower() else ("other", "")
             chosen = next((k for k, v in questions["target"]["criteria"].items() if f'"{name}"' in v), "e0")
             answers = {"next": {"choice": kind, "probabilities": {kind: 1.0}}, "target": {"choice": chosen, "probabilities": {chosen: 1.0}},
                        **{k: {"noul": 0.0} for k in ("writes", "asks", "twice")}, "right": yes, "there": yes, "goes": yes,
+                       "more": {"noul": float(len(self.steps) > 2)},
                        "left": {"noul": float(kind != "finished")}}
 
         class Reply:
@@ -772,6 +770,34 @@ async def test_what_is_said_while_the_planner_works_is_still_done_without_it(wai
         await first
         assert s.lines == ['type "привет" into #e2', "click #e3"]
         assert len(planner.seen) == 1
+
+
+async def test_a_new_request_does_not_wait_for_the_look_at_the_last_one():
+    """"Вернись в Атокс" was done 2 s late: the planner was looking whether its click had worked (26 Dec)."""
+    from tezdive.decide.quick import Quick
+
+    class Slow(Planner):
+        async def stream(self, messages, max_tokens=800):
+            async for line in super().stream(messages, max_tokens):
+                if LOOK in messages[-1].text:
+                    await asyncio.sleep(60)
+                yield line
+
+    async with Session(planner := Slow([(LOOK, False, "done"), ("", False, 'type "привет" into #e2\ndone')])) as s:
+        s.agent.quick = Quick("k", Chooser([("click", "Save"), ("finished", "")], "сохран"))
+        pressed = s.platform.perform
+
+        async def perform(action, snapshot=None):
+            if action.kind.value == "click":
+                s.platform.elements["n0"] = UIElement("n0", "text", "Saved", bounds=Rect(200, 20, 90, 20))
+            return await pressed(action, snapshot)
+        s.platform.perform = perform
+        first = asyncio.create_task(s.say("Напиши в заголовке привет"))
+        while len(planner.seen) < 2:
+            await asyncio.sleep(0.005)
+        await s.agent.add("Сохрани эту заметку")
+        await first
+        assert s.lines[-1] == "click #e3" and len(planner.seen) == 2
 
 
 async def test_what_deletes_waits_for_the_end_of_it():

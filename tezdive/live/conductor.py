@@ -580,7 +580,7 @@ class Conductor:
 
     def glance(self, text: str) -> None:
         """The words so far, for the quick look: only what is said to TezDive, and is not done by the rules."""
-        if text and getattr(self.agent, "quick", None) is not None and not (
+        if len(text.split()) > 1 and getattr(self.agent, "quick", None) is not None and not (
                 self.drafting or self._confirming or self._asked or self.queue
                 or talks_about_it(text) or self._needs_no_planner(text) or self._surely_routable(text)) and self._for_us(text):
             self.agent.glance(text)

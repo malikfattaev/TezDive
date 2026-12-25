@@ -587,6 +587,8 @@ class TaskRunner:
         if not self.running or not text.strip():
             return False
         self._later_notes.append(text.strip())
+        if self._checking and self._gone_on() and self.steps == self._checked_at:
+            self._cut_short = True  # the planner is only looking whether all is done
         self._new_words()
         return True
 
@@ -712,6 +714,9 @@ class TaskRunner:
         self._did: list[Action] = []  # what was done in it, with success
         self._did_told: list[str] = []  # the same, in words, for the quick look
         self._idle = False  # all that was asked is done: it only waits for what they are saying
+        self._checking = False  # what was done is being checked, by the quick look or by the planner
+        self._checked_at = 0  # steps done when the planner began to look
+        self._held_up = False  # and the window wants something before it is done
         self._said_in = ""  # the program in front when they last said something
         self._kept_here = False  # it was told once to write in the window they are looking at
         self._click_refused: set[str] = set()  # clicks it was told lead away from the field
@@ -836,7 +841,7 @@ class TaskRunner:
                             continue
                         return self._quiet_end()
                     if (ending is None or ending[0] == "done") and await self._look_first(ending):
-                        working = True
+                        working = self._want_frame or bool(self._later_notes or self._steer_notes)
                         continue
                     state, words = ending or ("done", "")
                     return self._finish(state, words or self._answer_kept)
@@ -941,7 +946,9 @@ class TaskRunner:
             self._push_user(ChatMessage("user", text, images))
 
             t_turn = now_ms()
+            checking, self._checked_at = self._checking, self.steps
             tr = await self._turn(gated)
+            self._checking = False
             # A canvas that failed stays whole for one answer, so that it can be fixed.
             full = any(f.startswith("CANVAS ERROR") for f in self._feedback)
             wrote = tr.transcript if full else [canvas_stub(line) for line in tr.transcript]
@@ -969,6 +976,9 @@ class TaskRunner:
                 again = again + 1 if tr.again and (self.steps > ran_before or self._want_frame) else 0
                 if self._planner_failures < _MAX_PLANNER_FAILURES:
                     continue
+            if checking and self._cut_short and tr.final is None and not tr.actions:
+                self._cut_short = False  # that look was given up for what they said meanwhile
+                continue
             self._ended = tr.final
             if tr.final is not None:
                 if self._later_notes or self._steer_notes:
@@ -982,6 +992,7 @@ class TaskRunner:
                     ending, working = tr.final, False  # (armed: it waits for the canvas or for words)
                     continue
                 if tr.final[0] == "done" and await self._look_first(tr.final):
+                    ending, working = tr.final, self._want_frame or bool(self._later_notes or self._steer_notes)
                     continue
                 return self._finish(tr.final[0], tr.final[1] or self._answer_kept)
             if self._planner_failures >= _MAX_PLANNER_FAILURES:
@@ -1012,21 +1023,28 @@ class TaskRunner:
         Trash" ended at the question whether to empty it (23 Dec)."""
         if not self._unchecked or self._looks >= _MOST_LOOKS or self._teaching or self._open_ended():
             return False
-        before = self._latest
+        before, self._checking = self._latest, True
         settled = asyncio.create_task(self._wait_for_change(_COMES_UP_MS))
         try:
-            if await self._seen_done():
-                return False
-            await settled
+            seen = await self._seen_done()
+            if not seen and not self._gone_on():
+                await settled
+                if before is not None and self._latest is not None and self._differs(before, self._latest):
+                    seen = await self._seen_done()
         finally:
             settled.cancel()
-        if before is not None and self._latest is not None and self._differs(before, self._latest) and await self._seen_done():
-            return False
+        if seen or self._gone_on():
+            self._checking = False
+            return bool(self._later_notes or self._steer_notes or self._draft)
         self._looks += 1
         self._answer_kept = ending[1] if ending is not None and ending[1] else self._answer_kept
         self._feedback.append(_LOOK.format(asked=" | ".join(f'"{s}"' for s in (self._asked or [self._task_text])[-_ASKED_LAST:])))
-        self._want_frame = True
+        self._want_frame = True  # (it is being checked until that answer is there)
         return True
+
+    def _gone_on(self) -> bool:
+        """They have asked for something else, and nothing on the screen holds up what they asked before."""
+        return bool(self._later_notes) and not self._held_up
 
     async def _seen_done(self) -> bool:
         """Nothing is left to look at: what was done was seen on a picture, or the quick look is sure of it."""
@@ -1037,15 +1055,17 @@ class TaskRunner:
         if self._latest is None:
             await self._read()
         assert self._latest is not None
-        if not await self.quick.finished(" ".join(self._asked) or self._task_text, self._did_told, self._latest):
+        how = await self.quick.finished(" ".join(self._asked) or self._task_text, self._did_told, self._latest)
+        self._held_up = how == "held up"
+        if how != "yes":
             return False
         self._unchecked, self._by_hand = False, []
         return True
 
     @property
     def idle(self) -> bool:
-        """All that was asked is done, and it only waits for what is being said."""
-        return self.running and self._idle
+        """All that was asked is done: it only waits for what is being said, or is looking at what came of it."""
+        return self.running and (self._idle or self._checking and not self._held_up)
 
     def _quick_note(self) -> str:
         """The one thing they have added when all before it was done: no planner is needed yet."""

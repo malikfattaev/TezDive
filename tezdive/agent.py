@@ -333,9 +333,9 @@ class Agent(AgentControl):
             if self.quick is None or not self.quick.on:
                 return False
             if not whole:
-                return not self.quick.plainly_not(text)
+                return not self.quick.plainly_not(text, here=True)
             answer = await self.quick.look(text, await self._screen_now())
-            return answer is not None and bool(answer.element or answer.step is not None and answer.step.kind != "finished")
+            return answer is not None and answer.step is not None and answer.step.kind != "finished"
         except Exception:  # noqa: BLE001 - then the planner is asked, as for anything else
             return False
 
@@ -349,9 +349,7 @@ class Agent(AgentControl):
             snap = await self._screen_now()
             answer = await self.quick.look(text, snap)
             step = answer.step if answer is not None else None
-            if answer is not None and answer.element:
-                action = Action(ActionKind.CLICK, target=Target(element=answer.element))
-            elif step is not None and step.kind == "click":
+            if step is not None and step.kind == "click":
                 action = Action(ActionKind.CLICK, target=Target(element=step.element))
             elif step is not None and step.kind == "open" and (opened := parse_line(step.line)) is not None:
                 action = opened

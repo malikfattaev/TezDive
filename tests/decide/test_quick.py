@@ -7,14 +7,12 @@ import pytest
 from tezdive.core.types import ActionKind, AXSnapshot, Rect, UIElement, WindowInfo
 from tezdive.decide.planners.fake import FakePlanner
 from tezdive.decide.quick import (
-    _QUESTIONS,
     _STEP_QUESTIONS,
     Quick,
     choices,
     places,
     read,
     read_step,
-    request,
     step_request,
 )
 from tezdive.decide.router import RuleRouter
@@ -22,8 +20,7 @@ from tezdive.decide.runner import TaskRunner
 from tezdive.decide.settle import NoSettler
 from tezdive.platforms.fake import FakePlatform
 
-SURE = {"writes": 0.0, "asks": 0.0, "fits": 1.0, "more": 0.0, "ready": 0.0, "twice": 0.0}
-STEP_SURE = {"right": 1.0, "there": 1.0, "writes": 0.0, "asks": 0.0, "left": 1.0, "goes": 1.0, "twice": 0.0}
+STEP_SURE = {"more": 0.0, "right": 1.0, "there": 1.0, "writes": 0.0, "asks": 0.0, "left": 1.0, "goes": 1.0, "twice": 0.0}
 
 
 def step_answers(kind, name="", yes=None, p=1.0, questions=None):
@@ -39,8 +36,8 @@ def step_answers(kind, name="", yes=None, p=1.0, questions=None):
 
 
 class Jev:
-    """In place of the service: `says(text)` gives (the name to click, sureness, the yes-and-noes) for the one
-    click; `steps(task, done)` gives (the kind of the next step, a name, the yes-and-noes), or nothing sure."""
+    """In place of the service. `says(text)` gives one click: (its name, sureness, the yes-and-noes);
+    `steps(task, done)` gives (the kind of the next step, a name, the yes-and-noes), or nothing sure."""
 
     def __init__(self, says, delay=0.0, fails=False, steps=None):
         self.says, self.delay, self.fails, self.asked, self.sent = says, delay, fails, [], []
@@ -48,27 +45,23 @@ class Jev:
 
     def _the_same(self, task, _done):
         name, p, yes = self.says(task)
-        return "click", name, {k: v for k, v in yes.items() if k in STEP_SURE}, p
+        return "click", name, yes, p
 
     async def post(self, _url, json, headers):
-        step = "next" in json["questions"]
-        if step:
-            done = [d for d in json["state"]["already_done"] if d != "nothing yet"]
-            self.stepped.append((json["state"]["task"], done))
-        else:
-            self.asked.append(json["state"]["user_said"])
+        if "shows" in json["questions"]:  # (it is not sure that the planner's work is finished)
+            answers = {k: {"noul": 0.0} for k in json["questions"]}
+            return type("Reply", (), {"raise_for_status": staticmethod(lambda: None), "json": staticmethod(lambda: {"answers": answers})})
+        task, done = json["state"]["task"], [d for d in json["state"]["already_done"] if d != "nothing yet"]
+        self.stepped.append((task, done))
+        if not done:
+            self.asked.append(task)
         self.sent.append(json)
         await asyncio.sleep(self.delay)
         if self.fails:
             raise ConnectionError
-        if step:
-            answers = step_answers(*(self.steps(json["state"]["task"], done) or ("other",)), questions=json["questions"])
-        else:
-            name, p, yes = self.says(json["state"]["user_said"])
-            options = json["questions"]["target"]["criteria"]
-            chosen = next((k for k, v in options.items() if f'"{name}"' in v), "e0")
-            answers = {"target": {"choice": chosen, "probabilities": {chosen: p}},
-                       **{k: {"noul": v} for k, v in {**SURE, **yes}.items()}}
+        answers = step_answers(*(self.steps(task, done) or ("other",)), questions=json["questions"])
+        if self.steps != self._the_same:
+            answers["more"] = {"noul": 1.0}
 
         class Reply:
             raise_for_status = staticmethod(lambda: None)
@@ -87,8 +80,8 @@ def screen(*els, window="Notes"):
 
 
 @pytest.mark.parametrize("p, yes, clicks", [
-    (1.0, {}, True), (0.7, {}, False), (1.0, {"fits": 0.4}, False), (1.0, {"writes": 0.6}, False), (1.0, {"asks": 0.6}, False),
-    (1.0, {"more": 0.7}, False), (1.0, {"ready": 0.9}, False)])
+    (1.0, {}, True), (0.7, {}, False), (1.0, {"right": 0.4}, False), (1.0, {"writes": 0.6}, False), (1.0, {"asks": 0.6}, False),
+    (1.0, {"more": 0.7}, False), (1.0, {"left": 0.3}, False)])
 async def test_it_clicks_only_when_it_is_sure_of_all_of_it(p, yes, clicks):
     q = Quick("k", Jev(lambda _t: ("Save", p, yes)))
     action = await q.click("сохрани", screen(("button", "Open"), ("button", "Save")))
@@ -97,19 +90,11 @@ async def test_it_clicks_only_when_it_is_sure_of_all_of_it(p, yes, clicks):
         assert action.kind == ActionKind.CLICK and action.target.element == "x1"
 
 
-async def test_one_click_takes_both_answers():
-    snap = screen(("button", "Open"), ("button", "Save"))
-    for steps in (lambda _t, _d: ("click", "Open"), lambda _t, _d: ("open", "Mail"), lambda _t, _d: None):
-        q = Quick("k", Jev(lambda _t: ("Save", 1.0, {}), steps=steps))
-        q.programs = ["Mail"]
-        assert await q.click("сохрани", snap) is None
-
-
 async def test_what_it_costs_is_counted():
     q, told = Quick("k", Jev(lambda _t: ("Save", 1.0, {}))), []
     q.on_usage = lambda model, usage: told.append((model, usage))
     await q.click("сохрани", screen(("button", "Save")))
-    assert told == [("jev-1.16.0", {"input": 1700})] * 2  # the one click, and the first of several steps
+    assert told == [("jev-1.16.0", {"input": 1700})]
 
 
 async def test_a_file_is_opened_with_two_clicks():
@@ -124,7 +109,7 @@ def test_what_can_be_clicked():
     snap.elements["two"] = UIElement("two", "button", "Save", bounds=Rect(500, 300, 30, 10), parent="w")  # another one
     els = choices(snap)
     assert [e.id for e in els] == ["x0", "x3", "two"]
-    assert "hunter2" not in str(request("x", snap, els))
+    assert "hunter2" not in str(step_request("x", [], snap, els, []))
     assert len(choices(screen(*[("button", f"b{i}") for i in range(19)]))) == 19
 
 
@@ -184,8 +169,32 @@ async def test_when_it_fails_or_is_slow_the_planner_is_asked_and_it_rests(monkey
 
 
 def test_every_question_is_read():
-    answers = {"target": {"choice": "e0", "probabilities": {"e0": 1.0}}, **{k: {"noul": SURE[k]} for k in _QUESTIONS}}
-    assert read(answers, choices(screen(("button", "Save")))).element == "x0"
+    snap = screen(("button", "Save"))
+    body = step_request("сохрани", [], snap, choices(snap), [])
+    for more, alone in ((0.0, True), (0.9, False)):
+        answer = read(step_answers("click", "Save", {"more": more}, questions=body["questions"]), choices(snap), [], snap)
+        assert answer.step.element == "x0" and answer.alone == alone
+
+
+async def test_the_finished_words_do_not_wait_for_the_answer_about_fewer():
+    """They stood in line behind it, and that took longer than the answer itself (26 Dec)."""
+    jev = Jev(lambda _t: ("Save", 1.0, {}), delay=0.1)
+    q, snap = Quick("k", jev), screen(("button", "Save"))
+    q.hear("сохрани", snap)
+    await asyncio.sleep(0.02)
+    q.hear("сохрани эту", snap)
+    t0 = asyncio.get_running_loop().time()
+    assert await q.click("сохрани эту заметку", snap) is not None
+    assert asyncio.get_running_loop().time() - t0 < 0.18 and jev.asked == ["сохрани", "сохрани эту заметку"]
+
+
+async def test_what_to_open_is_not_asked_again_because_the_page_moves():
+    jev = Jev(None, steps=lambda _t, _d: ("open", "Mail"))
+    q = Quick("k", jev)
+    q.programs = ["Mail"]
+    assert (await q.look("открой почту", screen(("text", "0:01")))).step.line == 'open "Mail"'
+    assert (await q.look("открой почту", screen(("text", "0:01"), ("text", "0:02")))).step.line == 'open "Mail"'
+    assert len(jev.asked) == 1
 
 
 @pytest.mark.parametrize("kind, yes, p, sure", [
@@ -207,7 +216,7 @@ def test_a_step_counts_only_when_it_is_sure_of_all_of_it(kind, yes, p, sure):
 def test_what_reads_the_same_is_told_apart_by_what_it_is_in():
     snap = screen(("group", "Garden"), ("group", "Kitchen"), ("button", "Plans"), ("button", "Plans"), ("button", "Save"))
     snap.elements["x2"].parent, snap.elements["x3"].parent = "x0", "x1"
-    body = request("открой планы на кухне", snap, choices(snap))
+    body = step_request("открой планы на кухне", [], snap, choices(snap), [])
     assert body["state"]["elements"] == ['button "Plans" in "Garden"', 'button "Plans" in "Kitchen"', 'button "Save"']
 
 
@@ -237,7 +246,8 @@ def test_what_is_in_front_is_not_opened_again():
 async def test_several_steps_put_off_the_planner_only_when_it_is_sure_of_the_first():
     snap = screen(("button", "Open"), ("button", "Save"))
     unsure = Quick("k", Jev(lambda _t: ("Save", 1.0, {"more": 0.99}), steps=lambda _t, _d: None))
-    assert await unsure.look("сохрани и закрой окно", snap) is None or unsure.plainly_not("сохрани и закрой окно")
+    assert (await unsure.look("сохрани и закрой окно", snap)).step is None
+    assert unsure.plainly_not("сохрани и закрой окно", here=True) and not unsure.plainly_not("сохрани и закрой окно")
     jev = Jev(lambda _t: ("Save", 1.0, {"more": 0.99}), steps=lambda _t, _d: ("click", "Save"))
     sure = Quick("k", jev)
     assert (await sure.look("сохрани и открой", snap)).step.element == "x1" and not sure.plainly_not("сохрани и открой")
