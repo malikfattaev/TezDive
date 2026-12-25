@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -106,6 +106,7 @@ class LiveRuntime:
     conductor: Any
     mic: Any = None  # the microphone helper in use
     on_usage: Callable[[str, dict[str, int]], object] | None = None  # counts what an answer has cost
+    programs: list[str] = field(default_factory=list)  # that are installed
 
     def expect_sound(self) -> None:
         if self.mic is not None:
@@ -172,7 +173,7 @@ async def build_live(
         await talk.warm()
     conductor = Conductor(agent, agent.bus, talker=talk, safety=agent.safety, apps=installed,
                           own_words=Rules(RULES_PATH if remember else None))
-    rt = LiveRuntime(agent, None, conductor, on_usage=on_usage)
+    rt = LiveRuntime(agent, None, conductor, on_usage=on_usage, programs=installed)
 
     def default_mic() -> Any:
         helper = os.environ.get("TEZDIVE_MIC_HELPER", "")
@@ -346,7 +347,7 @@ async def run_live(*, start_on: bool = True, control: bool = False, **kwargs: An
     rt = await build_live(on_line=line, **kwargs)
     if key := await asyncio.to_thread(saved_key):
         rt.agent.quick = Quick(key)
-        rt.agent.quick.on_usage = rt.on_usage
+        rt.agent.quick.on_usage, rt.agent.quick.programs = rt.on_usage, rt.programs
         line("quick clicks: on")
     line("double-tap Right Option to turn listening on or off; Ctrl-C to quit")
     stop = asyncio.Event()

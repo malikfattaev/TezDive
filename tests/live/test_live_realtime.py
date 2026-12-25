@@ -666,6 +666,51 @@ async def test_one_click_on_a_name_costs_no_call():
         assert s.planner.seen
 
 
+class Chooser:
+    """In place of the service that chooses: it says `steps[n]` after n of them are done."""
+
+    def __init__(self, steps):
+        self.steps, self.asked = steps, 0
+
+    async def post(self, _url, json, headers):
+        self.asked += 1
+        questions, yes = json["questions"], {"noul": 1.0}
+        if "next" not in questions:  # (the question about one click: it takes more than one)
+            answers = {"target": {"choice": "e0", "probabilities": {"e0": 1.0}}, **{k: {"noul": 0.0} for k in questions if k != "target"},
+                       "more": yes, "fits": yes}
+        else:
+            done = [d for d in json["state"]["already_done"] if d != "nothing yet"]
+            kind, name = self.steps[len(done)]
+            chosen = next((k for k, v in questions["target"]["criteria"].items() if f'"{name}"' in v), "e0")
+            answers = {"next": {"choice": kind, "probabilities": {kind: 1.0}}, "target": {"choice": chosen, "probabilities": {chosen: 1.0}},
+                       **{k: {"noul": 0.0} for k in ("writes", "asks", "twice")}, "right": yes, "there": yes, "goes": yes,
+                       "left": {"noul": float(kind != "finished")}}
+
+        class Reply:
+            raise_for_status = staticmethod(lambda: None)
+            json = staticmethod(lambda: {"answers": answers})
+        return Reply
+
+    async def aclose(self):
+        pass
+
+
+async def test_steps_of_clicking_cost_no_call():
+    from tezdive.decide.quick import Quick
+
+    async with Session(Planner()) as s:
+        s.agent.quick = Quick("k", Chooser([("click", "Save"), ("click", "Saved"), ("finished", "")]))
+        pressed = s.platform.perform
+
+        async def perform(action, snapshot=None):
+            n = len(s.platform.performed)
+            s.platform.elements[f"n{n}"] = UIElement(f"n{n}", "button", "Saved" if n == 0 else "Closed", bounds=Rect(200, 20 + 30 * n, 90, 20))
+            return await pressed(action, snapshot)
+        s.platform.perform = perform
+        await s.say("Сохрани эту заметку в ту папку что появится")
+        assert s.lines == ["click #e3", "click #n0"] and not s.planner.seen
+
+
 # ---------------------------------------------------------------- a pause may be the end
 
 

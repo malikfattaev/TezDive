@@ -4,34 +4,71 @@ import asyncio
 
 import pytest
 
-from tezdive.core.types import ActionKind, AXSnapshot, Rect, UIElement
+from tezdive.core.types import ActionKind, AXSnapshot, Rect, UIElement, WindowInfo
 from tezdive.decide.planners.fake import FakePlanner
-from tezdive.decide.quick import _QUESTIONS, Quick, choices, read, request
+from tezdive.decide.quick import (
+    _QUESTIONS,
+    _STEP_QUESTIONS,
+    Quick,
+    choices,
+    places,
+    read,
+    read_step,
+    request,
+    step_request,
+)
 from tezdive.decide.router import RuleRouter
 from tezdive.decide.runner import TaskRunner
 from tezdive.decide.settle import NoSettler
 from tezdive.platforms.fake import FakePlatform
 
 SURE = {"writes": 0.0, "asks": 0.0, "fits": 1.0, "more": 0.0, "ready": 0.0, "twice": 0.0}
+STEP_SURE = {"right": 1.0, "there": 1.0, "writes": 0.0, "asks": 0.0, "left": 1.0, "goes": 1.0, "twice": 0.0}
+
+
+def step_answers(kind, name="", yes=None, p=1.0, questions=None):
+    """What the service says of the next step: `kind` with the element or the place called `name`."""
+    answers = {"next": {"choice": kind, "probabilities": {kind: p}},
+               **{k: {"noul": v} for k, v in {**STEP_SURE, "left": float(kind != "finished"), **(yes or {})}.items()}}
+    for q in ("target", "place"):
+        if q in (questions or {}):
+            options = questions[q]["criteria"]
+            chosen = next((k for k, v in options.items() if f'"{name}' in v), next(iter(options)))
+            answers[q] = {"choice": chosen, "probabilities": {chosen: 1.0}}
+    return answers
 
 
 class Jev:
-    """In place of the service: `says(text)` gives (the name to click, sureness, the yes-and-noes)."""
+    """In place of the service: `says(text)` gives (the name to click, sureness, the yes-and-noes) for the one
+    click; `steps(task, done)` gives (the kind of the next step, a name, the yes-and-noes), or nothing sure."""
 
-    def __init__(self, says, delay=0.0, fails=False):
+    def __init__(self, says, delay=0.0, fails=False, steps=None):
         self.says, self.delay, self.fails, self.asked, self.sent = says, delay, fails, [], []
+        self.steps, self.stepped = steps or self._the_same, []
+
+    def _the_same(self, task, _done):
+        name, p, yes = self.says(task)
+        return "click", name, {k: v for k, v in yes.items() if k in STEP_SURE}, p
 
     async def post(self, _url, json, headers):
-        self.asked.append(json["state"]["user_said"])
+        step = "next" in json["questions"]
+        if step:
+            done = [d for d in json["state"]["already_done"] if d != "nothing yet"]
+            self.stepped.append((json["state"]["task"], done))
+        else:
+            self.asked.append(json["state"]["user_said"])
         self.sent.append(json)
         await asyncio.sleep(self.delay)
         if self.fails:
             raise ConnectionError
-        name, p, yes = self.says(json["state"]["user_said"])
-        options = json["questions"]["target"]["criteria"]
-        chosen = next((k for k, v in options.items() if f'"{name}"' in v), "e0")
-        answers = {"target": {"choice": chosen, "probabilities": {chosen: p}},
-                   **{k: {"noul": v} for k, v in {**SURE, **yes}.items()}}
+        if step:
+            answers = step_answers(*(self.steps(json["state"]["task"], done) or ("other",)), questions=json["questions"])
+        else:
+            name, p, yes = self.says(json["state"]["user_said"])
+            options = json["questions"]["target"]["criteria"]
+            chosen = next((k for k, v in options.items() if f'"{name}"' in v), "e0")
+            answers = {"target": {"choice": chosen, "probabilities": {chosen: p}},
+                       **{k: {"noul": v} for k, v in {**SURE, **yes}.items()}}
 
         class Reply:
             raise_for_status = staticmethod(lambda: None)
@@ -60,11 +97,19 @@ async def test_it_clicks_only_when_it_is_sure_of_all_of_it(p, yes, clicks):
         assert action.kind == ActionKind.CLICK and action.target.element == "x1"
 
 
+async def test_one_click_takes_both_answers():
+    snap = screen(("button", "Open"), ("button", "Save"))
+    for steps in (lambda _t, _d: ("click", "Open"), lambda _t, _d: ("open", "Mail"), lambda _t, _d: None):
+        q = Quick("k", Jev(lambda _t: ("Save", 1.0, {}), steps=steps))
+        q.programs = ["Mail"]
+        assert await q.click("сохрани", snap) is None
+
+
 async def test_what_it_costs_is_counted():
     q, told = Quick("k", Jev(lambda _t: ("Save", 1.0, {}))), []
     q.on_usage = lambda model, usage: told.append((model, usage))
     await q.click("сохрани", screen(("button", "Save")))
-    assert told == [("jev-1.16.0", {"input": 1700})]
+    assert told == [("jev-1.16.0", {"input": 1700})] * 2  # the one click, and the first of several steps
 
 
 async def test_a_file_is_opened_with_two_clicks():
@@ -98,6 +143,7 @@ async def test_the_words_are_asked_while_they_are_said_and_the_answer_is_there_a
     assert jev.asked == ["нажми", "нажми сохранить"]  # one at a time, and then the newest
     jev.delay = 10
     assert await asyncio.wait_for(q.click("Нажми сохранить.", snap), 2) is not None and len(jev.asked) == 2
+    assert await asyncio.wait_for(q.click("нажми", snap), 2) is not None and len(jev.asked) == 2  # a step they have gone on from
 
 
 async def test_another_window_is_another_question():
@@ -128,8 +174,13 @@ async def test_when_it_fails_or_is_slow_the_planner_is_asked_and_it_rests(monkey
     q._off_until, jev.fails = 0.0, False
     assert await q.click("сохрани это", snap) is not None and q._failures == 0  # and it is back
     monkeypatch.setattr("tezdive.decide.quick._WAIT_S", 0.02)
-    slow = Quick("k", Jev(lambda _t: ("Save", 1.0, {}), delay=5))
+    jev = Jev(lambda _t: ("Save", 1.0, {}), delay=5)
+    slow = Quick("k", jev)
     assert await asyncio.wait_for(slow.click("сохрани", snap), 0.5) is None
+    monkeypatch.setattr("tezdive.decide.quick._WAIT_S", 5)
+    assert await asyncio.wait_for(slow.step("сохрани", [], snap), 0.5) is None  # (not waited for a second time)
+    monkeypatch.setattr("tezdive.decide.quick._STEP_WAIT_S", 0.02)
+    assert await asyncio.wait_for(slow.step("сохрани", ['click "Save"'], snap), 0.5) is None
 
 
 def test_every_question_is_read():
@@ -137,11 +188,128 @@ def test_every_question_is_read():
     assert read(answers, choices(screen(("button", "Save")))).element == "x0"
 
 
-async def run(says, said, planner, platform=None):
+@pytest.mark.parametrize("kind, yes, p, sure", [
+    ("click", {}, 1.0, True), ("click", {}, 0.85, False), ("click", {"right": 0.4}, 1.0, False), ("click", {"left": 0.4}, 1.0, False),
+    ("click", {"writes": 0.5}, 1.0, False), ("click", {"asks": 0.5}, 1.0, False), ("open", {}, 1.0, True),
+    ("open", {"there": 0.4}, 1.0, False), ("open", {"goes": 0.4}, 1.0, False), ("finished", {}, 1.0, True),
+    ("finished", {"left": 0.5}, 1.0, False), ("write", {}, 1.0, False), ("other", {}, 1.0, False)])
+def test_a_step_counts_only_when_it_is_sure_of_all_of_it(kind, yes, p, sure):
+    snap = screen(("button", "Open"), ("button", "Save"))
+    els, where = choices(snap), places(snap, ["Mail", "Notes"])
+    body = step_request("сохрани и открой почту", [], snap, els, where)
+    assert set(body["questions"]) == {"next", "target", "place", *_STEP_QUESTIONS}
+    step = read_step(step_answers(kind, "Mail" if kind == "open" else "Save", yes, p, body["questions"]), els, where, snap)
+    assert (step is not None) == sure
+    if sure:
+        assert (step.kind, step.element, step.line) == (kind, "x1" if kind == "click" else "", 'open "Mail"' if kind == "open" else "")
+
+
+def test_what_is_in_front_is_not_opened_again():
+    snap = screen(("button", "Save"))
+    snap.windows = [WindowInfo("w1", "Notes", "Notes"), WindowInfo("w2", "Mail", "Inbox 3")]
+    snap.running = ["Notes", "Mail"]
+    where = places(snap, ["Mail", "Maps"])
+    assert where == [('window "Notes: Notes"', "window front #w1"), ('window "Mail: Inbox 3"', "window front #w2"),
+                     ('program "Notes"', 'open "Notes"'), ('program "Mail"', 'open "Mail"'), ('program "Maps"', 'open "Maps"')]
+    body = step_request("открой почту", [], snap, choices(snap), where)
+    read_it = lambda name: read_step(step_answers("open", name, questions=body["questions"]), choices(snap), where, snap)
+    assert read_it("Mail: Inbox").line == "window front #w2" and read_it("Maps").line == 'open "Maps"'
+    assert read_it("Notes: Notes") is None and read_it('Notes"') is None
+    assert "target" not in step_request("открой почту", [], AXSnapshot("Notes", "Notes", {}), [], where)["questions"]
+
+
+async def test_several_steps_put_off_the_planner_only_when_it_is_sure_of_the_first():
+    snap = screen(("button", "Open"), ("button", "Save"))
+    unsure = Quick("k", Jev(lambda _t: ("Save", 1.0, {"more": 0.99}), steps=lambda _t, _d: None))
+    assert await unsure.look("сохрани и закрой окно", snap) is None or unsure.plainly_not("сохрани и закрой окно")
+    jev = Jev(lambda _t: ("Save", 1.0, {"more": 0.99}), steps=lambda _t, _d: ("click", "Save"))
+    sure = Quick("k", jev)
+    assert (await sure.look("сохрани и открой", snap)).step.element == "x1" and not sure.plainly_not("сохрани и открой")
+    assert (await sure.step("сохрани и открой", [], snap)).element == "x1" and len(jev.stepped) == 1  # (it was asked already)
+    other = Quick("k", Jev(lambda _t: ("Save", 1.0, {"writes": 0.99}), steps=lambda _t, _d: ("open", "Mail")))
+    other.programs = ["Mail"]
+    assert (await other.look("открой почту", snap)).step.line == 'open "Mail"'  # what is not in the window is not for one click
+    assert (await sure.step("сохрани и открой", ['click "Save"'], snap)).kind == "click"
+    assert jev.stepped[-1] == ("сохрани и открой", ['click "Save"'])
+
+
+async def run(says, said, planner, platform=None, steps=None):
     platform = platform or FakePlatform()
-    runner = TaskRunner(platform, planner, settler=NoSettler(), router=RuleRouter("macos"), quick=Quick("k", Jev(says)))
+    jev = Jev(says, steps=steps)
+    runner = TaskRunner(platform, planner, settler=NoSettler(), router=RuleRouter("macos"), quick=Quick("k", jev))
     runner.conversation = True
-    return platform, await asyncio.wait_for(runner.run(said, "t"), 5)
+    out = await asyncio.wait_for(runner.run(said, "t"), 5)
+    platform.jev, platform.runner = jev, runner
+    return platform, out
+
+
+def changing():
+    """A platform where each step shows something new."""
+    platform = FakePlatform()
+    perform = platform.perform
+
+    async def press(action, snapshot=None):
+        n = len(platform.performed)
+        platform.elements[f"n{n}"] = UIElement(f"n{n}", "button", f"Step {n}", bounds=Rect(20, 500 + 20 * n, 50, 10), parent="e1")
+        return await perform(action, snapshot)
+    platform.perform = press
+    return platform
+
+
+NOT_ONE = lambda _t: ("Save", 1.0, {"more": 0.99})
+
+
+async def test_steps_of_clicking_and_opening_never_reach_the_planner():
+    planner = FakePlanner([])
+    steps = lambda _t, done: [("click", "Save"), ("open", "Mail"), ("click", "Step 0"), ("finished",)][len(done)]
+    platform = changing()
+    platform.jev_programs = ["Mail"]
+    quick = Quick("k", Jev(NOT_ONE, steps=steps))
+    quick.programs = ["Mail"]
+    runner = TaskRunner(platform, planner, settler=NoSettler(), router=RuleRouter("macos"), quick=quick)
+    out = await asyncio.wait_for(runner.run("сохрани, открой почту и нажми там первое", "t"), 5)
+    assert out.state == "done" and not planner.calls
+    assert [(a.kind, a.text or a.target.element) for a in platform.performed] == [
+        (ActionKind.CLICK, "e3"), (ActionKind.OPEN, "Mail"), (ActionKind.CLICK, "n0")]
+    assert runner.messages[-1].text == 'click #e3\nopen "Mail"\nclick #n0'  # the planner knows of it later
+    assert quick._client.stepped[-1][1] == ['click "Save" (the 1st button of 2)', 'open program "Mail"', 'click "Step 0" (the 3rd button of 4)']
+
+
+async def test_where_it_is_not_sure_the_planner_goes_on_and_knows_what_was_done():
+    planner = FakePlanner(["click #e4\ndone", "done"])
+    steps = lambda _t, done: [("click", "Save"), None][len(done)]
+    platform, out = await run(NOT_ONE, "сохрани и удали заметку", planner, changing(), steps)
+    assert out.state == "done" and [a.target.element for a in platform.performed] == ["e3", "e4"]
+    assert 'click "Save" (the 1st button of 2): done directly' in planner.calls[0].messages[-1].text
+    assert len(platform.jev.stepped) == 2  # and it is not asked again in this task
+
+
+async def test_a_step_that_changed_nothing_goes_to_the_planner():
+    planner = FakePlanner(["done"])
+    platform, out = await run(NOT_ONE, "сохрани и удали заметку", planner, steps=lambda _t, _d: ("click", "Save"))
+    assert out.state == "done" and len(platform.performed) == 1 and len(planner.calls) == 1
+    assert "nothing changed" in planner.calls[0].messages[-1].text
+
+
+async def test_that_nothing_is_to_be_done_is_for_the_planner_to_see():
+    planner = FakePlanner(["done"])
+    platform, out = await run(NOT_ONE, "включи тёмную тему и закрой", planner, steps=lambda _t, _d: ("finished",))
+    assert out.state == "done" and not platform.performed and len(planner.calls) == 1
+
+
+async def test_what_they_add_meanwhile_is_the_planners():
+    planner = FakePlanner(["done"])
+    platform = changing()
+    quick = Quick("k", Jev(NOT_ONE, steps=lambda _t, _d: ("click", "Save")))
+    runner = TaskRunner(platform, planner, settler=NoSettler(), router=RuleRouter("macos"), quick=quick)
+    perform = platform.perform
+
+    async def press(action, snapshot=None):
+        await runner.steer("и ещё удали её")
+        return await perform(action, snapshot)
+    platform.perform = press
+    out = await asyncio.wait_for(runner.run("сохрани и открой", "t"), 5)
+    assert out.state == "done" and len(platform.performed) == 1 and len(planner.calls) == 1
 
 
 async def test_a_task_of_one_click_never_reaches_the_planner():

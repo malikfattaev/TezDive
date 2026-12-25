@@ -112,7 +112,7 @@ from .prompt import (
     render_snapshot,
     worth_listing,
 )
-from .quick import Quick
+from .quick import Quick, told
 from .settle import Settler, same_tree
 
 log = logging.getLogger(__name__)
@@ -760,12 +760,16 @@ class TaskRunner:
         self._report_window = (0.0, -1.0)  # when _canvas was waiting for the overlay's report itself
         self._last_error = ("", 0.0)
         self._woke_ms = now_ms()  # when the user or a canvas last gave it something
+        self._quick_goes = False  # the quick look chooses the steps, for as long as it is sure of each
+        self._quick_did: list[str] = []  # those it has done
 
     async def _run(self, instruction: str, resume: bool, previous: TaskOutcome | None = None,
                    draft: bool = False, whole: bool = False) -> TaskOutcome:
         self._publish(TaskStatus(self.task_id, "running", instruction))
         notes: list[str] = []
         self._asked = [instruction]
+        # (not what the planner has begun, and no answer to its question)
+        self._quick_goes = self.quick is not None and not draft and not (previous is not None and previous.state == "needs_input")
         task_line: str | None = instruction
         if draft:
             self._asked, self._draft, self._task_text = [], instruction, instruction
@@ -804,6 +808,7 @@ class TaskRunner:
         broken_off = False  # work was interrupted by a correction that is still being spoken
         again = 0  # answers in a row to the same unfinished words
         ending: tuple[str, str] | None = None  # how the last answer would have ended the task
+        first = list(notes)
         for _turn in itertools.count():
             if _turn >= self.max_turns and not self._open_ended():
                 break
@@ -858,6 +863,14 @@ class TaskRunner:
                 await self._words.wait()
             gated = bool(self._draft) and (self._cut_short or not (
                 working or notes or self._later_notes or self._steer_notes))
+            if self._quick_goes:
+                how = await self._quick_step() if not gated and notes == first and self._quick_may() else ""
+                if how == "did":
+                    working = True
+                    continue
+                if how == "finished":
+                    return self._finish("done", f"done ({_QUICK})")
+                self._quick_goes = False  # from here on it is the planner's
             ending, self._unsaid, self._cut_short = None, "", False
             ran_before = self.steps
             if self._held:
@@ -1107,6 +1120,56 @@ class TaskRunner:
             self.messages.append(ChatMessage("assistant", done))
             self._feedback = []
         return self._finish("done", f"done ({rr.rule})")
+
+    def _quick_may(self) -> bool:
+        """Nothing has come in or gone wrong that only the planner can deal with."""
+        assert self.quick is not None
+        return self.quick.on and self.steps < self.max_steps and not (
+            self._steer_notes or self._later_notes or self._signals or self._teaching or self.armed or self._open_ended()
+            or self._held or not self._quick_did and (self._feedback or self.steps))
+
+    async def _quick_step(self) -> str:
+        """The next step of a request that takes only clicking and opening, chosen by the quick look and checked
+        on the screen. "did": there may be more; "finished": that was all of it; "": the planner goes on."""
+        assert self.quick is not None
+        aid = self._pending_id()
+        with self._spans.span(aid, "observation"):
+            snap = await self._read()
+        t0 = now_ms()
+        said = " ".join(self._asked) or self._task_text
+        step = await self.quick.step(said, self._quick_did, snap)
+        self._mark("router", now_ms() - t0, rule=_QUICK, handled=step is not None, step=step.kind if step is not None else "")
+        if step is None or self._later_notes or self._steer_notes:
+            return ""  # (what they have said meanwhile is for the planner, which is told what was done)
+        if step.kind == "finished":
+            if not self._quick_did:
+                return ""  # nothing was done for it: whether it is as they want is for the planner to see
+            self.messages.append(ChatMessage("user", f"User: {said}\n(done directly, without asking you)"))
+            self.messages.append(ChatMessage("assistant", "\n".join(a.raw for a in self._did)))
+            self._feedback = []
+            return "finished"
+        if step.kind == "click":
+            el = snap.elements.get(step.element)
+            if el is None or el.name != step.name or not el.enabled:
+                return ""  # the screen has changed since
+            action: Action | None = Action(ActionKind.DOUBLE_CLICK if step.twice else ActionKind.CLICK, target=Target(element=el.id))
+            did = told(el, snap, step.twice)
+        else:
+            action, did = parse_line(step.line), f"open {step.name}"
+        if action is None:
+            return ""
+        action.id = self._take_id()
+        action.raw = action.raw or format_action(action)
+        ex = await self._execute(action)
+        if ex.note:
+            self._feedback.append(f"{ex.note} ({did}: done directly, without asking you)")
+        if not ex.ok:
+            return ""
+        if self._latest is None or not self._differs(snap, self._latest):
+            self._feedback.append(f"{action.raw}: done, but nothing changed on the screen")
+            return ""
+        self._quick_did.append(did)
+        return "did"
 
     # ------------------------------------------------------------ one planner turn
 

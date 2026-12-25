@@ -321,9 +321,9 @@ class Agent(AgentControl):
         return self._glanced[1]
 
     async def one_click(self, text: str, whole: bool = True) -> bool:
-        """These words ask for one click on something that is on the screen now: that is done without
-        the planner, so it need not be asked. `whole`: they may be all of it; if not, it is enough that
-        they still can come to that."""
+        """These words ask for one click on something that is on the screen now, or for a few steps of clicking
+        and opening: that is done without the planner, so it need not be asked. `whole`: they may be all of
+        it; if not, it is enough that they still can come to that."""
         try:
             if self.router is not None and russian.place_name(text) is not None:
                 actions = self.router.route(text, await self.platform.read_tree()).actions
@@ -334,7 +334,7 @@ class Agent(AgentControl):
             if not whole:
                 return not self.quick.plainly_not(text)
             answer = await self.quick.look(text, await self._screen_now())
-            return answer is not None and bool(answer.element)
+            return answer is not None and bool(answer.element or answer.step is not None and answer.step.kind != "finished")
         except Exception:  # noqa: BLE001 - then the planner is asked, as for anything else
             return False
 
