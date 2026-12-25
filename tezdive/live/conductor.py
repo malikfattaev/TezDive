@@ -585,6 +585,12 @@ class Conductor:
                 or talks_about_it(text) or self._needs_no_planner(text) or self._surely_routable(text)) and self._for_us(text):
             self.agent.glance(text)
 
+    async def sure(self, text: str) -> bool:
+        """These words, said to TezDive and followed by a pause, can be done now: see Agent.sure_at_a_pause."""
+        return bool(text) and hasattr(self.agent, "sure_at_a_pause") and not (
+            self.drafting or self._confirming or self._asked or self.queue or self._busy() or talks_about_it(text)
+            or self._needs_no_planner(text)) and self._for_us(text) and await self.agent.sure_at_a_pause(text)
+
     def _needs_no_planner(self, text: str) -> bool:
         """What _decide() deals with by itself, or drops."""
         return is_noise(text) or is_remark(text) or is_stop_phrase(text) or listen_no_more(text) or bool(moves_in(text)) \

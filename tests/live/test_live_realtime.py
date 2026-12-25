@@ -714,6 +714,37 @@ async def test_steps_of_clicking_cost_no_call():
 # ---------------------------------------------------------------- a pause may be the end
 
 
+async def test_a_sure_click_is_done_at_the_first_pause():
+    from tezdive.decide.quick import Quick
+    from tezdive.safety.gate import RuleSafetyGate
+
+    async with Session(Planner(), safety=RuleSafetyGate(None, mode="approve", approve_timeout_s=3)) as s:
+        s.agent.quick = Quick("k", Chooser([("click", "Save"), ("finished", "")]))
+        pressed = s.platform.perform
+
+        async def perform(action, snapshot=None):
+            s.platform.elements["n0"] = UIElement("n0", "text", "Saved", bounds=Rect(200, 20, 90, 20))
+            return await pressed(action, snapshot)
+        s.platform.perform = perform
+        heard(s, "Сохрани эту заметку")
+        await asyncio.sleep(0.2)
+        assert s.lines == ["click #e3"] and not s.planner.seen  # they have not been heard out yet
+        s.bus.publish(SpeechFinal("Сохрани эту заметку", 1))
+        await asyncio.sleep(0.2)
+        assert s.lines == ["click #e3"] and not s.planner.seen  # and it is not done again at the end
+
+
+async def test_what_deletes_waits_for_the_end_of_it():
+    from tezdive.decide.quick import Quick
+    from tezdive.safety.gate import RuleSafetyGate
+
+    async with Session(Planner(), safety=RuleSafetyGate(None, mode="approve", approve_timeout_s=3)) as s:
+        s.agent.quick = Quick("k", Chooser([("click", "Delete note"), ("finished", "")]))
+        heard(s, "Убери эту заметку")
+        await asyncio.sleep(0.2)
+        assert s.lines == []
+
+
 def heard(s, text, stable=None, n=1):
     s.bus.publish(SpeechPartial(text, n, stable=text if stable is None else stable, paused=stable is None))
 

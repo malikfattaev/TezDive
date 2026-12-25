@@ -369,13 +369,15 @@ class LiveMode:
                     # to begin: once every word heard has settled, i.e. the speaker has paused
                     # for a moment, do it. Only commands the router can do: quick and harmless.
                     paused = ev.stable.split() == ev.text.split()
+                    whole = ev.paused and not looks_unfinished(ev.stable)
                     if paused:
                         rest = self._as_open(cutter.pending(ev.stable), cutter.given)
-                        if self.conductor.is_move(rest) or self.conductor.quick(rest):
+                        # (or a click the quick look is sure of: 0.3 s after their last word, not 0.7)
+                        if self.conductor.is_move(rest) or self.conductor.quick(rest) \
+                                or whole and await self.conductor.sure(f"{held} {rest}".strip()):
                             await self._step(cutter.take_pending(ev.stable), cutter, began)
                     # the rest needs the planner: let it see the words as they come, so that it
                     # can open what is already clear
-                    whole = ev.paused and not looks_unfinished(ev.stable)
                     part = cutter.unfinished(ev.stable, paused, whole)
                     if part is not None and await self.conductor.unfinished(
                             f"{held} {part[0]}".strip(), part[1], whole):

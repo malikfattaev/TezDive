@@ -145,6 +145,10 @@ class RuleSafetyGate(SafetyGate):
 
     # ================================================================ assess
 
+    def risk(self, action: Action, snapshot: AXSnapshot | None) -> Risk:
+        """What it is in itself, whatever the user has said needs no question."""
+        return self._classify(action, snapshot)[0]
+
     def assess(self, action: Action, snapshot: AXSnapshot | None) -> SafetyDecision:
         risk, reason = self._classify(action, snapshot)
         if risk == Risk.CONFIRM and _ASKED_AS.get(category(reason), "") in self.not_asked:

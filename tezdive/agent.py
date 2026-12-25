@@ -41,7 +41,8 @@ from .core.interfaces import (
     TaskOutcome,
 )
 from .core.platform import Platform
-from .core.types import Action, ActionKind, AXSnapshot, Risk, now_ms
+from .core.protocol import parse_line
+from .core.types import Action, ActionKind, AXSnapshot, Risk, Target, now_ms
 
 if TYPE_CHECKING:
     from .decide.quick import Quick
@@ -336,6 +337,29 @@ class Agent(AgentControl):
             answer = await self.quick.look(text, await self._screen_now())
             return answer is not None and bool(answer.element or answer.step is not None and answer.step.kind != "finished")
         except Exception:  # noqa: BLE001 - then the planner is asked, as for anything else
+            return False
+
+    async def sure_at_a_pause(self, text: str) -> bool:
+        """The quick look is sure what these words begin with, a click or something brought to the front, and it
+        is nothing that sends, deletes or pays: that can be done at their first pause. If they go on, what
+        they add is the next step."""
+        if self.quick is None or not self.quick.on:
+            return False
+        try:
+            snap = await self._screen_now()
+            answer = await self.quick.look(text, snap)
+            step = answer.step if answer is not None else None
+            if answer is not None and answer.element:
+                action = Action(ActionKind.CLICK, target=Target(element=answer.element))
+            elif step is not None and step.kind == "click":
+                action = Action(ActionKind.CLICK, target=Target(element=step.element))
+            elif step is not None and step.kind == "open" and (opened := parse_line(step.line)) is not None:
+                action = opened
+            else:
+                return False
+            risk = getattr(self.safety, "risk", None)
+            return risk is None or risk(action, snap) in (Risk.SAFE, Risk.NORMAL)
+        except Exception:  # noqa: BLE001 - then it waits for the end, as anything else does
             return False
 
     async def close_draft(self, text: str) -> bool:
