@@ -9,7 +9,14 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
-from ..core.events import AnswerReady, EventBus, LiveState, VoiceActivity
+from ..core.events import (
+    AnswerReady,
+    EventBus,
+    LiveState,
+    SpeechFinal,
+    SpeechPartial,
+    VoiceActivity,
+)
 from .words import sentences
 
 log = logging.getLogger(__name__)
@@ -19,12 +26,13 @@ class Speaker:
     def __init__(self, bus: EventBus, voice: Any, expect_sound: Callable[[], None] = lambda: None) -> None:
         """`expect_sound`: told a moment before it speaks, so that the microphone does not hear it."""
         self.voice, self.expect_sound = voice, expect_sound
-        self._q = bus.subscribe(AnswerReady, VoiceActivity, LiveState)
+        self._q = bus.subscribe(AnswerReady, VoiceActivity, SpeechPartial, SpeechFinal, LiveState)
         self._on = False
         self._quiet = asyncio.Event()  # nobody is speaking
         self._quiet.set()
         self._last = ""
         self._saying: list[asyncio.Task[None]] = []  # one after another
+        self._cut, self._again = "", False  # what a sound broke off, and whether that is being said once more
 
     @property
     def speaks(self) -> bool:
@@ -40,18 +48,27 @@ class Speaker:
                 if isinstance(ev, AnswerReady):
                     # (the end of a task often says again what has just been said)
                     if self.speaks and ev.text != self._last:
-                        self._last = ev.text
-                        self._saying = [t for t in self._saying if not t.done()]
-                        self._saying.append(asyncio.create_task(self._say(ev.text, self._saying[-1:])))
+                        self._again = False
+                        self._begin(ev.text)
                 elif isinstance(ev, VoiceActivity) and not ev.active:
                     self._quiet.set()
+                    if self._cut:  # it was a noise, unless words of it come in yet
+                        self._again = True
+                        self._begin(self._cut)
                 elif isinstance(ev, VoiceActivity):
                     self._quiet.clear()
+                    self._cut = self._last if not self._again and any(not t.done() for t in self._saying) else ""
                     self._hush()
+                elif isinstance(ev, (SpeechPartial, SpeechFinal)):
+                    self._cut = ""
+                    if self._again:
+                        self._again = False
+                        self._hush()
                 elif isinstance(ev, LiveState):
                     self._on = ev.state != "off"
                     if not self._on:
                         self._quiet.set()
+                        self._cut = ""
                         self._hush()
         finally:
             self._hush()
@@ -61,6 +78,11 @@ class Speaker:
             self.voice.load()
         except Exception as e:  # noqa: BLE001 - no network the first time, ...: the answers are shown
             log.warning("no voice: %s: %s", type(e).__name__, e)
+
+    def _begin(self, text: str) -> None:
+        self._last, self._cut = text, ""
+        self._saying = [t for t in self._saying if not t.done()]
+        self._saying.append(asyncio.create_task(self._say(text, self._saying[-1:])))
 
     def _hush(self) -> None:
         self._last = ""

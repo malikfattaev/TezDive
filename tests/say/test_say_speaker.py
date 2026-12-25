@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 
-from tezdive.core.events import AnswerReady, EventBus, LiveState, VoiceActivity
+from tezdive.core.events import AnswerReady, EventBus, LiveState, SpeechFinal, VoiceActivity
 from tezdive.say.speaker import Speaker
 
 
@@ -68,10 +68,39 @@ async def test_it_is_silent_when_somebody_speaks_and_does_not_go_on():
         bus.publish(VoiceActivity(True))
         await until(lambda: "<stop>" in voice.did)
         voice.lasts_s = 0
+        bus.publish(SpeechFinal("Подожди", 1))
         bus.publish(VoiceActivity(False))
+        await asyncio.sleep(0.05)
+        assert [d for d in voice.did if d != "<stop>"] == ["Первое."]
         bus.publish(AnswerReady("Первое. Второе."))  # asked again: said again
         await until(lambda: voice.did[-1] == "Второе.")
         assert [d for d in voice.did if d != "<stop>"] == ["Первое.", "Первое.", "Второе."]
+
+
+async def test_an_answer_that_a_noise_broke_off_is_said_once_more():
+    """"Do you hear me?" was answered, and nobody heard it (26 Dec)."""
+    async with speaking() as (bus, voice):
+        voice.lasts_s = 60
+        bus.publish(AnswerReady("Да, слышу."))
+        for n in (1, 2, 2):
+            await until(lambda n=n: voice.did.count("Да, слышу.") == n)
+            bus.publish(VoiceActivity(True))
+            await until(lambda n=n: voice.did.count("<stop>") == n)
+            bus.publish(VoiceActivity(False))
+        await asyncio.sleep(0.05)
+        assert voice.did.count("Да, слышу.") == 2  # not for as long as it is noisy
+
+
+async def test_words_that_come_in_after_all_keep_it_silent():
+    async with speaking() as (bus, voice):
+        voice.lasts_s = 60
+        bus.publish(AnswerReady("Первое."))
+        await until(lambda: voice.did)
+        bus.publish(VoiceActivity(True))
+        bus.publish(VoiceActivity(False))
+        bus.publish(SpeechFinal("Стоп", 1))
+        await asyncio.sleep(0.05)
+        assert voice.did == ["Первое.", "<stop>"]
 
 
 async def test_an_answer_waits_while_somebody_speaks():
