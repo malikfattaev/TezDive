@@ -75,7 +75,7 @@ SOFT_CORNER = 1.5
 SCREEN_POINTER = 30.0  # Vocenna's pointer on the screen (its box, as the boards draw it)
 
 FLOWER = 46.0  # Vocenna's sign at the bottom right
-HEARD_S = 0.4  # the waves are up this soon after somebody speaks
+HEARD_S = 0.4  # the wave is up this soon after somebody speaks
 SOFT_S = 0.55  # its colours and light change this gently
 CAPSULE_H, CAPSULE_TEXT = 34.0, 14.0  # a short answer, over the flower
 CAPSULE_MOST = 560.0  # its greatest width
