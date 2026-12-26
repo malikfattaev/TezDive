@@ -150,6 +150,7 @@ async def build_live(
     from ..core.russian import AppNames
     from ..hear.audio import MicSource
     from ..hear.models import ready
+    from ..hear.playing import Playing
     from ..hear.stream import SpeechConfig, StreamingSpeech
     from ..hear.transcribe import GigaamTranscriber, NamedTranscriber
     from ..hear.vad import SileroVad
@@ -174,6 +175,7 @@ async def build_live(
 
         loop, add = asyncio.get_running_loop(), Spend(spend).add
         agent.planner.on_usage = lambda model, usage: loop.run_in_executor(None, add, model, usage)
+    playing = Playing(transcriber.inner)
     conductor = Conductor(agent, agent.bus, safety=agent.safety)
     ear = Ear(agent.bus, by_name=_by_name())
     rt = LiveRuntime(agent, None, conductor, transcriber=transcriber, ear=ear)
@@ -183,7 +185,7 @@ async def build_live(
         if helper and os.access(helper, os.X_OK):
             from ..hear.audio import HelperMicSource
 
-            rt.mic = HelperMicSource(helper)  # echo-cancelled: does not hear the Mac's own sound
+            rt.mic = HelperMicSource(helper, played=playing.put)  # echo-cancelled: does not hear the Mac's own sound
             return rt.mic
         return MicSource()
 
@@ -194,7 +196,7 @@ async def build_live(
 
             mic = WithLevel(mic, ear)
         vad.reset()
-        speech = StreamingSpeech(mic, transcriber, ear, vad=vad, latency=agent.latency, config=SpeechConfig(
+        speech = StreamingSpeech(mic, transcriber, ear, vad=vad, latency=agent.latency, playing=playing, config=SpeechConfig(
             endpoint_ms=650, partial_interval_ms=240, speculative_after_ms=120))
         ear.skip = speech.skip
         return speech

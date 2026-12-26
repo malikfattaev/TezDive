@@ -40,7 +40,7 @@ ARCH="$([ $RELEASE = 1 ] && echo arm64 || uname -m)"  # the bundled Python is Ap
 SWIFT=(swiftc -O -swift-version 5 -target "$ARCH-apple-macos$MIN_MACOS" -file-prefix-map "$PROJECT=.")
 "${SWIFT[@]}" -o "$BUILD/Vocenna" "$SOURCE"/Sources/*/*.swift \
   -framework AppKit -framework AVFoundation -framework Carbon -framework ApplicationServices -framework Security
-"${SWIFT[@]}" -o "$BUILD/vocenna-mic" "$SOURCE"/Helpers/Microphone/main.swift -framework AVFoundation
+"${SWIFT[@]}" -o "$BUILD/vocenna-mic" "$SOURCE"/Helpers/Microphone/main.swift -framework AVFoundation -framework ScreenCaptureKit
 
 STAGE="$BUILD/Vocenna.app"
 rm -rf "$STAGE"

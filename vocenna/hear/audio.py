@@ -19,10 +19,11 @@ import array
 import asyncio
 import contextlib
 import math
+import os
 import sys
 import wave
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -312,10 +313,12 @@ class MicSource(AudioSource):
 class HelperMicSource(AudioSource):
     """The microphone through a helper program that writes raw 16 kHz mono 16-bit PCM to its
     stdout. Used with `vocenna-mic` from Vocenna.app, which records with macOS voice processing so
-    the Mac's own speaker output (music, a video) is removed from what is heard."""
+    the Mac's own speaker output (music, a video) is removed from what is heard. That output is written
+    to a second pipe in the same form, while there is any, and goes to `played` (its time, its samples)."""
 
-    def __init__(self, helper: str, *args: str, sample_rate: int = SAMPLE_RATE, frame_ms: int = FRAME_MS) -> None:
-        self.helper, self.args = helper, list(args)
+    def __init__(self, helper: str, *args: str, sample_rate: int = SAMPLE_RATE, frame_ms: int = FRAME_MS,
+                 played: Callable[[float, bytes], None] | None = None) -> None:
+        self.helper, self.args, self.played = helper, list(args), played
         self.sample_rate, self.frame_ms = sample_rate, frame_ms
         self._proc: asyncio.subprocess.Process | None = None
 
@@ -327,10 +330,18 @@ class HelperMicSource(AudioSource):
 
     async def frames(self) -> AsyncIterator[AudioFrame]:
         size = int(self.sample_rate * self.frame_ms / 1000) * 2
-        proc = self._proc = await asyncio.create_subprocess_exec(
-            self.helper, *self.args, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL)
+        ours, theirs = os.pipe()
+        try:
+            proc = self._proc = await asyncio.create_subprocess_exec(
+                self.helper, *self.args, "--played", str(theirs), stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE, pass_fds=(theirs,))
+        except BaseException:
+            os.close(ours)
+            raise
+        finally:
+            os.close(theirs)
         assert proc.stdout is not None
+        playing = asyncio.create_task(self._read_played(ours, size))
         try:
             while True:
                 try:
@@ -339,7 +350,21 @@ class HelperMicSource(AudioSource):
                     raise RuntimeError(f"the microphone helper stopped (exit code {proc.returncode})") from e
                 yield AudioFrame(pcm, now_ms() - self.frame_ms, self.sample_rate)
         finally:
+            playing.cancel()
             if proc.returncode is None:
                 proc.terminate()
                 with contextlib.suppress(Exception):
                     await asyncio.wait_for(proc.wait(), 2.0)
+
+    async def _read_played(self, pipe: int, size: int) -> None:
+        reader = asyncio.StreamReader()
+        way, _ = await asyncio.get_running_loop().connect_read_pipe(
+            lambda: asyncio.StreamReaderProtocol(reader), os.fdopen(pipe, "rb", 0))
+        try:
+            with contextlib.suppress(asyncio.IncompleteReadError):
+                while True:
+                    pcm = await reader.readexactly(size)
+                    if self.played is not None:
+                        self.played(now_ms() - self.frame_ms, pcm)
+        finally:
+            way.close()

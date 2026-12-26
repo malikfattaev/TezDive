@@ -6,9 +6,12 @@
 // time it is on (a fifth of a processor core), so in silence, and with headphones, whose sound the
 // microphone does not hear, the plain microphone is used instead.
 // A line on stdin says that Vocenna is about to speak itself: then it is turned on at once.
+// With `--played N`, what the Mac plays through its speakers is written to the file descriptor N in the same
+// form, for as long as it plays: pieces of it get through, and are recognised by it.
 // `--raw` never turns it on, `--voice` always has it on (for comparison).
 import AudioToolbox
 import AVFoundation
+import ScreenCaptureKit
 
 func say(_ text: String) {
     FileHandle.standardError.write("vocenna-mic: \(text)\n".data(using: .utf8)!)
@@ -142,6 +145,69 @@ final class EchoCancellingMicrophone {
     }
 }
 
+/// What this Mac plays, as it is before the volume. macOS counts it as a recording of the screen, which Vocenna is
+/// allowed; no picture is asked for.
+final class MacSound: NSObject, SCStreamOutput, SCStreamDelegate {
+    private let output: FileHandle
+    private var stream: SCStream?
+    private var wanted = false
+    private var refused = false
+
+    init(output: FileHandle) { self.output = output }
+
+    func turn(_ on: Bool) {
+        guard on != wanted, !refused else { return }
+        wanted = on
+        if on { Task { @MainActor in await start() } } else { stop() }
+    }
+
+    private func stop() {
+        stream?.stopCapture { _ in }
+        stream = nil
+    }
+
+    @MainActor private func start() async {
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+            guard let display = content.displays.first else { return refused = true }
+            let settings = SCStreamConfiguration()
+            settings.capturesAudio = true
+            settings.sampleRate = Int(written.sampleRate)
+            settings.channelCount = 1
+            (settings.width, settings.height) = (2, 2)
+            settings.minimumFrameInterval = CMTime(value: 60, timescale: 1)
+            let new = SCStream(filter: SCContentFilter(display: display, excludingWindows: []), configuration: settings, delegate: self)
+            try new.addStreamOutput(self, type: .audio, sampleHandlerQueue: DispatchQueue(label: "played"))
+            guard wanted, stream == nil else { return }
+            stream = new
+            try await new.startCapture()
+            say("hears what the Mac plays")
+        } catch {
+            refused = true  // (asking again would only ask the user again)
+            stream = nil
+            say("cannot hear what the Mac plays: \(error.localizedDescription)")
+        }
+    }
+
+    func stream(_ stream: SCStream, didStopWithError error: Error) {
+        DispatchQueue.main.async { [self] in
+            guard self.stream === stream else { return }
+            (self.stream, wanted) = (nil, false)  // (a display came or went: again at the next look)
+        }
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard type == .audio, sample.isValid else { return }
+        try? sample.withAudioBufferList { list, _ in
+            guard let first = list.first, let data = first.mData else { return }
+            let count = Int(first.mDataByteSize) / MemoryLayout<Float>.size
+            let samples = UnsafeBufferPointer(start: data.assumingMemoryBound(to: Float.self), count: count)
+            let whole = samples.map { Int16(max(-1, min(1, $0)) * 32767) }
+            output.write(whole.withUnsafeBytes { Data($0) })
+        }
+    }
+}
+
 /// Listens with one of the two, and again when no sound comes any more (another device was
 /// plugged in or chosen).
 final class Listener {
@@ -176,6 +242,9 @@ final class Listener {
 signal(SIGPIPE, SIG_DFL)  // the reader went away: just exit
 let always: Bool? = CommandLine.arguments.contains("--raw") ? false : CommandLine.arguments.contains("--voice") ? true : nil
 let microphone = Listener()
+let played = CommandLine.arguments.firstIndex(of: "--played").flatMap { CommandLine.arguments.dropFirst($0 + 1).first }
+    .flatMap { Int32($0) }.map { MacSound(output: FileHandle(fileDescriptor: $0)) }
+var lastPlayed = Date.distantPast
 var changedAt: Date?  // since when the other kind of microphone has been wanted
 var speaksUntil = Date.distantPast  // Vocenna has said that it begins to speak before this
 var failures = 0
@@ -184,7 +253,10 @@ var failures = 0
 /// of what is said: not for the sound of a message), and off after some seconds of silence.
 func look() {
     let soon = Date() < speaksUntil
-    var wanted = always ?? Playing.now(soon: soon)
+    let plays = Playing.now(soon: soon)
+    if plays { lastPlayed = Date() }
+    played?.turn(Date().timeIntervalSince(lastPlayed) < 5)
+    var wanted = always ?? plays
     if microphone.isOn, wanted != microphone.cancelsEcho {
         let since = changedAt ?? Date()
         changedAt = since

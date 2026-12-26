@@ -46,6 +46,7 @@ from ..core.events import EventBus, SpeechFinal, SpeechPartial, UserInterrupted,
 from ..core.interfaces import LatencyRecorder, SpeechSource
 from ..core.types import now_ms
 from .audio import AudioFrame, AudioSource, rms_dbfs
+from .playing import Playing
 from .transcribe import Transcriber, clean_text, join_text
 from .vad import EnergyVad, Vad
 
@@ -145,6 +146,7 @@ class StreamingSpeech(SpeechSource):
         vad: Vad | None = None,
         config: SpeechConfig | None = None,
         latency: LatencyRecorder | None = None,
+        playing: Playing | None = None,  # what this Mac plays: words of it are left out
     ) -> None:
         self.source = source
         self.transcriber = transcriber
@@ -152,6 +154,7 @@ class StreamingSpeech(SpeechSource):
         self.vad = vad or EnergyVad()
         self.config = config or SpeechConfig()
         self.latency = latency
+        self.playing = playing
         self.utterances: list[UtteranceStats] = []
         self._next_id = 0
         self._preroll: list[AudioFrame] = []
@@ -303,28 +306,31 @@ class StreamingSpeech(SpeechSource):
     async def _launch_partial(self, utt: _Utterance, *, final_quality: bool) -> None:
         utt.last_launch_ms = utt.audio_end_ms()
         utt.last_launch_voiced_end = utt.voiced_end_ms
-        pcm = b"".join(f.pcm for f in utt.frames[utt.commit_idx :])
+        frames = utt.frames[utt.commit_idx :]
         await self._launch(
-            self._partial_job(utt, pcm, utt.committed, utt.commit_gen, utt.audio_end_ms(), final_quality),
+            self._partial_job(utt, frames, utt.committed, utt.commit_gen, utt.audio_end_ms(), final_quality),
             utt,
         )
 
     # ------------------------------------------------------------ jobs
 
-    async def _decode(self, utt: _Utterance, pcm: bytes, final: bool, prompt: str) -> str:
+    async def _decode(self, utt: _Utterance, frames: list[AudioFrame], final: bool, prompt: str) -> str:
+        pcm = b"".join(f.pcm for f in frames)
+
+        def read() -> str:
+            text = self.transcriber.transcribe(pcm, final=final, prompt=prompt)
+            return text if self.playing is None else self.playing.without(text, frames[0].start_ms, frames[-1].end_ms)
+
         async with self._tx_lock:
             t0 = now_ms()
-            if self.config.inline:
-                text = self.transcriber.transcribe(pcm, final=final, prompt=prompt)
-            else:
-                text = await asyncio.to_thread(self.transcriber.transcribe, pcm, final=final, prompt=prompt)
+            text = read() if self.config.inline else await asyncio.to_thread(read)
             utt.stats.decode_ms.append(now_ms() - t0)
         return clean_text(text)
 
     async def _partial_job(
-        self, utt: _Utterance, pcm: bytes, prompt: str, gen: int, audio_end: float, final_quality: bool
+        self, utt: _Utterance, frames: list[AudioFrame], prompt: str, gen: int, audio_end: float, final_quality: bool
     ) -> None:
-        text = await self._decode(utt, pcm, final_quality, prompt)
+        text = await self._decode(utt, frames, final_quality, prompt)
         if gen != utt.commit_gen or utt.skipped:
             return  # a commit happened meanwhile: this text overlaps the committed part
         await self._after_previous_final(utt)
@@ -340,8 +346,7 @@ class StreamingSpeech(SpeechSource):
 
     async def _commit_job(self, utt: _Utterance, cut: int) -> None:
         try:
-            pcm = b"".join(f.pcm for f in utt.frames[utt.commit_idx : cut])
-            text = await self._decode(utt, pcm, True, utt.committed)
+            text = await self._decode(utt, utt.frames[utt.commit_idx : cut], True, utt.committed)
             utt.committed = join_text(utt.committed, text)
             utt.commit_idx = cut
             utt.commit_gen += 1
@@ -393,8 +398,7 @@ class StreamingSpeech(SpeechSource):
         else:
             end = speech_end + cfg.tail_ms
             frames = [f for f in utt.frames[utt.commit_idx :] if f.start_ms < end]
-            pcm = b"".join(f.pcm for f in frames)
-            tail = await self._decode(utt, pcm, True, utt.committed) if pcm else ""
+            tail = await self._decode(utt, frames, True, utt.committed) if frames else ""
             text = join_text(utt.committed, tail)
         await self._after_previous_final(utt)
         utt.stats.text = text
