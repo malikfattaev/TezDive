@@ -92,6 +92,7 @@ final class Core {
         let stdin = Pipe(), stdout = Pipe()
         p.standardInput = stdin
         p.standardOutput = stdout
+        keepLog()
         FileManager.default.createFile(atPath: logURL.path, contents: nil)
         p.standardError = try? FileHandle(forWritingTo: logURL)
         stdout.fileHandleForReading.readabilityHandler = { [weak self] handle in
@@ -116,6 +117,30 @@ final class Core {
         process = p
         input = stdin.fileHandleForWriting
         return nil
+    }
+
+    /// A start begins its log anew. Those of the last few times something was done are kept beside it, to find out
+    /// later why it went wrong: on this Mac only, and no more than 20 MB of them.
+    private func keepLog(times: Int = 10, bytes: Int = 20_000_000) {
+        let files = FileManager.default, dir = logURL.deletingLastPathComponent(), earlier = dir.appendingPathComponent("earlier")
+        func size(_ url: URL) -> Int { (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0 }
+        func inside(_ url: URL) -> [URL] {
+            ((try? files.contentsOfDirectory(at: url, includingPropertiesForKeys: [.fileSizeKey])) ?? [])
+                .sorted { $0.lastPathComponent > $1.lastPathComponent }
+        }
+        if size(dir.appendingPathComponent("trace.jsonl")) > 0 {
+            let name = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate, .withTime])
+            let kept = earlier.appendingPathComponent(name)
+            try? files.createDirectory(at: kept, withIntermediateDirectories: true)
+            for log in inside(dir) where log.pathExtension == "log" || log.pathExtension == "jsonl" {
+                try? files.moveItem(at: log, to: kept.appendingPathComponent(log.lastPathComponent))
+            }
+        }
+        var all = 0
+        for (i, kept) in inside(earlier).enumerated() {
+            all += inside(kept).map(size).reduce(0, +)
+            if i >= times || all > bytes { try? files.removeItem(at: kept) }
+        }
     }
 
     private func consume(_ data: Data) {
