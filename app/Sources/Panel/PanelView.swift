@@ -116,9 +116,6 @@ struct PanelView: View {
         .onChange(of: model.isOpen) { _, open in if !open { model.saveName() } }
         .onDisappear(perform: model.saveName)
         SwitchRow(title: "Start by name", isOn: model.callsByName)
-        if model.callsByName.wrappedValue {
-            note("The microphone stays on while paused. What it hears stays on this Mac.").padding(.bottom, 6)
-        }
     }
 
     private func note(_ text: String) -> some View {
